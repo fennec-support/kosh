@@ -2234,7 +2234,6 @@ struct completion_preparation
   bool                     is_directory_change_command;
   filesystem_entry_filter  filesystem_filter;
   Maybe<StringView>        extension_hint;
-  bool                     is_line_empty;
   StringView               whole_line;
   bool                     should_match_whole_token;
 };
@@ -2250,8 +2249,7 @@ prepare_completion(StringView        line,
   let const is_for_listing = mode == completion_mode::Listing;
   let const should_match_whole_token =
       is_for_listing && origin != completion_origin::Other;
-  let const is_line_empty = line.is_empty();
-  let const whole_line    = line;
+  let const whole_line = line;
 
   /* a document is cut at the line that holds the cursor, so a stray quote in
      an earlier comment cannot join that line to an earlier command. */
@@ -2297,8 +2295,8 @@ prepare_completion(StringView        line,
   bool is_initial_insert = false;
   if (should_try_initial_insert) {
     from_initial_word = complete_from_initial_word_spec(
-        line.substring_of_length(0, cursor), {}, cursor, is_line_empty, context,
-        descriptions, mode, spec_option_mask);
+        line.substring_of_length(0, cursor), {}, cursor, whole_line.is_empty(),
+        context, descriptions, mode, spec_option_mask);
     if (from_initial_word.has_value()) {
       is_initial_insert = true;
       token             = token.substring_of_length(0, 0);
@@ -2422,7 +2420,6 @@ prepare_completion(StringView        line,
       .is_directory_change_command = is_directory_change_command,
       .filesystem_filter           = filesystem_filter,
       .extension_hint              = extension_hint,
-      .is_line_empty               = is_line_empty,
       .whole_line                  = whole_line,
       .should_match_whole_token    = should_match_whole_token,
   };
@@ -2485,7 +2482,6 @@ complete(StringView                   source_line,
       preparation.is_directory_change_command;
   let const &filesystem_filter        = preparation.filesystem_filter;
   let const &extension_hint           = preparation.extension_hint;
-  let const &is_line_empty            = preparation.is_line_empty;
   let const &whole_line               = preparation.whole_line;
   let const &should_match_whole_token = preparation.should_match_whole_token;
 
@@ -2573,8 +2569,8 @@ complete(StringView                   source_line,
         !is_builtin_only && (!stage_token.is_empty() || is_for_listing))
     {
       from_initial_word = complete_from_initial_word_spec(
-          line, stage_token, cursor, is_line_empty, context, descriptions, mode,
-          spec_option_mask);
+          line, stage_token, cursor, whole_line.is_empty(), context,
+          descriptions, mode, spec_option_mask);
     }
 
     if (from_initial_word.has_value()) {
