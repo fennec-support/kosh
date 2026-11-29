@@ -5,8 +5,8 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const mode = b.option([]const u8, "mode", "Make build mode") orelse
         switch (optimize) {
-            .debug => "dbg",
-            .small => "tinyrel",
+            .Debug => "dbg",
+            .ReleaseSmall => "tinyrel",
             else => "rel",
         };
     const target_name = switch (target.result.os.tag) {
@@ -51,13 +51,13 @@ pub fn build(b: *std.Build) void {
     if (b.option([]const u8, "pgo", "Make PGO instrumentation mode")) |pgo|
         make.addArg(b.fmt("PGO={s}", .{pgo}));
     if (b.option([]const u8, "pgo-profile", "LLVM profile path")) |profile| {
-        const profile_path = if (std.fs.path.isAbsolute(profile))
-            b.graph.cwdRelativePath(profile)
+        const profile_path: std.Build.LazyPath = if (std.fs.path.isAbsolute(profile))
+            .{ .cwd_relative = profile }
         else
             b.path(profile);
-        make.addFileArg2(profile_path, .{ .prefix = "PGO_PROFILE=", .make_absolute = true });
+        make.addPrefixedFileArg("PGO_PROFILE=", profile_path);
     }
-    const executable = make.addOutputFileArg2(exe_name, .{ .prefix = "OUTPUT_PATH=", .make_absolute = true });
+    const executable = make.addPrefixedOutputFileArg("OUTPUT_PATH=", exe_name);
     const install_exe = b.addInstallBinFile(executable, exe_name);
     b.getInstallStep().dependOn(&install_exe.step);
 
@@ -66,8 +66,9 @@ pub fn build(b: *std.Build) void {
     }
 
     const run_step = b.step("run", "Build and run kosh");
-    const run_cmd = b.addRunFile(executable);
-    run_cmd.addPassthruArgs();
+    const run_cmd = std.Build.Step.Run.create(b, "run kosh");
+    run_cmd.addFileArg(executable);
+    if (b.args) |args| run_cmd.addArgs(args);
     run_step.dependOn(&run_cmd.step);
 }
 
@@ -97,7 +98,7 @@ fn addMoodLinks(b: *std.Build, install_exe: *std.Build.Step.InstallFile, executa
 
     const links = b.addSystemCommand(&.{"sh"});
     links.addFileArg(b.path("scripts/link-moods.sh"));
-    links.addDirectoryArg(b.graph.path(.install_bin, ""));
+    links.addArg(b.getInstallPath(.bin, ""));
     links.addArg(exe_name);
     links.addArgs(moods.items);
     links.step.dependOn(&install_exe.step);
