@@ -77,6 +77,13 @@ directory_is_install_candidate() {
   fi
 }
 directory_accepts_links() {
+  [ -n "$LINK_MOODS" ] || return 0
+  if [ -e "$INSTALL_DIR/.kosh-assimilate.lock" ] || [ -L "$INSTALL_DIR/.kosh-assimilate.lock" ]; then
+    return 0
+  fi
+  for JOURNAL in "$INSTALL_DIR"/.kosh-assimilate-*.lock; do
+    [ ! -d "$JOURNAL" ] || return 0
+  done
   REMAINING_MOODS=$LINK_MOODS
   while [ -n "$REMAINING_MOODS" ]; do
     case $REMAINING_MOODS in

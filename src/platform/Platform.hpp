@@ -650,6 +650,7 @@ enum class file_open_mode : u8
      it as Append. */
   AppendPrivate,
   Read,
+  Write,
   ReadWrite,
   ReadNonblocking,
 };
@@ -732,8 +733,15 @@ last_system_error_is_lock_held() wontthrow -> bool;
 fn
 set_last_system_error(i32 error_number) wontthrow -> void;
 
+struct process_termination
+{
+  i32  signal_number{0};
+  bool did_dump_core{false};
+};
+
 fn
-wait_and_monitor_process(process p, bool *was_stopped = nullptr) throws
+wait_and_monitor_process(process p, bool *was_stopped = nullptr,
+                         process_termination *termination_out = nullptr) throws
     -> i32;
 fn
 wait_for_child_state_change() wontthrow -> void;
@@ -748,12 +756,6 @@ enum class process_state : u8
   Lost,
   Stopped,
   Unchanged,
-};
-
-struct process_termination
-{
-  i32  signal_number{0};
-  bool did_dump_core{false};
 };
 
 fn
@@ -1067,6 +1069,10 @@ fn
 stat_filesystem(StringView path, filesystem_status &status) wontthrow -> bool;
 fn
 mounted_filesystems() throws -> ArrayList<mounted_filesystem>;
+fn
+find_mounted_filesystem(StringView path,
+                        const ArrayList<mounted_filesystem> &filesystems) throws
+    -> Maybe<usize>;
 
 struct filesystem_error_counters
 {
@@ -1095,6 +1101,9 @@ struct filesystem_integrity_evidence
 fn
 read_filesystem_integrity_evidence(StringView path) throws
     -> Maybe<filesystem_integrity_evidence>;
+fn
+read_filesystem_integrity_evidence(const mounted_filesystem &filesystem) throws
+    -> Maybe<filesystem_integrity_evidence>;
 
 enum class filesystem_verification_result : u8
 {
@@ -1118,6 +1127,7 @@ enum class sync_mode : u8
 {
   All,
   DataOnly,
+  Filesystem,
 };
 
 fn
@@ -1872,6 +1882,8 @@ descriptor_for_shell_fd(i32 shell_fd) wontthrow -> os::descriptor;
 
 fn
 duplicate_shell_fd(i32 shell_fd) wontthrow -> os::descriptor;
+fn
+duplicate_descriptor(os::descriptor source) wontthrow -> os::descriptor;
 
 fn
 move_descriptor_to_free_shell_fd(os::descriptor source, i32 floor_fd) wontthrow
@@ -1879,6 +1891,15 @@ move_descriptor_to_free_shell_fd(os::descriptor source, i32 floor_fd) wontthrow
 fn
 descriptors_refer_to_same_file(os::descriptor first,
                                os::descriptor second) wontthrow -> bool;
+
+enum class output_prepare_result : u8
+{
+  Ready, SameFile, Error,
+};
+
+fn
+prepare_output_descriptor(descriptor input, descriptor output) wontthrow
+    -> output_prepare_result;
 
 fn
 descriptor_is_shell_fd(os::descriptor fd, i32 shell_fd) wontthrow -> bool;
@@ -2608,15 +2629,25 @@ fn
 network_sockets(network_socket_process_mode process_mode) throws
     -> ArrayList<network_socket_entry>;
 
+enum class session_record_kind : u8
+{
+  User, Boot, Dead, Login, Init, RunLevel, TimeChange,
+};
+
 struct user_session
 {
   String user{heap_allocator()};
   String terminal{heap_allocator()};
   i64    login_time{0};
+  session_record_kind kind{session_record_kind::User};
+  i32        pid{0};
+  char       message_status{'?'};
+  Maybe<i64> idle_seconds{};
 };
 
 fn
-logged_in_users() throws -> ArrayList<user_session>;
+logged_in_users(u32 record_mask = 1u, bool include_terminal_status = false)
+    throws -> ArrayList<user_session>;
 
 struct load_average
 {

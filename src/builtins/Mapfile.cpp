@@ -238,25 +238,23 @@ Mapfile::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
           String::from(static_cast<i64>(read_count + 1), heap_allocator())};
     }
 
-    char      index_text[24];
-    let const subscript =
-        utils::int_to_text_into(array_index, index_text, sizeof(index_text));
-
-    if (has_callback &&
-        (read_count + 1) % static_cast<usize>(callback_quantum) == 0)
-    {
-      let callback = callback_command.clone_to(heap_allocator());
-
-      callback.push(' ');
-      append_shell_quoted_arg(callback, subscript, true);
-      callback.push(' ');
-      append_shell_quoted_arg(callback, element.view(), true);
-      unused(cxt.run_source(callback.view(), "mapfile callback",
-                            callback_location, None, nullptr, nullptr,
-                            return_handling::Propagate));
-    }
-
     if (has_callback) {
+      char      index_text[24];
+      let const subscript =
+          utils::int_to_text_into(array_index, index_text, sizeof(index_text));
+
+      if ((read_count + 1) % static_cast<usize>(callback_quantum) == 0) {
+        let callback = callback_command.clone_to(heap_allocator());
+
+        callback.push(' ');
+        append_shell_quoted_arg(callback, subscript, true);
+        callback.push(' ');
+        append_shell_quoted_arg(callback, element.view(), true);
+        unused(cxt.run_source(callback.view(), "mapfile callback",
+                              callback_location, None, nullptr, nullptr,
+                              return_handling::Propagate));
+      }
+
       cxt.assign_array_element(array_name, subscript, element.view(),
                                assignment_update_mode::Replace);
     } else {

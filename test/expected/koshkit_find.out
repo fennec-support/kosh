@@ -199,3 +199,7 @@ a/private/entry
 a/b/c/three.txt
 a/literal[bracket].txt
 a/one.txt
+--- action before and after a predicate ---
+a/b/c
+a/b/c/three.txt
+a/b/c/three.txt

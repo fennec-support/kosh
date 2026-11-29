@@ -2434,7 +2434,7 @@ EvilIso::execute(const ExecContext               &ec,
   let const should_color = koshkit_should_color();
   let       output       = String{cxt.scratch_allocator()};
   let const collection   = should_show_cgroups ||
-                                 detail == eviliso_detail_mode::All ||
+                                 (should_show_remote && detail == eviliso_detail_mode::All) ||
                                  should_show_runtime ||
                                  should_show_kubernetes || should_show_container
                                ? eviliso_collection_mode::Collect

@@ -208,9 +208,40 @@ alias_expanded_source(const SimpleCommand &command,
   return text;
 }
 
+fn
+SimpleCommand::expand_arguments(EvalContext &cxt) const throws -> prepared_arguments
+{
+  let locations = ArrayList<SourceLocation>{cxt.scratch_allocator()};
+  let assignments = ArrayList<const tokens::Assignment *>{cxt.scratch_allocator()};
+  let filtered = ArrayList<const Token *>{cxt.scratch_allocator()};
+  if (cxt.runtime_state().option_is_enabled(shell_option_id::Keyword)) {
+    for (let const token : m_args) {
+      if (token->kind() == Token::Kind::Assignment)
+        assignments.push(static_cast<const tokens::Assignment *>(token));
+    }
+    if (!assignments.is_empty()) {
+      filtered.reserve(m_args.count() - assignments.count());
+      for (let const token : m_args) {
+        if (token->kind() != Token::Kind::Assignment) filtered.push(token);
+      }
+    }
+  }
+  let values = cxt.process_args(assignments.is_empty() ? m_args : filtered,
+                                &locations, argument_lifetime::Transient,
+                                argument_context::Command);
+  return {steal(values), steal(locations), steal(assignments)};
+}
+
 hot fn
 SimpleCommand::evaluate_impl(EvalContext &cxt, root_evaluation_mode mode) const
     throws -> StatusResult
+{
+  return evaluate_with_arguments(cxt, mode, nullptr);
+}
+
+hot fn
+SimpleCommand::evaluate_with_arguments(EvalContext &cxt, root_evaluation_mode mode,
+                                       prepared_arguments *prepared) const throws -> StatusResult
 {
   ASSERT(m_args.count() > 0 || !m_redirections.is_empty() ||
          m_local_vars.count() > 0 || !m_array_args.is_empty());
@@ -301,37 +332,12 @@ SimpleCommand::evaluate_impl(EvalContext &cxt, root_evaluation_mode mode) const
   };
 
   let const substitution_mark = cxt.mark_process_substitutions();
-  let       program_arg_locations =
-      ArrayList<SourceLocation>{cxt.scratch_allocator()};
-  let keyword_assignments =
-      ArrayList<const tokens::Assignment *>{cxt.scratch_allocator()};
-  const ArrayList<const Token *> *argument_tokens = &m_args;
-  let                             filtered_argument_tokens =
-      ArrayList<const Token *>{cxt.scratch_allocator()};
-
-  if (cxt.runtime_state().option_is_enabled(shell_option_id::Keyword)) {
-    for (let const token : m_args)
-      if (token->kind() == Token::Kind::Assignment)
-        keyword_assignments.push(
-            static_cast<const tokens::Assignment *>(token));
-
-    if (!keyword_assignments.is_empty()) {
-      filtered_argument_tokens.reserve(m_args.count() -
-                                       keyword_assignments.count());
-
-      for (let const token : m_args)
-        if (token->kind() != Token::Kind::Assignment)
-          filtered_argument_tokens.push(token);
-
-      argument_tokens = &filtered_argument_tokens;
-    }
-  }
-
   defer { cxt.cleanup_process_substitutions(substitution_mark); };
 
-  let program_args =
-      cxt.process_args(*argument_tokens, &program_arg_locations,
-                       argument_lifetime::Transient, argument_context::Command);
+  let expanded = prepared != nullptr ? steal(*prepared) : expand_arguments(cxt);
+  let &program_args = expanded.values;
+  let &program_arg_locations = expanded.locations;
+  let &keyword_assignments = expanded.keyword_assignments;
 
   if (!is_async_command && !cxt.job_table_store().is_in_pipeline_stage()) {
     utils::set_foreground_program_title(program_args, cxt);
@@ -474,12 +480,6 @@ SimpleCommand::evaluate_impl(EvalContext &cxt, root_evaluation_mode mode) const
           break;
         }
 
-        if (redir.fd == 0) {
-          if (redirect_in_fd) os::close_fd(*redirect_in_fd);
-          redirect_in_fd = body_fd;
-          break;
-        }
-
         const bool is_body_target_fd =
             os::descriptor_is_shell_fd(body_fd, redir.fd);
 
@@ -491,6 +491,12 @@ SimpleCommand::evaluate_impl(EvalContext &cxt, root_evaluation_mode mode) const
             throw ErrorWithLocation{source_location(), "Bad file descriptor"};
           }
 
+          break;
+        }
+
+        if (redir.fd == 0) {
+          if (redirect_in_fd) os::close_fd(*redirect_in_fd);
+          redirect_in_fd = body_fd;
           break;
         }
 
@@ -509,38 +515,19 @@ SimpleCommand::evaluate_impl(EvalContext &cxt, root_evaluation_mode mode) const
       }
 
       case redirection_outcome::BothStreams: {
-        let const file_fd = r.opened_fd;
-
         koshka::flush();
 
         if (is_bare_exec) {
           cxt.snapshot_subshell_descriptor(1);
           cxt.snapshot_subshell_descriptor(2);
-
-          let const did_replace_out = os::replace_descriptor(1, file_fd);
-          let const did_replace_err = os::replace_descriptor(2, file_fd);
-
-          os::close_fd(file_fd);
-          if (!did_replace_out || !did_replace_err) {
-            did_redirection_open_fail = true;
-            throw ErrorWithLocation{redir.target->source_location(),
-                                    "Bad file descriptor"};
-          }
-
-          break;
+        } else {
+          do_move_input_off(1);
+          do_move_input_off(2);
         }
 
-        const os::saved_descriptor saved_out =
-            os::save_and_replace_descriptor(1, file_fd);
+        let *saved = is_bare_exec ? nullptr : &dup_saved_descriptors;
 
-        dup_saved_descriptors.push(saved_out);
-
-        const os::saved_descriptor saved_err =
-            os::save_and_replace_descriptor(2, file_fd);
-
-        dup_saved_descriptors.push(saved_err);
-        os::close_fd(file_fd);
-        if (!saved_out.is_dup2_ok || !saved_err.is_dup2_ok) {
+        if (!install_both_streams(r.opened_fd, saved)) {
           did_redirection_open_fail = true;
           throw ErrorWithLocation{redir.target->source_location(),
                                   "Bad file descriptor"};
@@ -605,8 +592,10 @@ SimpleCommand::evaluate_impl(EvalContext &cxt, root_evaluation_mode mode) const
           break;
         }
 
-        let const saved = os::save_and_replace_descriptor(
-            redir.fd, os::descriptor_for_shell_fd(from_fd));
+        let const source = from_fd == 0 && redirect_in_fd.has_value()
+                               ? *redirect_in_fd
+                               : os::descriptor_for_shell_fd(from_fd);
+        let const saved = os::save_and_replace_descriptor(redir.fd, source);
 
         dup_saved_descriptors.push(saved);
         if (!saved.is_dup2_ok) {
@@ -1065,7 +1054,7 @@ SimpleCommand::evaluate_impl(EvalContext &cxt, root_evaluation_mode mode) const
   };
 
   let const do_apply_environment_assignment =
-      [&](const tokens::Assignment &assignment) throws {
+      [&](const tokens::Assignment &assignment, String expanded_value) throws {
         let name                         = assignment.key();
         let resolved_name                = Maybe<String>{};
         let did_clear_circular_reference = false;
@@ -1108,15 +1097,6 @@ SimpleCommand::evaluate_impl(EvalContext &cxt, root_evaluation_mode mode) const
 
         if (!is_read_field_separator)
           previous = os::get_environment_variable(name);
-
-        let expanded_value = String{cxt.scratch_allocator()};
-
-        try {
-          expanded_value =
-              cxt.expand_word_for_assignment(assignment.value_word(), true);
-        } catch (const Error &e) {
-          relocate_if_unlocated(e, source_location());
-        }
 
         do_trace_assignment(name, assignment.get_update_mode(),
                             expanded_value.view());
@@ -1204,11 +1184,40 @@ SimpleCommand::evaluate_impl(EvalContext &cxt, root_evaluation_mode mode) const
           cxt.variable_store().set_field_separators(expanded_value.view());
       };
 
-  for (let const &var : m_local_vars)
-    do_apply_environment_assignment(*var.token);
+  if (has_prefix_assignments) {
+    let const prefix_count = m_local_vars.count() + keyword_assignments.count();
+    let const do_assignment_at = [&](usize index)
+        -> const tokens::Assignment & {
+      return index < m_local_vars.count()
+                 ? *m_local_vars[index].token
+                 : *keyword_assignments[index - m_local_vars.count()];
+    };
+    let const do_expand_value =
+        [&](const tokens::Assignment &assignment) throws -> String {
+      try {
+        return cxt.expand_word_for_assignment(assignment.value_word(), true);
+      } catch (const Error &error) {
+        relocate_if_unlocated(error, source_location());
+      }
+    };
 
-  for (let const assignment : keyword_assignments)
-    do_apply_environment_assignment(*assignment);
+    if (prefix_count == 1) {
+      let const &assignment = do_assignment_at(0);
+
+      do_apply_environment_assignment(assignment, do_expand_value(assignment));
+    } else {
+      let values = ArrayList<String>{cxt.scratch_allocator()};
+
+      values.reserve(prefix_count);
+      for (usize i = 0; i < prefix_count; i++) {
+        values.push(do_expand_value(do_assignment_at(i)));
+      }
+
+      for (usize i = 0; i < prefix_count; i++) {
+        do_apply_environment_assignment(do_assignment_at(i), steal(values[i]));
+      }
+    }
+  }
 
   cxt.write_xtrace(program_args);
 
@@ -1665,6 +1674,8 @@ SimpleCommand::evaluate_impl(EvalContext &cxt, root_evaluation_mode mode) const
     }
 
     for (let const &assignment : m_array_args) {
+      let const global_binding = EvalContext::GlobalBindingScope{
+          cxt, assignment.name.view(), is_declare && is_global_request};
       if (is_local || (is_function_local && !is_global_request)) {
         cxt.declare_local(assignment.name, true);
       }

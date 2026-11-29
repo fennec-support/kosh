@@ -173,6 +173,8 @@ append_unwritten_history() -> koshka::ErrorOr<koshka::ok>;
 fn
 set_history_persistent(bool should_persist) -> void;
 fn
+is_history_persistent() -> bool;
+fn
 set_history_enabled(bool is_enabled) -> void;
 fn
 set_history_limit(usize entry_count) -> void;

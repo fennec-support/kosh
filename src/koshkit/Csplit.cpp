@@ -235,6 +235,7 @@ Csplit::execute(const ExecContext               &ec,
             return false;
           }
 
+          did_exhaust_input = true;
           throw ErrorWithLocationAndDetails{
               pattern_location, "Line number is outside the input",
               "Use a repeat that stays within the remaining input"};

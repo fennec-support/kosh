@@ -1318,8 +1318,9 @@ Sort::execute(const ExecContext               &ec,
       !first_modifiers.is_human_numeric && !first_modifiers.is_month &&
       !first_modifiers.is_version;
 
-  if (is_first_text_comparison || first_modifiers.is_numeric ||
-      (settings.has_key_units && first_modifiers.is_human_numeric))
+  if (should_parse_values &&
+      (is_first_text_comparison || first_modifiers.is_numeric ||
+       (settings.has_key_units && first_modifiers.is_human_numeric)))
   {
     settings.prefix_modifiers = &first_modifiers;
   }

@@ -164,3 +164,5 @@ if [ "${TARGET:-$(uname -s)}" = Linux ] && [ -d /dev/pts ]; then
     *) echo "find-xdev-device=xdev-lost-mount-point" ;;
   esac
 fi
+echo '--- action before and after a predicate ---'
+"$BIN" -c 'koshkit find a/b/c -print -name three.txt; koshkit find a/b/c -name three.txt -print'

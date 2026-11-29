@@ -63,7 +63,7 @@ separate_tilde_directory(ArrayList<WordSegment> &segments,
   }
 
   for (usize i = 1; i < segments.count(); i++)
-    rebuilt.push(segments[i].clone_to(allocator));
+    rebuilt.push(steal(segments[i]));
 
   segments = steal(rebuilt);
 }
@@ -186,8 +186,10 @@ EvalContext::expand_word(const Word &word) throws
   let fields      = ArrayList<GlobField>{scratch};
   let current     = GlobField{scratch};
   let has_current = false;
+  bool has_whitespace_after_field = false;
 
   let const do_flush = [&]() {
+    has_whitespace_after_field = false;
     if (has_current) {
       fields.push(steal(current));
       current     = GlobField{scratch};
@@ -196,6 +198,7 @@ EvalContext::expand_word(const Word &word) throws
   };
 
   let const do_append_run = [&](StringView text, bool is_glob_active) {
+    has_whitespace_after_field = false;
     let const text_count_before = current.text.count();
 
     current.text.append(text);
@@ -273,7 +276,7 @@ EvalContext::expand_word(const Word &word) throws
         continue;
       }
 
-      let const was_field_started = has_current;
+      let const was_field_started = has_current || has_whitespace_after_field;
       usize     delimiter_count   = 0;
 
       while (i < text.length) {
@@ -293,7 +296,10 @@ EvalContext::expand_word(const Word &word) throws
       }
 
       do_flush();
-      if (delimiter_count == 0) continue;
+      if (delimiter_count == 0) {
+        has_whitespace_after_field = was_field_started;
+        continue;
+      }
 
       if (!was_field_started) do_emit_empty_field();
 
@@ -1043,9 +1049,14 @@ EvalContext::expand_word(const Word &word) throws
             let  element_subscript = subscript;
             char evaluated_index_text[24];
 
-            if (!subscript.is_all_decimal_digits() &&
-                !is_associative_array(array_name))
-            {
+            if (is_associative_array(array_name)) {
+              let const key = expand_modifier_word(subscript, true, true,
+                                                    subscript_location_pointer);
+              subject = lookup_associative_element(array_name, key.view());
+              return;
+            }
+
+            if (!subscript.is_all_decimal_digits()) {
               element_subscript = utils::int_to_text_into(
                   evaluate_arithmetic(subscript, subscript_location_pointer,
                                       true),
@@ -1446,7 +1457,6 @@ EvalContext::expand_wordlist_to_fields(
       }
 
       if (character == '\\') {
-        /* a backslash at the end would escape the closing paren. */
         if (i + 1 == wordlist.length) return false;
 
         i++;
@@ -1487,8 +1497,6 @@ EvalContext::expand_wordlist_to_fields(
           return false;
         }
 
-        /* a # at the start of a word begins a shell comment, which would
-           swallow the ")" that closes the array literal run as source below. */
         if (character == '#' && is_at_word_start) {
           return false;
         }
@@ -1507,41 +1515,37 @@ EvalContext::expand_wordlist_to_fields(
     return do_split_plain();
   }
 
-  /* at this point: wordlist is a balanced array literal body with no open
-     quote or backtick, and no separator outside a nested construct. the
-     closing paren appended below is the only one that closes the literal. */
-  defer {
-    variable_store().indexed_arrays().erase("t__wordlist_fields");
-    force_unset_shell_variable("t__wordlist_fields");
-  };
+  let *const arena = arena_store().parse_arena();
+  if (arena == nullptr) return do_split_plain();
 
-  let fields = ArrayList<String>{heap_allocator()};
+  let const mark = arena->mark();
+  defer { arena->release(mark); };
 
   try {
-    let expansion_source = String{heap_allocator(), "t__wordlist_fields=("};
+    let source = String{scratch_allocator(), wordlist};
+    source.normalize_crlf_line_endings();
+    defer { utils::invalidate_line_number_cache_for(source.view()); };
+    let const scope =
+        enter_source_scope(&source, String{heap_allocator(), "a -W word list"});
+    let const substitution_mark = mark_process_substitutions();
+    defer { cleanup_process_substitutions(substitution_mark); };
+    let lexer = Lexer{source.view(), *arena, None, runtime_state().get_mood()};
+    lexer.set_is_lexing_array_literal(true);
+    let words = ArrayList<const Token *>{scratch_allocator()};
 
-    expansion_source.append(wordlist);
-    expansion_source.push(')');
-    run_source(expansion_source.view(), "a -W word list", None, None, nullptr,
-               nullptr, return_handling::Propagate);
-
-    if (let const expanded =
-            variable_store().indexed_arrays().find("t__wordlist_fields");
-        expanded.has_value())
-    {
-      fields.reserve(expanded->count());
-
-      for (let const &word : *expanded.value())
-        fields.push_managed(word.view());
+    while (let const *token = lexer.next_shell_token()) {
+      if (token->kind() == Token::Kind::EndOfFile) break;
+      words.push(token);
     }
+
+    return process_args(words, nullptr, argument_lifetime::Persistent,
+                        argument_context::ArrayLiteral);
   } catch (const ErrorBase &error) {
     LOG(Debug, "-W expansion failed, splitting plain: %s",
         error.message().c_str());
 
     return do_split_plain();
   }
-
-  return fields;
 }
 
 } /* namespace koshka */

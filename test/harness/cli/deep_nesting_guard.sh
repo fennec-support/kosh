@@ -5,17 +5,30 @@ deep_open=$(printf '$(echo %.0s' $(seq 1 300))
 deep_close=$(printf ')%.0s' $(seq 1 300))
 deep="${deep_open}deep${deep_close}"
 
+depth_output=$TEST_TEMP_DIRECTORY/depth.err
+run_depth_case() {
+  "$BIN" "$@" > "$depth_output" 2>&1
+  status=$?
+}
+
+check_error_status() {
+  if [ "$status" -gt 0 ] && [ "$status" -lt 128 ]; then
+    echo ok
+  else
+    echo "unexpected status=$status"
+  fi
+}
+
 echo "== deep nesting is guarded, not crashing:"
-if "$BIN" --mood bash -c "echo $deep" 2>&1 | grep -q "nested too deeply"; then
+run_depth_case --mood bash -c "echo $deep"
+if grep -q "nested too deeply" "$depth_output"; then
   echo ok
 else
   echo broken
 fi
 
 echo "== exit status is a clean error, not a signal death:"
-"$BIN" --mood bash -c "echo $deep" >/dev/null 2>&1
-status=$?
-[ "$status" -lt 128 ] && echo ok || echo "crashed with signal $((status - 128))"
+check_error_status
 
 echo "== shallow nesting still works:"
 "$BIN" --mood bash -c 'echo $(echo $(echo hi))'
@@ -29,12 +42,11 @@ deep_close=$(printf '}%.0s' $(seq 1 600))
 deep="${deep_open}z${deep_close}"
 
 echo "== deep nesting is guarded, not crashing:"
-"$BIN" --mood bash -c "echo $deep" 2>&1 | grep -c "nested too deeply"
+run_depth_case --mood bash -c "echo $deep"
+grep -c "nested too deeply" "$depth_output"
 
 echo "== exit status is a clean error, not a signal death:"
-"$BIN" --mood bash -c "echo $deep" >/dev/null 2>&1
-status=$?
-[ "$status" -lt 128 ] && echo ok || echo "crashed with signal $((status - 128))"
+check_error_status
 
 echo "== shallow nesting still expands:"
 "$BIN" --mood bash -c 'echo "${x:-${y:-hi}}"'
@@ -51,10 +63,9 @@ echo "status=$?"
 chain=$(printf '2**%.0s' $(seq 1 100000))
 printf 'echo $(( %s1 ))\n' "$chain" > "$TEST_TEMP_DIRECTORY/deep-power-chain.sh"
 echo "== a long power chain is guarded, not crashing:"
-"$BIN" "$TEST_TEMP_DIRECTORY/deep-power-chain.sh" 2>&1 | grep -c "nested too deeply"
-"$BIN" "$TEST_TEMP_DIRECTORY/deep-power-chain.sh" >/dev/null 2>&1
-status=$?
-[ "$status" -lt 128 ] && echo ok || echo "crashed with signal $((status - 128))"
+run_depth_case "$TEST_TEMP_DIRECTORY/deep-power-chain.sh"
+grep -c "nested too deeply" "$depth_output"
+check_error_status
 
 # A conditional nested in its else branches recurses the same way.
 chain=$(printf '1?1:%.0s' $(seq 1 10000))
@@ -67,21 +78,18 @@ echo "== a long conditional chain is guarded, not crashing:"
 quoted=$(printf '"$(%.0s' $(seq 1 20000))
 printf 'echo %s\n' "$quoted" > "$TEST_TEMP_DIRECTORY/deep-quoted-substitution.sh"
 echo "== deep quoted substitution nesting is a syntax error:"
-"$BIN" -n "$TEST_TEMP_DIRECTORY/deep-quoted-substitution.sh" 2>&1 |
-  grep -c "nested too deeply"
-"$BIN" -n "$TEST_TEMP_DIRECTORY/deep-quoted-substitution.sh" >/dev/null 2>&1
-echo "status=$?"
+run_depth_case -n "$TEST_TEMP_DIRECTORY/deep-quoted-substitution.sh"
+grep -c "nested too deeply" "$depth_output"
+echo "status=$status"
 
 # Unbounded recursion through a function body ends with an error before the
 # native stack overflows, and the shell survives it.
 printf 'f() { [ "$1" -ge 0 ] && f $(( $1 + 1 )); }\nf 0\n' \
   > "$TEST_TEMP_DIRECTORY/deep-function-recursion.sh"
 echo "== unbounded function recursion is guarded, not crashing:"
-"$BIN" "$TEST_TEMP_DIRECTORY/deep-function-recursion.sh" 2>&1 |
-  grep -c "nested too deeply"
-"$BIN" "$TEST_TEMP_DIRECTORY/deep-function-recursion.sh" >/dev/null 2>&1
-status=$?
-[ "$status" -lt 128 ] && echo ok || echo "crashed with signal $((status - 128))"
+run_depth_case "$TEST_TEMP_DIRECTORY/deep-function-recursion.sh"
+grep -c "nested too deeply" "$depth_output"
+check_error_status
 
 # Parse-only nesting must stop before native-stack exhaustion in sanitized
 # builds too. Test complete and incomplete words, quote scans, and subshells.

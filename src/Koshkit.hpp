@@ -458,6 +458,7 @@ enum class copy_force_mode : u8
 {
   Normal,
   Force,
+  ReplaceDestinationLink,
 };
 
 fn

@@ -125,3 +125,6 @@ printf '\377\200\177\0' > od-signed
 koshkit od -A n -t dC od-signed
 (koshkit od -A n -t dS -t dI -t dL od-signed) > "$TEST_NULL_DEVICE"
 echo "od-symbolic-widths=$?"
+printf '# no rules\n' > magic-comments
+koshkit file -M magic-comments text
+koshkit file -d -M magic-comments text

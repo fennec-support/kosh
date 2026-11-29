@@ -212,9 +212,10 @@ def check_stopped_job(session, report, prefix, line):
                  is_stopped and session.is_shell_in_foreground())
 
     mark = len(session.raw)
-    is_answered = session.run("jobs -p | wc -l")
+    is_answered = session.run(
+        "jobs -p | wc -l | { read -r n; printf '\\njob-count=%d\\n' \"$n\"; }")
     report.check(prefix + "-is-one-job", session,
-                 is_answered and session.has_text("1", mark))
+                 is_answered and b"job-count=1" in session.raw[mark:].splitlines())
 
     session.send(b"fg > /dev/null\r")
     is_resumed = session.wait_until(session.is_program_in_foreground)

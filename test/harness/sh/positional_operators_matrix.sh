@@ -18,8 +18,14 @@ newline='
 '
 default_ifs=" 	$newline"
 
-load_values() {
-  case $1 in
+run_case() {
+  case_key="$operator|$target|$context"
+  is_warning_case=
+  case $warning_group in
+    *"<$case_key>"*) is_warning_case=1 ;;
+  esac
+  printf '%s: ' "$body"
+  case $values in
     none) set -- ;;
     one_empty) set -- '' ;;
     two_empty) set -- '' '' ;;
@@ -29,21 +35,9 @@ load_values() {
     newline) set -- "l1${newline}l2" "$newline" x ;;
     *) set -- ;;
   esac
-  values_args=$(for argument in "$@"; do
-    printf "'%s' " "$(printf '%s' "$argument" | sed "s/'/'\\\\''/g")"
-  done)
-  eval "warning_group=\${warning_${extra}_${values}-}"
-}
-
-run_case() {
-  case_key="$operator|$target|$context"
-  is_warning_case=
-  case $warning_group in
-    *"<$case_key>"*) is_warning_case=1 ;;
-  esac
-  printf '%s: ' "$1"
   IFS=$case_ifs
-  eval "set -- $values_args; s=\$*; $1" 2>"$error_file"
+  s=$*
+  eval "$body" 2>"$error_file"
   status=$?
   IFS=$default_ifs
   if [ -s "$error_file" ] && [ -z "$is_warning_case" ]; then
@@ -80,7 +74,7 @@ for extra in default empty colon; do
     *) case_ifs=$default_ifs ; contexts='0 1 2 3 4 5 6 7 8 9 10 11 12 13' ;;
   esac
   for values in none one_empty two_empty spaces glob quotes newline; do
-    load_values "$values"
+    eval "warning_group=\${warning_${extra}_${values}-}"
     echo "== $extra $values"
     for operator in '' ':-d' '-d' ':+p' '+p' '#?' '##*' '%?' '%%?' '#x'; do
       for target in '@' '*' '1' 's'; do
@@ -91,7 +85,7 @@ for extra in default empty colon; do
             *" @ 0" | *" @ 4" | *" * 0" | *" * 4") continue ;;
           esac
           set_body "$context" "$expression"
-          run_case "$body"
+          run_case
         done
       done
     done
@@ -100,7 +94,7 @@ for extra in default empty colon; do
       expression="\${$target}"
       for context in 0 1 2; do
         set_body "$context" "$expression"
-        run_case "$body"
+        run_case
       done
     done
   done

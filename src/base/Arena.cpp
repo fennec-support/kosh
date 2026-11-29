@@ -256,12 +256,15 @@ BumpArena::allocate_with_valid_alignment(usize size, usize alignment) throws
 
   loop {
     while (m_current_index < m_blocks.count()) {
-      let      &block   = m_blocks[m_current_index];
-      let const aligned = (block.used + (alignment - 1)) & ~(alignment - 1);
+      let      &block = m_blocks[m_current_index];
+      let const address = reinterpret_cast<uintptr>(block.base + block.used);
+      let const padding = (-address) & (alignment - 1);
+      let const remaining = block.size - block.used;
 
-      if (aligned <= block.size && size <= block.size - aligned) {
+      if (padding <= remaining && size <= remaining - padding) {
         usually {
           ASSERT(block.base != nullptr);
+          let const aligned = block.used + padding;
 
           /* at this point: block.base is non-null, and the size bytes from
              aligned lie inside block. */

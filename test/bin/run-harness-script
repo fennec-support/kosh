@@ -17,8 +17,13 @@ case $TEST_FILE in
     "$BIN_DIR/invoke-koshkit" timeout -k 2s "${TEST_TIMEOUT_SECONDS:-60}" \
       "$BIN" -WWW - <"$TEST_FILE" >"$OUTPUT" 2>&1
     TEST_STATUS=$?
-    case $TEST_STATUS in
-      124|137) ;;
+    case $TEST_NAME:$TEST_STATUS in
+      *:124|*:137) ;;
+      warned_explicit_failglob_fatal:0|warned_explicit_set_u_fatal:0)
+        printf 'Expected a fatal shell error, but %s exited successfully.\n' "$TEST_NAME" >&2
+        TEST_STATUS=1 ;;
+      *:1) TEST_STATUS=0 ;;
+      warned_explicit_failglob_fatal:*|warned_explicit_set_u_fatal:*) ;;
       *) TEST_STATUS=0 ;;
     esac
     ;;
@@ -31,24 +36,21 @@ esac
 
 if [ "${2-}" = --refill ]; then
   if [ "$TEST_STATUS" -eq 0 ]; then
-    "$BIN_DIR/invoke-koshkit" mv "$OUTPUT" "expected/$TEST_NAME.out"
-  else
-    rm -f "$OUTPUT"
+    "$BIN_DIR/invoke-koshkit" mv "$OUTPUT" "expected/$TEST_NAME.out" && exit 0
+    TEST_STATUS=$?
   fi
+  rm -f "$OUTPUT"
   exit "$TEST_STATUS"
 fi
 
-if diff "${DIFF_OPTIONS[@]}" "expected/$TEST_NAME.out" "$OUTPUT" >/dev/null 2>&1
-then
-  rm -f "$OUTPUT"
-  exit 0
-fi
-
-diff "${DIFF_OPTIONS[@]}" "expected/$TEST_NAME.out" "$OUTPUT" >&2 || true
+diff "${DIFF_OPTIONS[@]}" "expected/$TEST_NAME.out" "$OUTPUT" >&2
+DIFF_STATUS=$?
 if [ "$TEST_STATUS" -eq 124 ] || [ "$TEST_STATUS" -eq 137 ]
 then
   printf 'note: The test was stopped after its %s second timeout.\n' \
     "${TEST_TIMEOUT_SECONDS:-60}" >&2
+elif [ "$TEST_STATUS" -ne 0 ]; then
+  printf 'The test exited with status %s.\n' "$TEST_STATUS" >&2
 fi
 rm -f "$OUTPUT"
-exit 1
+(( DIFF_STATUS == 0 && TEST_STATUS == 0 ))

@@ -1,6 +1,7 @@
 #!/bin/sh
-ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
+CDPATH='' cd -P -- "$(dirname -- "$0")" || exit 1
+ROOT=$PWD
 EXECUTABLE=$1
 shift
-exec lldb -O "platform select host --sysroot '$ROOT/root'" \
+exec lldb -O 'platform select host --sysroot ./root' \
   --core "$ROOT/dump/core" "$ROOT/root/$EXECUTABLE" "$@"

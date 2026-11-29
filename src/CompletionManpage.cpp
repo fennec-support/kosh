@@ -31,12 +31,34 @@ namespace koshka {
 namespace completion {
 
 using namespace internal;
+static fn
+canonical_completion_name(StringView name, const Path &path) throws -> String
+{
+  let const canonical = os::canonical_path(path);
+  if (!canonical.has_value()) return String{heap_allocator(), name};
+  let result = String{heap_allocator(), canonical->filename()};
+  let const info = os::normalize_program_name(result);
+  result.truncate(info.stem_length);
+  return result;
+}
+
+fn
+internal::resolve_completion_command(StringView command, EvalContext &context)
+    throws -> String
+{
+  let name = resolve_completion_alias(command, context);
+  let const located = context.program_resolver().search(
+      name.view(), ProgramResolver::SearchMode::First,
+      ProgramResolver::Requirement::Runnable,
+      ProgramResolver::CachePolicy::Bypass);
+  if (located.is_empty()) return name;
+  return canonical_completion_name(name.view(), located.front());
+}
 
 struct help_entry
 {
   String name;
   String description;
-  String forms{heap_allocator()};
 };
 
 static fn
@@ -992,11 +1014,9 @@ parse_manpage_option_entries(StringView text) throws
   let const view = clean.view();
 
   let   descriptions        = StringMap<String>{heap_allocator()};
-  let   forms               = StringMap<String>{heap_allocator()};
   let   pending_flags       = ArrayList<String>{heap_allocator()};
   usize pending_indent      = 0;
   let   pending_description = String{heap_allocator()};
-  let   pending_forms       = StringView{};
 
   let const do_finalize_pending = [&]() throws -> void {
     if (pending_flags.is_empty()) return;
@@ -1006,7 +1026,6 @@ parse_manpage_option_entries(StringView text) throws
     for (let const &flag : pending_flags)
       if (!desc.is_empty() && !descriptions.find(flag.view()).has_value()) {
         descriptions.set(flag.view(), String{heap_allocator(), desc});
-        forms.set(flag.view(), String{heap_allocator(), pending_forms});
       }
 
     pending_flags.clear();
@@ -1046,7 +1065,6 @@ parse_manpage_option_entries(StringView text) throws
     let const option_part = raw.substring_of_length(indent, gap - indent);
 
     pending_flags       = extract_dash_flags(option_part);
-    pending_forms       = option_part.trim_blanks();
     pending_indent      = indent;
     pending_description = String{heap_allocator()};
     if (gap < raw.length)
@@ -1087,15 +1105,12 @@ parse_manpage_option_entries(StringView text) throws
 
     if (flag.length >= 2 && has_letter && seen.add(flag)) {
       let const description = descriptions.find(flag);
-      let const flag_forms  = forms.find(flag);
 
       entries.push(help_entry{
           String{heap_allocator(), flag},
           description.has_value()
               ? String{heap_allocator(), description->view()}
-              : String{heap_allocator()},
-          flag_forms.has_value() ? String{heap_allocator(), flag_forms->view()}
-                                 : String{heap_allocator()}
+              : String{heap_allocator()}
       });
     }
 
@@ -1454,9 +1469,8 @@ parse_help_option_entries(StringView text) throws
     for (let const &flag : extract_dash_flags(option_part))
       if (seen.add(flag.view())) {
         entries.push(help_entry{
-            String{heap_allocator(), flag.view()              },
-            String{heap_allocator(), description              },
-            String{heap_allocator(), option_part.trim_blanks()}
+            String{heap_allocator(), flag.view()},
+            String{heap_allocator(), description}
         });
       }
   }
@@ -2782,18 +2796,13 @@ start_next_idle_load(StringView   line,
   if (context.find_enabled_builtin(name.view()).has_value()) return false;
   if (context.function_store().find_storage(name.view()) != nullptr)
     return false;
-  if (context.program_resolver()
-          .search(name.view(), ProgramResolver::SearchMode::First,
-                  ProgramResolver::Requirement::Runnable,
-                  ProgramResolver::CachePolicy::Bypass)
-          .is_empty())
-  {
-    return false;
-  }
+  let const located = context.program_resolver().search(
+      name.view(), ProgramResolver::SearchMode::First,
+      ProgramResolver::Requirement::Runnable,
+      ProgramResolver::CachePolicy::Bypass);
+  if (located.is_empty()) return false;
 
-  /* at this point: name is neither a builtin nor a function, and the
-     program resolver finds a runnable program for it. */
-  let const command    = resolve_completion_command(name.view(), context);
+  let const command = canonical_completion_name(name.view(), located.front());
   let const first_word = target->first_word;
   let const has_subcommand_word =
       !first_word.is_empty() && first_word[0] != '-';

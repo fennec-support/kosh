@@ -296,10 +296,14 @@ brace_expand_text(StringView text,
                   Allocator  alloc,
                   usize      depth = 0) throws -> ArrayList<String>
 {
-  let       results = ArrayList<String>{alloc};
-  let const group   = find_brace_group(text, alloc);
+  let results = ArrayList<String>{alloc};
+  if (depth >= MAX_BRACE_DEPTH) {
+    results.push_managed(text);
+    return results;
+  }
 
-  if (!group.has_value() || depth >= MAX_BRACE_DEPTH) {
+  let const group = find_brace_group(text, alloc);
+  if (!group.has_value()) {
     results.push_managed(text);
 
     return results;

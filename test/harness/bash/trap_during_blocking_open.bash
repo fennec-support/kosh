@@ -29,7 +29,7 @@ if ! mkfifo "$dir/first" 2> /dev/null; then
   echo trap-during-blocking-open-done
   exit 0
 fi
-mkfifo "$dir/second" "$dir/third" "$dir/fourth" "$dir/fifth" "$dir/sixth"
+mkfifo "$dir/second" "$dir/fourth" "$dir/fifth" "$dir/sixth"
 mkfifo "$dir/seventh" "$dir/eighth" "$dir/ninth"
 mkfifo "$dir/tenth" "$dir/eleventh" "$dir/twelfth"
 
@@ -40,11 +40,19 @@ mkfifo "$dir/tenth" "$dir/eleventh" "$dir/twelfth"
     attempt=$((attempt + 1))
   done
   if [ -d "$dir" ]; then
-    for fifo in first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth; do
+    writers=()
+    for fifo in first second fourth fifth sixth seventh eighth ninth tenth eleventh twelfth; do
       echo watchdog-fired > "$dir/$fifo" 2> /dev/null &
+      writers+=("$!")
     done
+    # Completed cases have no reader. Cancel their writers at teardown.
+    while [ -d "$dir" ]; do /bin/sleep 0.1; done
+    kill "${writers[@]}" 2>/dev/null
+    wait
   fi
 ) &
+watchdog=$!
+trap 'rm -rf "$dir"; wait "$watchdog"' EXIT
 
 wait_until_blocked() {
   local attempt=0

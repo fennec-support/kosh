@@ -238,9 +238,9 @@ count_variable_and_missing_executable()
   printf '%s %s' "$variable_count" "$command_count"
 }
 
-github=$(count_variable EMBEDDED_GITHUB "$root/.github/workflows/check.yml")
 github_output=$("$BIN" --lint --no-traces \
   "$root/.github/workflows/check.yml" 2>&1)
+github=$(printf '%s' "$github_output" | grep -c "The variable 'EMBEDDED_GITHUB'")
 github_host=$(printf '%s' "$github_output" | \
   grep -Ec 'POWERSHELL_HOST|target-only-ci-command|positional parameter|Expected a command before the pipe|SHIFT_TERMINATOR')
 set -- $(count_variable_and_missing_executable MARKDOWN_EMBEDDED \

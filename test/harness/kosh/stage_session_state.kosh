@@ -10,6 +10,6 @@ do_report() {
   echo "$1: $flags $(koshconf get init_moods) $(koshconf get optimizer.show_source_traces) $(koshconf get bash.interpreter.login_shell)"
 }
 do_report shell
-do_report stage | koshkit cat
+do_report stage | "$BIN_DIR/invoke-koshkit" cat
 printf '' | { do_report compound; }
-koshkit cat <(do_report substitution)
+"$BIN_DIR/invoke-koshkit" cat < <(do_report substitution)

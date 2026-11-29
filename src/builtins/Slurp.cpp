@@ -379,7 +379,30 @@ prepare_document(StringView     operand,
   let  contents = String{heap_allocator()};
   let &path     = candidate.path;
 
-  if (is_stdin) {
+  Maybe<os::descriptor> file;
+  defer { if (file.has_value()) unused(os::close_fd(*file)); };
+
+  if (!is_stdin && path.exists()) {
+    file = os::open_file_descriptor(path.view(), os::file_open_mode::ReadNonblocking);
+    let status = os::file_status{};
+
+    if (!file.has_value() || !os::stat_descriptor(*file, status)) {
+      return String{heap_allocator(), "Cannot read '"} + operand +
+             "': " + os::last_system_error_message();
+    }
+    if ((status.mode & 0170000u) == 0040000u)
+      return String{heap_allocator(), "Cannot edit '"} + operand + "': it is a directory";
+    if ((status.mode & 0170000u) != 0100000u)
+      return String{heap_allocator(), "Cannot edit '"} + operand + "': it is not a regular file";
+    if (status.size > SLURP_MAX_BYTE_COUNT)
+      return String{heap_allocator(), "'"} + operand + "' is longer than 16777216 bytes";
+
+    candidate.opened = status;
+    input_fd = *file;
+    contents.reserve(static_cast<usize>(status.size));
+  }
+
+  if (is_stdin || file.has_value()) {
     char buffer[16384];
 
     while (true) {
@@ -396,8 +419,11 @@ prepare_document(StringView     operand,
         if (os::INTERRUPT_REQUESTED != 0)
           return String{heap_allocator(), "The input read was interrupted"};
 
-        return String{heap_allocator(), "Cannot read standard input: "} +
-               os::last_system_error_message();
+        if (is_stdin)
+          return String{heap_allocator(), "Cannot read standard input: "} +
+                 os::last_system_error_message();
+        return String{heap_allocator(), "Cannot read '"} + operand +
+               "': " + os::last_system_error_message();
       }
       if (*read_count == 0) break;
       if (*read_count > SLURP_MAX_BYTE_COUNT - contents.count())
@@ -405,29 +431,6 @@ prepare_document(StringView     operand,
                       "The input is longer than 16777216 bytes"};
       contents.append(StringView{buffer, *read_count});
     }
-  } else if (path.exists()) {
-    let status = os::file_status{};
-
-    if (path.is_directory())
-      return String{heap_allocator(), "Cannot edit '"} + operand +
-             "': it is a directory";
-    if (!os::stat_path_following(path.view(), status))
-      return String{heap_allocator(), "Cannot read '"} + operand +
-             "': " + os::last_system_error_message();
-    if ((status.mode & 0170000u) != 0100000u)
-      return String{heap_allocator(), "Cannot edit '"} + operand +
-             "': it is not a regular file";
-    if (status.size > SLURP_MAX_BYTE_COUNT)
-      return String{heap_allocator(), "'"} + operand +
-             "' is longer than 16777216 bytes";
-
-    let read = path.read_entire_file();
-
-    if (!read.has_value())
-      return String{heap_allocator(), "Cannot read '"} + operand +
-             "': " + os::last_system_error_message();
-    contents = steal(*read);
-    if (os::stat_path_following(path.view(), status)) candidate.opened = status;
   }
   if (!is_text(contents.view()))
     return String{heap_allocator(), "'"} + operand + "' is not a text file";
@@ -660,7 +663,7 @@ Slurp::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
   }
 
   let targets    = ArrayList<slurp_target>{cxt.scratch_allocator()};
-  let start_line = usize{0};
+  Maybe<usize> start_line;
 
   /* operand index zero denotes implicit standard input, not a file name. */
   if (is_implicit_stdin) targets.push({0, 0});
@@ -672,11 +675,11 @@ Slurp::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
       continue;
     }
 
-    targets.push({index, start_line});
-    start_line = 0;
+    targets.push({index, start_line.value_or(0)});
+    start_line = None;
   }
 
-  if (targets.is_empty() || start_line != 0) {
+  if (targets.is_empty() || start_line.has_value()) {
     report_soft_builtin_error(
         ec, cxt, get_operand_location(ec, operand_locations, args.count() - 1),
         "A line number needs a file after it",

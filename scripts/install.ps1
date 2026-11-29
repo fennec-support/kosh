@@ -338,11 +338,7 @@
         $FILES = @($BINARY, "kosh.bash")
 
         $INSTALLED = Join-Path $BIN_DIR "kosh.exe"
-        if (-not (Test-Path $INSTALLED)) {
-            $FOUND = Get-Command kosh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-            $INSTALLED = if ($FOUND) { $FOUND.Source } else { $null }
-        }
-        if ($INSTALLED -and -not $Force) {
+        if (-not $Force -and (Test-Path -LiteralPath $INSTALLED)) {
             $INSTALLED_VERSION = Get-InstalledVersion $INSTALLED
             $IS_CURRENT = $false
             if ($INSTALLED_VERSION) {
@@ -402,6 +398,15 @@
             }
         }
 
+        $OLD_HASH = Get-KoshHash $INSTALLED
+        if ($OLD_HASH) {
+            foreach ($MOOD in 'bash', 'dash', 'sh') {
+                if ($MOOD -notin $LINK_MOODS -and (Get-KoshHash (Join-Path $BIN_DIR "$MOOD.exe")) -eq $OLD_HASH) {
+                    $LINK_MOODS += $MOOD
+                }
+            }
+        }
+
         if ($DryRun) {
             foreach ($FILE in $FILES) {
                 Line "Would download $URL/$FILE and verify it against SHA256SUMS"
@@ -412,7 +417,7 @@
             Line "Would install $(Join-Path $BIN_DIR 'kosh.exe')"
             foreach ($MOOD in $LINK_MOODS) {
                 $LINK = Join-Path $BIN_DIR "$MOOD.exe"
-                if (Test-KoshLink $LINK @(Get-KoshHash (Join-Path $BIN_DIR "kosh.exe"))) {
+                if (Test-KoshLink $LINK @($OLD_HASH)) {
                     Line "Would link $LINK to kosh.exe"
                 }
                 else {
@@ -444,8 +449,8 @@
         }
         [Console]::Out.WriteLine("ok")
 
-        $EXE = Join-Path $BIN_DIR "kosh.exe"
-        $KOSH_HASHES = @((Get-KoshHash $EXE), (Get-FileHash -Algorithm SHA256 $BINARY).Hash)
+        $EXE = $INSTALLED
+        $KOSH_HASHES = @($OLD_HASH, (Get-FileHash -Algorithm SHA256 $BINARY).Hash)
         $LINKS = @()
         foreach ($MOOD in $LINK_MOODS) {
             $LINK = Join-Path $BIN_DIR "$MOOD.exe"

@@ -1112,12 +1112,6 @@ typedef enum
   ADDTAGS_SET_SUBMATCH_END
 } tre_addtags_symbol_t;
 
-typedef struct
-{
-  int tag;
-  int next_tag;
-} tre_tag_states_t;
-
 /* Go through `regset' and set submatch data for submatches that are
    using this tag. */
 static void tre_purge_regset(int *regset, tre_tnfa_t *tnfa, int tag)
@@ -1154,7 +1148,6 @@ static reg_errcode_t tre_add_tags(tre_mem_t mem, tre_stack_t *stack,
   int *parents;         /* Stack of submatches the current submatch is
                            contained in. */
   int minimal_tag = -1; /* Tag that marks the beginning of a minimal match. */
-  tre_tag_states_t *saved_states;
 
   tre_tag_direction_t direction = TRE_TAG_MINIMIZE;
   if (!first_pass) {
@@ -1173,17 +1166,6 @@ static reg_errcode_t tre_add_tags(tre_mem_t mem, tre_stack_t *stack,
     return REG_ESPACE;
   }
   parents[0] = -1;
-
-  saved_states = xmalloc(sizeof(*saved_states) * (tnfa->num_submatches + 1));
-  if (saved_states == NULL) {
-    xfree(regset);
-    xfree(parents);
-    return REG_ESPACE;
-  } else {
-    unsigned int i;
-    for (i = 0; i <= tnfa->num_submatches; i++)
-      saved_states[i].tag = -1;
-  }
 
   STACK_PUSH(stack, voidptr, node);
   STACK_PUSH(stack, int, ADDTAGS_RECURSE);
@@ -1548,7 +1530,6 @@ static reg_errcode_t tre_add_tags(tre_mem_t mem, tre_stack_t *stack,
   tnfa->num_minimals = num_minimals;
   xfree(orig_regset);
   xfree(parents);
-  xfree(saved_states);
   return status;
 }
 

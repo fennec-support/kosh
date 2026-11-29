@@ -189,25 +189,8 @@ Split::execute(const ExecContext               &ec,
             ? Maybe<SourceLocation>{FLAG_SPLIT_SUFFIX_LENGTH.value_location()}
             : Maybe<SourceLocation>{});
 
-    if (let const existing = os::open_file_descriptor(
-            name.view(), os::file_open_mode::ReadNonblocking);
-        existing.has_value())
-    {
-      let const is_input =
-          os::descriptors_refer_to_same_file(*existing, input->descriptor);
-
-      os::close_fd(*existing);
-      if (is_input) {
-        report_soft_koshkit_error(
-            ec, cxt, "The output file '" + name + "' is the input file",
-            "Choose another prefix");
-
-        return false;
-      }
-    }
-
     let const descriptor =
-        os::open_file_descriptor(name.view(), os::file_open_mode::Truncate);
+        os::open_file_descriptor(name.view(), os::file_open_mode::Write);
 
     if (!descriptor.has_value()) {
       KOSHKIT_REPORT_PATH_ERROR("create", name);
@@ -215,9 +198,20 @@ Split::execute(const ExecContext               &ec,
       return false;
     }
 
-    /* at this point: name does not refer to the input file, and descriptor
-       is the output file opened with Truncate. */
     output_descriptor = *descriptor;
+    let const prepared = os::prepare_output_descriptor(input->descriptor,
+                                                       output_descriptor);
+    if (prepared == os::output_prepare_result::SameFile) {
+      report_soft_koshkit_error(
+          ec, cxt, "The output file '" + name + "' is the input file",
+          "Choose another prefix");
+      return false;
+    }
+    if (prepared == os::output_prepare_result::Error) {
+      KOSHKIT_REPORT_PATH_ERROR("prepare for writing", name);
+      return false;
+    }
+
     output_unit_count = 0;
 
     return true;

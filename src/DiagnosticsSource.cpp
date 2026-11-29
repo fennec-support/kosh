@@ -261,45 +261,6 @@ byte_precedes_comment(char byte) wontthrow -> bool
   }
 }
 
-fn
-skip_here_document(StringView source, usize at) throws -> usize
-{
-  let const tail   = lexer::read_heredoc_operator_tail(source, at + 2);
-  usize     cursor = tail.word_end;
-
-  if (tail.word_end == tail.word_start) return at + 2;
-
-  let const delimiter_word = source.substring_of_length(
-      tail.word_start, tail.word_end - tail.word_start);
-  let const heredoc = lexer::PendingHeredoc{
-      lexer::unquote_heredoc_delimiter(delimiter_word, heap_allocator()),
-      tail.should_strip_tabs, lexer::heredoc_word_joins_lines(delimiter_word)};
-
-  while (cursor < source.length && source[cursor] != '\n') {
-    cursor++;
-  }
-
-  while (cursor < source.length) {
-    cursor++;
-
-    usize line_end = cursor;
-
-    while (line_end < source.length && source[line_end] != '\n') {
-      line_end++;
-    }
-
-    if (lexer::match_heredoc_line(
-            source.substring_of_length(cursor, line_end - cursor), heredoc)
-            .is_terminator)
-    {
-      return line_end;
-    }
-
-    cursor = line_end;
-  }
-
-  return source.length;
-}
 
 pure fn
 byte_is_ascii_letter(char byte) wontthrow -> bool
@@ -370,6 +331,7 @@ check_source_bytes(AnalysisContext &actx,
   usize line_start                   = start_position;
   usize arithmetic_paren_depth       = 0;
   let   quoted_substitution_ends     = ArrayList<usize>{heap_allocator()};
+  let   pending_heredocs = ArrayList<lexer::PendingHeredoc>{heap_allocator()};
   usize at                           = start_position;
 
   while (at < source.length) {
@@ -390,7 +352,7 @@ check_source_bytes(AnalysisContext &actx,
       let const id =
           homoglyph_diagnostic(classify_codepoint(decoded.value), state);
 
-      if (id.has_value() && at != 0) {
+      if (id.has_value() && (at != 0 || decoded.value != 0xfeff)) {
         let const spelling = codepoint_spelling(decoded.value);
 
         actx.report_diagnostic(*id, SourceLocation{at, decoded.length},
@@ -485,13 +447,15 @@ check_source_bytes(AnalysisContext &actx,
         if (arithmetic_paren_depth == 0 && at + 2 < source.length &&
             source[at + 1] == '<' && source[at + 2] != '<')
         {
-          at         = skip_here_document(source, at);
-          line_start = at;
-
-          while (line_start > 0 && source[line_start - 1] != '\n') {
-            line_start--;
+          let const tail = lexer::read_heredoc_operator_tail(source, at + 2);
+          let const word = source.substring_of_length(
+              tail.word_start, tail.word_end - tail.word_start);
+          if (!word.is_empty()) {
+            pending_heredocs.push(lexer::PendingHeredoc{
+                lexer::unquote_heredoc_delimiter(word, heap_allocator()),
+                tail.should_strip_tabs, lexer::heredoc_word_joins_lines(word)});
           }
-
+          at = tail.word_end;
           continue;
         }
 
@@ -608,6 +572,16 @@ check_source_bytes(AnalysisContext &actx,
       state               = source_scan_state::Normal;
       is_command_position = true;
       break;
+    }
+
+    if (byte == '\n' && state == source_scan_state::Normal &&
+        !pending_heredocs.is_empty())
+    {
+      at = lexer::skip_balanced_scan_heredoc_bodies(source, at + 1,
+                                                   pending_heredocs);
+      pending_heredocs.clear();
+      line_start = at;
+      continue;
     }
 
     at++;
@@ -1171,35 +1145,25 @@ suggest_shell_maintained_variable_name(
   return suggestion.take_suggestion();
 }
 
-/* memory: out_names copies every key it receives into its own allocator. each
-           key string made here is freed at the end of its loop iteration.
-           dynamic_names is freed on return.
+/* memory: out_names copies each key into its own allocator.
    time:   one insert per fixed key, one per Bash key outside Posix mode, and
            one per dynamic key from append_dynamic_variable_names(). */
 fn
 collect_shell_provided_variable_names(const AnalysisContext &actx,
                                       HashSet               &out_names) throws -> void
 {
-  static constexpr PackedStringKey FIXED_VARIABLE_KEYS[] = {
-      SSK("KOSH"),    SSK("KOSH_VERSION"),    SSK("KOSH_COMMIT"),
-      SSK("KOSH_OS"), SSK("KOSH_BUILD_MODE"), SSK("OPTIND")};
+  static constexpr StringView FIXED_NAMES[] = {
+      "KOSH", "KOSH_VERSION", "KOSH_COMMIT", "KOSH_OS", "KOSH_BUILD_MODE",
+      "OPTIND"};
 
-  for (let const &key : FIXED_VARIABLE_KEYS) {
-    let const name = key.to_string(heap_allocator());
-
-    out_names.add(name.view());
-  }
+  for (let const name : FIXED_NAMES) out_names.add(name);
 
   if (actx.eval_context == nullptr) return;
   if (actx.eval_context->runtime_state().get_mood() != mimic_mood::Posix) {
-    static constexpr PackedStringKey BASH_IDENTITY_KEYS[] = {
-        SSK("BASH"), SSK("BASH_VERSION"), SSK("BASH_VERSINFO")};
+    static constexpr StringView BASH_NAMES[] = {
+        "BASH", "BASH_VERSION", "BASH_VERSINFO"};
 
-    for (let const &key : BASH_IDENTITY_KEYS) {
-      let const name = key.to_string(heap_allocator());
-
-      out_names.add(name.view());
-    }
+    for (let const name : BASH_NAMES) out_names.add(name);
   }
 
   let dynamic_names = ArrayList<StringView>{heap_allocator()};

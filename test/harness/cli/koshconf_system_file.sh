@@ -7,11 +7,6 @@ work=$(mktemp -d)
 trap '[ -n "$work" ] && "$BIN_DIR/invoke-koshkit" rm -rf -- "$work"' EXIT
 printf 'editor.auto_close_brackets_and_quotes=on\n' >"$work/kosh.conf"
 
-if ! unshare -rm true 2>/dev/null; then
-  echo "user namespaces are unavailable"
-  exit 0
-fi
-
 do_case() {
   file_mode=$1
   directory_mode=$2

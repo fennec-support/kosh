@@ -19,13 +19,12 @@ g=$(f)
 [ "$(echo "$BASHPID")" != "$BASHPID" ] && echo "bashpid differs in substitution"
 
 # BASHPID is the process of the stage that expands it, not the shell.
-shell_pid=$BASHPID
-first=$(echo "$BASHPID" | cat)
-[ "$first" != "$shell_pid" ] && echo "bashpid differs in a builtin stage"
-second=$(echo x | echo "$BASHPID")
-[ "$second" != "$shell_pid" ] && echo "bashpid differs in a trailing builtin stage"
+first=$(stage_parent=$BASHPID; echo "$stage_parent $BASHPID" | cat)
+[ "${first%% *}" != "${first#* }" ] && echo "bashpid differs in a builtin stage"
+second=$(stage_parent=$BASHPID; echo x | echo "$stage_parent $BASHPID")
+[ "${second%% *}" != "${second#* }" ] && echo "bashpid differs in a trailing builtin stage"
 third=$(echo "$$ $BASHPID" | cat)
 [ "${third%% *}" = "$$" ] && echo "dollar dollar keeps the shell"
-f() { echo "$BASHPID"; }
-fourth=$(f | cat)
-[ "$fourth" != "$shell_pid" ] && echo "bashpid differs in a function stage"
+f() { echo "$stage_parent $BASHPID"; }
+fourth=$(stage_parent=$BASHPID; f | cat)
+[ "${fourth%% *}" != "${fourth#* }" ] && echo "bashpid differs in a function stage"

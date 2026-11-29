@@ -3,12 +3,13 @@
  *    See the top-level LICENSE file for the licensing information.
  *
  * This file extracts RUN, CMD, ENTRYPOINT, and HEALTHCHECK commands, including
- * ONBUILD forms, from Dockerfiles. A SHELL instruction selects the mood, and an
- * exec form contributes only the script of a shell -c command.
+ * ONBUILD forms, from Dockerfiles. Named stages pass their SHELL selection to
+ * derived stages. Exec forms contribute only the script of a shell -c command.
  */
 
 #include "../Lexer.hpp"
 #include "../ParserFormats.hpp"
+#include "../base/StringMap.hpp"
 #include "../util/Utils.hpp"
 
 namespace koshka {
@@ -16,6 +17,7 @@ namespace koshka {
 enum class docker_instruction_kind : u8
 {
   None,
+  From,
   Shell,
   Run,
   Command,
@@ -51,6 +53,8 @@ docker_instruction(StringView line, usize &content_position) wontthrow
     kind = docker_instruction_kind::Command;
   else if (utils::equals_ascii_ignoring_case(instruction, "ENTRYPOINT"))
     kind = docker_instruction_kind::Entrypoint;
+  else if (utils::equals_ascii_ignoring_case(instruction, "FROM"))
+    kind = docker_instruction_kind::From;
   else if (utils::equals_ascii_ignoring_case(instruction, "HEALTHCHECK"))
     kind = docker_instruction_kind::Healthcheck;
   else if (utils::equals_ascii_ignoring_case(instruction, "RUN"))
@@ -354,6 +358,8 @@ parse_dockerfile_format(const parser_format_input &input,
     }
   };
 
+  let stage_moods = StringMap<Maybe<mimic_mood>>{heap_allocator()};
+  let stage_key   = String{heap_allocator()};
   Maybe<mimic_mood> mood              = mimic_mood::Posix;
   usize             position          = 0;
   bool              is_directive_area = true;
@@ -384,6 +390,49 @@ parse_dockerfile_format(const parser_format_input &input,
 
     usize content_position = 0;
     let   instruction      = docker_instruction(line, content_position);
+
+    if (instruction == docker_instruction_kind::From) {
+      if (!stage_key.is_empty()) stage_moods.set(stage_key.view(), mood);
+      mood = mimic_mood::Posix;
+
+      let operands = line.substring(content_position);
+      let joined   = String{heap_allocator()};
+
+      while (position < input.source.length) {
+        let const tail = operands.trim_blanks();
+
+        if (tail.is_empty() || tail[tail.length - 1] != '\\') break;
+        joined.append(operands.substring_of_length(
+            0, static_cast<usize>(tail.data - operands.data) + tail.length - 1));
+        do {
+          operands = input.source.next_line(position);
+        } while (position < input.source.length &&
+                 (operands.trim_blanks().is_empty() ||
+                  operands.trim_leading_blanks().starts_with("#")));
+      }
+
+      if (!joined.is_empty()) {
+        joined.append(operands);
+        operands = joined.view();
+      }
+
+      usize at = skip_docker_flags(operands, leading_blank_count(operands));
+      let const base = operands.next_ascii_whitespace_word(at);
+
+      if (stage_moods.count() != 0) {
+        stage_key.assign_lowercase_ascii(base);
+        if (let const inherited = stage_moods.find(stage_key.view()))
+          mood = **inherited;
+      }
+
+      stage_key.clear();
+      if (utils::equals_ascii_ignoring_case(
+              operands.next_ascii_whitespace_word(at), "AS"))
+      {
+        stage_key.assign_lowercase_ascii(operands.next_ascii_whitespace_word(at));
+      }
+      continue;
+    }
 
     if (instruction == docker_instruction_kind::None) {
       usize     word_end = 0;
@@ -514,8 +563,6 @@ parse_dockerfile_format(const parser_format_input &input,
       continue;
     }
 
-    if (!mood.has_value()) continue;
-
     usize     shell_end = line_start + line.length;
     let const line_text = line.trim_blanks();
     let       is_continued =
@@ -534,6 +581,8 @@ parse_dockerfile_format(const parser_format_input &input,
       is_continued = !continuation_text.is_empty() &&
                      continuation_text[continuation_text.length - 1] == '\\';
     }
+
+    if (!mood.has_value()) continue;
 
     let const shell_start = line_start + content_position;
     let       analysis_source =

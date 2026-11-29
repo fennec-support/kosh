@@ -93,6 +93,7 @@ struct parser_format_json_key
   usize      depth{0};
   StringView container_key{};
   StringView excluded_container_key{};
+  bool       should_extract_shell_args{false};
 };
 
 struct parser_format_template_span

@@ -102,13 +102,14 @@ def run_checks(home, target):
     output = run_session({}, ["false", "cd " + target], home)
     marks = get_marks(output)
     names = [mark[2:-1].decode() for mark in marks]
-    kinds = [
-        "7" if name.startswith("7;") else name
-        for name in names
-        if name != "133;B"
-    ]
-    check("mark order", kinds == ["7", "133;A", "133;C", "133;D;1", "7", "133;A", "133;C", "133;D;0", "7", "133;A", "133;C"])
-    check("prompt end follows in the prompt", b"\x1b]133;B\x07" in output)
+    kinds = []
+    for name in names:
+        # The editor may redraw the same prompt before accepting input.
+        if name == "133;B" and kinds[-1:] == [name]:
+            continue
+        kinds.append("7" if name.startswith("7;") else name)
+    prompt = ["7", "133;A", "133;B", "133;C"]
+    check("mark order", kinds == prompt + ["133;D;1"] + prompt + ["133;D;0"] + prompt)
     check("directory is a file uri", names[0].startswith("7;file://"))
     check("cd reports directory", [name for name in names if name.startswith("7;")][2].endswith(target))
 

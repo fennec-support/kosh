@@ -647,6 +647,37 @@ template_construct_end(StringView source,
   return None;
 }
 
+static fn
+has_unique_placeholders(StringView                                    text,
+                        const ArrayList<parser_format_template_span> &spans)
+    wontthrow -> bool
+{
+  usize      position       = 0;
+  usize      previous_start = 0;
+  StringView previous;
+
+  for (let const &span : spans) {
+    let const wanted = span.placeholder.view();
+    let const found  = text.find_substring(wanted, position);
+
+    if (!found.has_value()) return false;
+    if (!previous.is_empty() &&
+        text.substring_of_length(previous_start + 1,
+                                 *found - previous_start - 1)
+            .find_substring(previous).has_value())
+    {
+      return false;
+    }
+
+    previous       = wanted;
+    previous_start = *found;
+    position       = *found + wanted.length;
+  }
+
+  return previous.is_empty() ||
+         !text.find_substring(previous, previous_start + 1).has_value();
+}
+
 /* memory: returns host_end - host_start bytes, one for each host byte in
            [host_start, host_end), which the caller owns.
    time:   O(host_end - host_start) plus one template_construct_end() call
@@ -761,6 +792,11 @@ parser_format_masked_template_source(
     position = *construct_end;
   }
 
+  if (masks != nullptr && masks->is_restorable) {
+    masks->is_restorable =
+        has_unique_placeholders(analysis_source.view(), masks->spans);
+  }
+
   return analysis_source;
 }
 
@@ -769,6 +805,10 @@ replace_in_order(StringView                                    text,
                  const ArrayList<parser_format_template_span> &spans,
                  bool is_restoring) throws -> Maybe<String>
 {
+  if (is_restoring && !has_unique_placeholders(text, spans)) {
+    return None;
+  }
+
   let   result   = String{heap_allocator()};
   usize position = 0;
 
@@ -1258,8 +1298,9 @@ selected_workflow_mood(StringView source,
     }
   }
 
-  usize ancestor_scan  = item_start;
-  usize minimum_indent = parser_format_leading_spaces(item_line);
+  usize ancestor_scan      = item_start;
+  usize minimum_indent     = parser_format_leading_spaces(item_line);
+  bool  has_windows_runner = false;
 
   while (ancestor_scan > 0) {
     let const ancestor = previous_line(source, ancestor_scan);
@@ -1280,7 +1321,7 @@ selected_workflow_mood(StringView source,
 
     if (choice.is_found) return choice.mood;
     if (let const runner = yaml_line_value(ancestor, "runs-on")) {
-      if (parser_format_has_substring(*runner, "windows")) return None;
+      has_windows_runner |= parser_format_has_substring(*runner, "windows");
     }
 
     usize sibling = ancestor_end;
@@ -1297,7 +1338,7 @@ selected_workflow_mood(StringView source,
       }
 
       if (let const runner = yaml_line_value(sibling_line, "runs-on")) {
-        if (parser_format_has_substring(*runner, "windows")) return None;
+        has_windows_runner |= parser_format_has_substring(*runner, "windows");
       }
     }
   }
@@ -1306,6 +1347,7 @@ selected_workflow_mood(StringView source,
       find_child_shell(source, 0, static_cast<usize>(-1), "defaults");
 
   if (root_choice.is_found) return root_choice.mood;
+  if (has_windows_runner) return None;
 
   return fallback;
 }
@@ -1937,7 +1979,12 @@ collect_yaml_value_items(StringView                   source,
     }
 
     if (item_line[indent] == '#') continue;
-    if (!is_dash) continue;
+    if (!is_dash) {
+      if (item_indent != static_cast<usize>(-1)) continue;
+      next_position = item_start;
+      break;
+    }
+
     if (item_indent == static_cast<usize>(-1)) item_indent = indent;
     if (indent != item_indent) continue;
 
@@ -2445,6 +2492,8 @@ struct json_container
   bool                          is_array{false};
   StringView                    key{};
   const parser_format_json_key *command_key{nullptr};
+  Maybe<mimic_mood>             shell_args_mood{None};
+  usize                         args_start{0};
 };
 
 static fn
@@ -2516,6 +2565,36 @@ add_json_exec_array(parsed_format_document       &document,
                             template_syntax);
 }
 
+static fn
+add_json_shell_args(parsed_format_document &document,
+                    StringView              source,
+                    const json_container   &object) throws -> void
+{
+  if (!object.shell_args_mood.has_value() || object.args_start == 0) {
+    return;
+  }
+
+  usize position  = skip_json_trivia(source, object.args_start);
+  bool  is_script = false;
+
+  while (position < source.length && source[position] == '"') {
+    let const start = position + 1;
+    let const end   = parser_format_json_string_end(source, start);
+
+    if (is_script) {
+      parser_format_add_json_fragment(document, source, start, end,
+                                      *object.shell_args_mood);
+      return;
+    }
+
+    let const word = source.substring_of_length(start, end - start);
+
+    is_script = word.length >= 2 && word[0] == '-' && word[1] != '-' &&
+                word.find_character('c').has_value();
+    position = skip_json_trivia(source, end + 1);
+  }
+}
+
 fn
 parser_format_extract_json_keys(parsed_format_document       &document,
                                 StringView                    source,
@@ -2573,6 +2652,9 @@ parser_format_extract_json_keys(parsed_format_document       &document,
         add_json_exec_array(document, source, position, *matched,
                             template_syntax);
       }
+      if (byte == '[' && pending_key == "args" && !stack.is_empty()) {
+        stack.back().args_start = position + 1;
+      }
 
       stack.push(json_container{byte == '[', pending_key,
                                 byte == '{' ? matched : nullptr});
@@ -2582,7 +2664,10 @@ parser_format_extract_json_keys(parsed_format_document       &document,
     }
 
     if (byte == '}' || byte == ']') {
-      if (!stack.is_empty()) stack.pop_back();
+      if (!stack.is_empty()) {
+        if (byte == '}') add_json_shell_args(document, source, stack.back());
+        stack.pop_back();
+      }
       pending_key = {};
       position++;
       continue;
@@ -2617,6 +2702,10 @@ parser_format_extract_json_keys(parsed_format_document       &document,
       if (let const *matched = do_find_key(pending_key)) {
         add_json_command_fragment(document, source, string_start, string_end,
                                   default_mood, *matched, template_syntax);
+        if (matched->should_extract_shell_args) {
+          stack.back().shell_args_mood = detect_mimic_shell_from_program(
+              source.substring_of_length(string_start, string_end - string_start));
+        }
       } else if (!stack.is_empty() && stack.back().command_key != nullptr) {
         add_json_command_fragment(document, source, string_start, string_end,
                                   default_mood, *stack.back().command_key,

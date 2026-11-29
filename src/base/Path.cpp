@@ -138,11 +138,9 @@ Path::parent() const throws -> Path
   let const end = filename_offset(m_text.view());
 
   if (end == 0) return Path{{}, allocator()};
-  if (end == 1) return Path{m_text.substring_of_length(0, 1), allocator()};
-
-  /* at this point: end is at least 2, so the text before the last separator
-     is not empty. */
-  return Path{m_text.substring_of_length(0, end - 1), allocator()};
+  let const root = os::path_root_length(m_text.view());
+  return Path{m_text.substring_of_length(0, end > root ? end - 1 : root),
+              allocator()};
 }
 
 fn
@@ -558,11 +556,8 @@ Path::read_entire_file() const throws -> Maybe<String>
   return os::read_fd_to_string(*file, heap_allocator());
 }
 
-/* memory: the caller owns the returned heap String. the initial file size
-           and the completed read must fit max_byte_count, but a growing file
-           can allocate more before the completed read is rejected.
-   time:   one nonblocking open, one fstat, reads until a read returns 0, and
-           one close. */
+/* A regular file can grow after the size check. Probe for EOF without
+   appending beyond the limit. */
 fn
 Path::read_data_file(usize max_byte_count) const throws -> Maybe<String>
 {
@@ -578,11 +573,16 @@ Path::read_data_file(usize max_byte_count) const throws -> Maybe<String>
 
   if (!byte_count.has_value() || *byte_count > max_byte_count) return None;
 
-  let contents = os::read_fd_to_string(*file, heap_allocator());
-
-  if (contents.has_value() && contents->count() > max_byte_count) return None;
-
-  return contents;
+  let contents = String{heap_allocator()};
+  char buffer[16384];
+  loop {
+    let const remaining = max_byte_count - contents.count();
+    let const requested = remaining < sizeof(buffer) ? remaining + 1 : sizeof(buffer);
+    let const count = os::read_fd(*file, buffer, requested);
+    if (!count || *count > remaining) return None;
+    if (*count == 0) return Maybe<String>{steal(contents)};
+    contents.append(StringView{buffer, *count});
+  }
 }
 
 /* memory: each candidate is a Path in the heap allocator. with_extension()

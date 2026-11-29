@@ -68,7 +68,7 @@ deep_fields=$(koshkit ls -l "$deep/file")
 echo "chmod-deep-entry=${deep_fields%% *}"
 : > "$root/omitted-who"
 koshkit chmod 444 "$root/omitted-who"
-koshkit chmod +w "$root/omitted-who"
+(umask 022; koshkit chmod +w "$root/omitted-who")
 omitted_fields=$(koshkit ls -l "$root/omitted-who")
 echo "chmod-umask=${omitted_fields%% *}"
 

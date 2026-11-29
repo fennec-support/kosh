@@ -815,11 +815,9 @@ Printf::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
           }
 
           /* an epoch without a broken-down time prints as the epoch origin. */
-          let const formatted =
-              os::format_time(date_format, epoch, os::time_zone::Local)
-                      .has_value()
-                  ? os::format_local_time(date_format, epoch)
-                  : os::format_local_time(date_format, 0);
+          let result = os::format_time(date_format, epoch, os::time_zone::Local);
+          let const formatted = result.has_value() ? result.take()
+                                                   : os::format_local_time(date_format, 0);
 
           if (spec == "%")
             out += formatted;
@@ -863,7 +861,34 @@ Printf::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
       let const &arg                 = do_operand_at(operand_index);
 
       if (conv == 'b') {
-        should_stop = append_b_argument(out, arg, should_use_bash_escapes);
+        if (spec == "%") {
+          should_stop = append_b_argument(out, arg, should_use_bash_escapes);
+        } else if (!is_printf_field_in_range(spec.view())) {
+          append_conversion(out, spec, conv, false, arg, is_missing_argument,
+                            numeric_locale, ec, cxt, exit_status, cxt.scratch_allocator());
+        } else {
+          let decoded = String{cxt.scratch_allocator()};
+          should_stop = append_b_argument(decoded, arg, should_use_bash_escapes);
+
+          usize width = 0;
+          usize precision = 0;
+          bool has_precision = false;
+          bool is_left_aligned = false;
+          for (usize position = 0; position < spec.length(); ++position) {
+            let const byte = spec[position];
+            if (byte == '-') is_left_aligned = true;
+            if (byte == '.') has_precision = true;
+            if (byte < '0' || byte > '9') continue;
+            let &field = has_precision ? precision : width;
+            field = field * 10 + static_cast<usize>(byte - '0');
+          }
+          let const length = has_precision && precision < decoded.length()
+                                 ? precision : decoded.length();
+          let const padding = width > length ? width - length : 0;
+          if (!is_left_aligned) out.append_repeated(' ', padding);
+          out.append(decoded.view().substring_of_length(0, length));
+          if (is_left_aligned) out.append_repeated(' ', padding);
+        }
         operand_index++;
         has_consumed_a_conversion = true;
         if (should_stop) break;

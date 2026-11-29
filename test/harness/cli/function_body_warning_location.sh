@@ -13,9 +13,11 @@ probe_fn() {
   echo "line=$LINENO"
 }
 EOF
-"$BIN" -WWW -c ". $lib; probe_fn" 2>&1 | sed "s|$lib|LIB|" | "invoke-normalize-trace" "$BIN"
+{
+  "$BIN" -WWW -c ". $lib; probe_fn" 2>&1
+  echo "rc=$?"
+} | sed "s|$lib|LIB|" | "invoke-normalize-trace" "$BIN"
 "$BIN" -c 'koshkit unlink "$1"' cleanup "$lib"
-echo "rc=$?"
 
 # A body that opens on the defining file's first line sits one line ahead of
 # the header the definition copy carries. Its reported lines shift back.
@@ -26,6 +28,8 @@ first_fn() {
   echo "line=$LINENO"
 }
 EOF
-"$BIN" -WWW -c ". $first; first_fn" 2>&1 | sed "s|$first|FIRST|" | "invoke-normalize-trace" "$BIN"
+{
+  "$BIN" -WWW -c ". $first; first_fn" 2>&1
+  echo "rc=$?"
+} | sed "s|$first|FIRST|" | "invoke-normalize-trace" "$BIN"
 "$BIN" -c 'koshkit unlink "$1"' cleanup "$first"
-echo "rc=$?"

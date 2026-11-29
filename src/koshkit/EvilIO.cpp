@@ -75,6 +75,13 @@ enum class evilio_percent_mode : u8
 
 namespace {
 
+fn
+format_io_bytes(u64 byte_count, Allocator allocator) throws -> String
+{
+  return FLAG_EVILIO_HUMAN.is_enabled() ? format_human_size(byte_count, allocator)
+                                       : String::from(byte_count, allocator);
+}
+
 enum class evilio_sort_key : u8
 {
   Pid,
@@ -551,9 +558,9 @@ append_process_io_rate_report(String                  &output,
   for (usize index = 0; index < shown_count; index++) {
     let const &row  = rows[index];
     let const  pid  = String::from(row.pid, allocator);
-    let const  read = format_human_size(row.status.read_byte_count, allocator);
+    let const  read = format_io_bytes(row.status.read_byte_count, allocator);
     let const  write =
-        format_human_size(row.status.written_byte_count, allocator);
+        format_io_bytes(row.status.written_byte_count, allocator);
     let const read_operations =
         row.status.has_operation_counts
             ? String::from(row.status.read_operation_count, allocator)
@@ -963,10 +970,10 @@ append_disk_io_report(String                       &output,
 
   for (let const &row : rows) {
     let const read  = row.read.has_value()
-                          ? format_human_size(*row.read, allocator)
+                          ? format_io_bytes(*row.read, allocator)
                           : String{allocator, "-"};
     let const write = row.write.has_value()
-                          ? format_human_size(*row.write, allocator)
+                          ? format_io_bytes(*row.write, allocator)
                           : String{allocator, "-"};
     let const read_operations =
         row.read_operations.has_value()
@@ -1358,10 +1365,10 @@ append_process_io_report(String                  &output,
   add_metric_row(summary_table, "Visible processes",
                  String::from(rows.count(), allocator), allocator);
   add_metric_row(summary_table, "Total bytes read",
-                 format_human_size(totals.read_byte_count, allocator),
+                 format_io_bytes(totals.read_byte_count, allocator),
                  allocator);
   add_metric_row(summary_table, "Total bytes written",
-                 format_human_size(totals.written_byte_count, allocator),
+                 format_io_bytes(totals.written_byte_count, allocator),
                  allocator);
   if (has_operation_counts) {
     add_metric_row(summary_table, "Total read operations",
@@ -1392,9 +1399,9 @@ append_process_io_report(String                  &output,
   for (usize index = 0; index < shown_count; index++) {
     let const &row  = rows[index];
     let const  pid  = String::from(row.pid, allocator);
-    let const  read = format_human_size(row.status.read_byte_count, allocator);
+    let const  read = format_io_bytes(row.status.read_byte_count, allocator);
     let const  written =
-        format_human_size(row.status.written_byte_count, allocator);
+        format_io_bytes(row.status.written_byte_count, allocator);
     let read_operations  = String{allocator};
     let write_operations = String{allocator};
     let cells            = ArrayList<report_table_cell_view>{allocator};
@@ -1680,6 +1687,8 @@ EvilIO::execute(const ExecContext               &ec,
                             sort_key, should_color);
   }
 
+  let const idle_mode = selected_pid.has_value() || FLAG_EVILIO_PS.is_enabled()
+                            ? evilio_idle_mode::Include : evilio_idle_mode::Omit;
   if (FLAG_EVILIO_CUMULATIVE.is_enabled() && should_show_processes) {
     let const before_rows = read_process_io_rows(allocator, selected_pid,
                                                  evilio_idle_mode::Include);
@@ -1690,9 +1699,7 @@ EvilIO::execute(const ExecContext               &ec,
     let const after_rows   = read_process_io_rows(allocator, selected_pid,
                                                   evilio_idle_mode::Include);
     let const sampled_rows = sample_process_io_rows(
-        before_rows, after_rows, allocator, sort_key,
-        selected_pid.has_value() ? evilio_idle_mode::Include
-                                 : evilio_idle_mode::Omit);
+        before_rows, after_rows, allocator, sort_key, idle_mode);
     let output = String{allocator};
 
     append_process_io_rate_report(output, sampled_rows, row_limit, allocator,
@@ -1703,8 +1710,6 @@ EvilIO::execute(const ExecContext               &ec,
   }
 
   if (should_show_processes) {
-    let const idle_mode = selected_pid.has_value() ? evilio_idle_mode::Include
-                                                   : evilio_idle_mode::Omit;
     let       rows = read_process_io_rows(allocator, selected_pid, idle_mode);
     ProcessIOTotals totals;
 
@@ -1845,10 +1850,10 @@ EvilIO::execute(const ExecContext               &ec,
       let const used_byte_count = total_byte_count > available_byte_count
                                       ? total_byte_count - available_byte_count
                                       : 0;
-      let       status          = format_human_size(used_byte_count, allocator);
+      let       status          = format_io_bytes(used_byte_count, allocator);
 
       status += " / ";
-      status += format_human_size(total_byte_count, allocator).view();
+      status += format_io_bytes(total_byte_count, allocator).view();
       status += " (";
       status +=
           percent_text(used_byte_count, total_byte_count, allocator).view();
@@ -1861,7 +1866,7 @@ EvilIO::execute(const ExecContext               &ec,
           do_kib_to_byte_count(memory.available_kib);
 
       add_metric_row(memory_table, "Available memory",
-                     format_human_size(available_byte_count, allocator),
+                     format_io_bytes(available_byte_count, allocator),
                      allocator);
     }
 
@@ -1869,7 +1874,7 @@ EvilIO::execute(const ExecContext               &ec,
       let const free_byte_count = do_kib_to_byte_count(memory.free_kib);
 
       add_metric_row(memory_table, "Free memory",
-                     format_human_size(free_byte_count, allocator), allocator);
+                     format_io_bytes(free_byte_count, allocator), allocator);
     }
 
     if (FLAG_EVILIO_ALL.is_enabled()) {
@@ -1881,7 +1886,7 @@ EvilIO::execute(const ExecContext               &ec,
         let const value_byte_count = do_kib_to_byte_count(value_kib);
 
         add_metric_row(memory_table, name,
-                       format_human_size(value_byte_count, allocator),
+                       format_io_bytes(value_byte_count, allocator),
                        allocator);
       };
 
@@ -2000,7 +2005,7 @@ EvilIO::execute(const ExecContext               &ec,
 
       if (rate.has_value()) {
         add_metric_row(paging_table, "Page input rate",
-                       (format_human_size(*rate, allocator) + "/s").view(),
+                       (format_io_bytes(*rate, allocator) + "/s").view(),
                        allocator);
       }
     }
@@ -2014,7 +2019,7 @@ EvilIO::execute(const ExecContext               &ec,
 
       if (rate.has_value()) {
         add_metric_row(paging_table, "Page output rate",
-                       (format_human_size(*rate, allocator) + "/s").view(),
+                       (format_io_bytes(*rate, allocator) + "/s").view(),
                        allocator);
       }
     }
@@ -2150,14 +2155,14 @@ EvilIO::execute(const ExecContext               &ec,
 
     utilization += "%";
 
-    let status = format_human_size(swap_after.used_byte_count, allocator);
+    let status = format_io_bytes(swap_after.used_byte_count, allocator);
 
     status += " / ";
-    status += format_human_size(swap_after.total_byte_count, allocator).view();
+    status += format_io_bytes(swap_after.total_byte_count, allocator).view();
     status += " (";
     status += utilization.view();
     status += "), ";
-    status += format_human_size(swap_after.free_byte_count, allocator).view();
+    status += format_io_bytes(swap_after.free_byte_count, allocator).view();
     status += " free";
     add_metric_row(swap_table, "Usage", status.view(), allocator);
     if (FLAG_EVILIO_ALL.is_enabled() && swap_after.has_activity) {
@@ -2172,18 +2177,18 @@ EvilIO::execute(const ExecContext               &ec,
                          swap_after.output_byte_count, elapsed_nanoseconds);
 
         if (input_rate.has_value() && output_rate.has_value()) {
-          activity = format_human_size(*input_rate, allocator);
+          activity = format_io_bytes(*input_rate, allocator);
           activity += "/s in, ";
-          activity += format_human_size(*output_rate, allocator).view();
+          activity += format_io_bytes(*output_rate, allocator).view();
           activity += "/s out";
         }
       }
 
       if (activity.is_empty()) {
-        activity = format_human_size(swap_after.input_byte_count, allocator);
+        activity = format_io_bytes(swap_after.input_byte_count, allocator);
         activity += " in, ";
         activity +=
-            format_human_size(swap_after.output_byte_count, allocator).view();
+            format_io_bytes(swap_after.output_byte_count, allocator).view();
         activity += " out";
       }
 

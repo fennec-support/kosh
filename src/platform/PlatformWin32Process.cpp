@@ -231,8 +231,9 @@ get_process_launch_counts() wontthrow -> process_launch_counts
 }
 
 static fn
-fill_resource_usage(HANDLE                  process_handle,
-                    process_resource_usage &resources) wontthrow -> void
+read_process_accounting(HANDLE                  process_handle,
+                        process_resource_usage *resources,
+                        bool should_record_child) wontthrow -> void
 {
   FILETIME creation_time{};
   FILETIME exit_time{};
@@ -242,24 +243,53 @@ fill_resource_usage(HANDLE                  process_handle,
   if (GetProcessTimes(process_handle, &creation_time, &exit_time, &kernel_time,
                       &user_time) != FALSE)
   {
-    resources.user_nanos   = filetime_ticks(user_time) * 100ULL;
-    resources.system_nanos = filetime_ticks(kernel_time) * 100ULL;
+    let const user_ticks   = filetime_ticks(user_time);
+    let const system_ticks = filetime_ticks(kernel_time);
+
+    if (should_record_child) {
+      InterlockedAdd64(&CHILD_USER_TICKS, static_cast<LONG64>(user_ticks));
+      InterlockedAdd64(&CHILD_SYSTEM_TICKS, static_cast<LONG64>(system_ticks));
+    }
+    if (resources != nullptr) {
+      resources->user_nanos   = user_ticks * 100ULL;
+      resources->system_nanos = system_ticks * 100ULL;
+    }
   }
 
   PROCESS_MEMORY_COUNTERS memory_counters{};
   memory_counters.cb = sizeof(memory_counters);
 
   if (GetProcessMemoryInfo(process_handle, &memory_counters,
-                           sizeof(memory_counters)) != FALSE)
-  {
-    resources.peak_rss_byte_count =
+                           sizeof(memory_counters)) == FALSE)
+    return;
+
+  if (resources != nullptr) {
+    resources->peak_rss_byte_count =
         static_cast<u64>(memory_counters.PeakWorkingSetSize);
-    resources.page_fault_count =
-        static_cast<u64>(memory_counters.PageFaultCount);
-    resources.peak_commit_byte_count =
+    resources->page_fault_count = static_cast<u64>(memory_counters.PageFaultCount);
+    resources->peak_commit_byte_count =
         static_cast<u64>(memory_counters.PeakPagefileUsage);
   }
+  if (!should_record_child) return;
+  let const peak_rss_byte_count =
+      static_cast<LONG64>(memory_counters.PeakWorkingSetSize);
+  let previous_peak_rss_byte_count =
+      InterlockedCompareExchange64(&CHILD_PEAK_RSS_BYTES, 0, 0);
 
+  while (peak_rss_byte_count > previous_peak_rss_byte_count) {
+    let const observed_peak_rss_byte_count =
+        InterlockedCompareExchange64(&CHILD_PEAK_RSS_BYTES, peak_rss_byte_count,
+                                     previous_peak_rss_byte_count);
+
+    if (observed_peak_rss_byte_count == previous_peak_rss_byte_count) break;
+    previous_peak_rss_byte_count = observed_peak_rss_byte_count;
+  }
+}
+
+static fn
+read_process_io_usage(HANDLE                  process_handle,
+                      process_resource_usage &resources) wontthrow -> void
+{
   IO_COUNTERS io_counters{};
 
   if (GetProcessIoCounters(process_handle, &io_counters) != FALSE) {
@@ -269,11 +299,6 @@ fill_resource_usage(HANDLE                  process_handle,
     resources.read_byte_count     = io_counters.ReadTransferCount;
     resources.written_byte_count  = io_counters.WriteTransferCount;
   }
-
-  ULONG64 cycle_count = 0;
-
-  if (QueryProcessCycleTime(process_handle, &cycle_count) != FALSE)
-    resources.cpu_cycle_count = static_cast<u64>(cycle_count);
 }
 
 static fn
@@ -317,7 +342,12 @@ read_own_resource_usage() wontthrow -> process_resource_usage
 {
   process_resource_usage resources{};
 
-  fill_resource_usage(GetCurrentProcess(), resources);
+  read_process_accounting(GetCurrentProcess(), &resources, false);
+  read_process_io_usage(GetCurrentProcess(), resources);
+
+  ULONG64 cycle_count = 0;
+  if (QueryProcessCycleTime(GetCurrentProcess(), &cycle_count) != FALSE)
+    resources.cpu_cycle_count = static_cast<u64>(cycle_count);
 
   return resources;
 }
@@ -325,40 +355,7 @@ read_own_resource_usage() wontthrow -> process_resource_usage
 static fn
 record_child_process_usage(process child) wontthrow -> void
 {
-  FILETIME creation_time{};
-  FILETIME exit_time{};
-  FILETIME kernel_time{};
-  FILETIME user_time{};
-
-  if (GetProcessTimes(child, &creation_time, &exit_time, &kernel_time,
-                      &user_time) != FALSE)
-  {
-    InterlockedAdd64(&CHILD_USER_TICKS,
-                     static_cast<LONG64>(filetime_ticks(user_time)));
-    InterlockedAdd64(&CHILD_SYSTEM_TICKS,
-                     static_cast<LONG64>(filetime_ticks(kernel_time)));
-  }
-
-  PROCESS_MEMORY_COUNTERS memory_counters{};
-  memory_counters.cb = sizeof(memory_counters);
-
-  if (GetProcessMemoryInfo(child, &memory_counters, sizeof(memory_counters)) ==
-      FALSE)
-    return;
-
-  let const peak_rss_byte_count =
-      static_cast<LONG64>(memory_counters.PeakWorkingSetSize);
-  let previous_peak_rss_byte_count =
-      InterlockedCompareExchange64(&CHILD_PEAK_RSS_BYTES, 0, 0);
-
-  while (peak_rss_byte_count > previous_peak_rss_byte_count) {
-    let const observed_peak_rss_byte_count =
-        InterlockedCompareExchange64(&CHILD_PEAK_RSS_BYTES, peak_rss_byte_count,
-                                     previous_peak_rss_byte_count);
-
-    if (observed_peak_rss_byte_count == previous_peak_rss_byte_count) break;
-    previous_peak_rss_byte_count = observed_peak_rss_byte_count;
-  }
+  read_process_accounting(child, nullptr, true);
 }
 
 } /* namespace os */
@@ -577,7 +574,10 @@ ProgramCapture::step() wontthrow -> State
           remaining_byte_count != 0) ||
          WaitForSingleObject(m_output, 1) == WAIT_OBJECT_0))
     {
-      return State::Running;
+      if (monotonic_nanos() < m_deadline_nanos) return State::Running;
+      abandon();
+
+      return State::Failed;
     }
     if (m_output != KOSH_INVALID_FD) do_close_output();
 
@@ -2986,9 +2986,11 @@ join_thread(thread t) wontthrow -> void
 }
 
 fn
-wait_and_monitor_process(process p, bool *was_stopped) throws -> i32
+wait_and_monitor_process(process p, bool *was_stopped,
+                         process_termination *termination_out) throws -> i32
 {
   unused(was_stopped);
+  if (termination_out != nullptr) *termination_out = {};
   defer { CloseHandle(p); };
   if (WaitForSingleObject(p, INFINITE) != WAIT_OBJECT_0)
     throw Error{"Could not wait for the process to finish: " +
@@ -3858,6 +3860,11 @@ run_measured_with_options(
   let const should_suppress_output = output == measured_output::Suppress;
   if (argv.is_empty()) return None;
 
+  DWORD launch_error = ERROR_SUCCESS;
+  defer {
+    if (launch_error != ERROR_SUCCESS) SetLastError(launch_error);
+  };
+
   measured_result result{};
 
   let const command_line = make_os_args(argv);
@@ -3876,15 +3883,18 @@ run_measured_with_options(
     null_handle = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE,
                               FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit_sa,
                               OPEN_EXISTING, 0, nullptr);
-    if (null_handle != INVALID_HANDLE_VALUE) {
-      if (startup.hStdInput == nullptr ||
-          startup.hStdInput == INVALID_HANDLE_VALUE)
-      {
-        startup.hStdInput = null_handle;
-      }
-      startup.hStdOutput = null_handle;
-      startup.hStdError  = null_handle;
+    if (null_handle == INVALID_HANDLE_VALUE) {
+      launch_error = GetLastError();
+
+      return None;
     }
+    if (startup.hStdInput == nullptr ||
+        startup.hStdInput == INVALID_HANDLE_VALUE)
+    {
+      startup.hStdInput = null_handle;
+    }
+    startup.hStdOutput = null_handle;
+    startup.hStdError  = null_handle;
   }
   defer {
     if (null_handle != INVALID_HANDLE_VALUE) CloseHandle(null_handle);
@@ -3935,13 +3945,19 @@ run_measured_with_options(
       job = nullptr;
     }
 
-    ResumeThread(process_info.hThread);
+    if (ResumeThread(process_info.hThread) == static_cast<DWORD>(-1)) {
+      launch_error = GetLastError();
+      TerminateProcess(process_info.hProcess, 1);
+
+      return None;
+    }
   }
 
   if (WaitForSingleObject(process_info.hProcess, INFINITE) != WAIT_OBJECT_0)
     return None;
   result.wall_nanos = monotonic_nanos() - start_nanos;
-  record_child_process_usage(process_info.hProcess);
+  read_process_accounting(process_info.hProcess, &result.resources, true);
+  result.peak_rss_byte_count = result.resources.peak_rss_byte_count.value_or(0);
 
   DWORD exit_code = 0;
   if (GetExitCodeProcess(process_info.hProcess, &exit_code) == FALSE)
@@ -3950,22 +3966,17 @@ run_measured_with_options(
      status of process_info.hProcess. */
   result.exit_status = static_cast<i64>(exit_code);
 
-  PROCESS_MEMORY_COUNTERS memory_counters{};
-  memory_counters.cb = sizeof(memory_counters);
-  if (GetProcessMemoryInfo(process_info.hProcess, &memory_counters,
-                           sizeof(memory_counters)) != 0)
-    result.peak_rss_byte_count =
-        static_cast<u64>(memory_counters.PeakWorkingSetSize);
-
   if (options.should_collect_resources)
-    fill_resource_usage(process_info.hProcess, result.resources);
+    read_process_io_usage(process_info.hProcess, result.resources);
   if (job != nullptr) fill_job_resource_usage(job, result.resources);
 
   ULONG64 cycle_count = 0;
 
-  if (QueryProcessCycleTime(process_info.hProcess, &cycle_count) != FALSE &&
-      cycle_count != 0)
+  if (QueryProcessCycleTime(process_info.hProcess, &cycle_count) != FALSE)
   {
+    if (options.should_collect_resources)
+      result.resources.cpu_cycle_count = static_cast<u64>(cycle_count);
+    if (cycle_count == 0) return result;
     result.perf.cpu_cycles      = static_cast<u64>(cycle_count);
     result.has_perf             = true;
     result.is_perf_process_only = true;
@@ -4024,9 +4035,12 @@ enumerate_processes(process_detail detail) throws
     process.command_line = process.name.clone();
 
     if (detail == process_detail::ResourceStats) {
-      let const handle =
-          OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ,
-                      FALSE, entry.th32ProcessID);
+      let handle = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ,
+                               FALSE, entry.th32ProcessID);
+      let const has_address_space_access = handle != nullptr;
+      if (!has_address_space_access)
+        handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ,
+                             FALSE, entry.th32ProcessID);
       if (handle != nullptr) {
         FILETIME creation_time{};
         FILETIME exit_time{};
@@ -4044,7 +4058,20 @@ enumerate_processes(process_detail detail) throws
         memory.cb = sizeof(memory);
         if (GetProcessMemoryInfo(handle, &memory, sizeof(memory)) != 0) {
           process.resident_kib = memory.WorkingSetSize / 1024;
-          process.virtual_kib  = memory.PagefileUsage / 1024;
+        }
+
+        uintptr_t                address = 0;
+        MEMORY_BASIC_INFORMATION region{};
+        while (has_address_space_access &&
+               VirtualQueryEx(handle, reinterpret_cast<const void *>(address),
+                              &region, sizeof(region)) == sizeof(region))
+        {
+          if (region.State != MEM_FREE)
+            process.virtual_kib += region.RegionSize / 1024;
+          let const next_address = reinterpret_cast<uintptr_t>(region.BaseAddress)
+                                   + region.RegionSize;
+          if (next_address <= address) break;
+          address = next_address;
         }
         CloseHandle(handle);
       }
@@ -4345,10 +4372,8 @@ utf8_to_absolute_wide_path(StringView path, Allocator allocator) throws
   return None;
 }
 
-/* memory: wide_path, process_infos, and image_path come from scratch. each
-           opened process reserves MAXIMUM_IMAGE_PATH_LENGTH wchar_t, 64 KiB,
-           in scratch. the arena behind scratch releases them on reset. users
-           gains one entry for each process that is not a duplicate.
+/* memory: all queries share one scratch image buffer. users gains one entry
+           for each process that is not a duplicate within its query.
    time:   per query, up to 9 RmGetList() calls, one OpenProcess() per
            process, and an O(M^2) duplicate check for M processes, since each
            one scans the users added for that query. */
@@ -4357,6 +4382,9 @@ scan_process_file_users(const ArrayList<process_file_query> &queries,
                         ArrayList<process_file_user>        &users,
                         Allocator scratch) throws -> Maybe<u32>
 {
+  constexpr DWORD    MAXIMUM_IMAGE_PATH_LENGTH = 32768;
+  ArrayList<wchar_t> image_path{scratch};
+
   for (let const &query : queries) {
     let wide_path = utf8_to_absolute_wide_path(query.path, scratch);
     if (!wide_path.has_value()) return query.query_position;
@@ -4434,8 +4462,6 @@ scan_process_file_users(const ArrayList<process_file_query> &queries,
           OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
       if (process != nullptr) {
         defer { CloseHandle(process); };
-        ArrayList<wchar_t> image_path{scratch};
-        constexpr DWORD    MAXIMUM_IMAGE_PATH_LENGTH = 32768;
         image_path.reserve(MAXIMUM_IMAGE_PATH_LENGTH);
         DWORD image_path_length = MAXIMUM_IMAGE_PATH_LENGTH;
         if (QueryFullProcessImageNameW(process, 0, image_path.begin(),

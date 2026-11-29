@@ -252,7 +252,6 @@ EvalContext::run_mimicked_script(ExecContext     &ec,
 
   contents->normalize_crlf_line_endings();
 
-  let const previous_runtime     = runtime_state();
   let const was_restricted_shell = startup_store().is_restricted_shell();
   let const previous_script_run  = source_store().is_script_run();
   let       previous_shell_name =
@@ -267,7 +266,6 @@ EvalContext::run_mimicked_script(ExecContext     &ec,
 
   let const do_restore_auxiliary_state = [&]() throws {
     source_scope.restore();
-    previous_runtime.restore(*this);
     startup_store().set_restricted_shell(was_restricted_shell);
     source_store().set_script_run(previous_script_run);
     execution_store().set_shell_name(steal(previous_shell_name));

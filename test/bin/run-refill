@@ -10,6 +10,10 @@ do
   TEST_NAME=${TEST_FILE##*/}
   TEST_NAME=${TEST_NAME%.*}
 
+  case " $SKIPPED_TESTS " in
+    *" $TEST_NAME "*) continue ;;
+  esac
+
   if [ -n "${REFILL-}" ]; then
     case " $REFILL " in
     *" $TEST_NAME "*) ;;

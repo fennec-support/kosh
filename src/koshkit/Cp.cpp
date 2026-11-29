@@ -102,6 +102,7 @@ struct CpOptions
   /* cp -p fails when the mode cannot be preserved, and mv keeps going. */
   bool         should_report_mode_failure{true};
   bool         should_keep_existing{false};
+  bool         should_prompt{false};
   cp_link_mode link_mode{cp_link_mode::Copy};
   /* the files this command wrote, tracked while several sources can meet. */
   HashSet *created_file_targets{nullptr};
@@ -141,12 +142,10 @@ copy_file(const ExecContext &ec,
           StringView         source,
           StringView         destination,
           const CpOptions   &options,
+          copy_force_mode    force_mode,
           Allocator          allocator) throws -> void
 {
-  copy_file_or_throw(source, destination,
-                     options.should_force ? copy_force_mode::Force
-                                          : copy_force_mode::Normal,
-                     allocator);
+  copy_file_or_throw(source, destination, force_mode, allocator);
 
   if (options.is_verbose)
     ec.print_to_stdout("'" + String{allocator, source} + "' -> '" +
@@ -158,6 +157,7 @@ link_file(const ExecContext &ec,
           StringView         source,
           StringView         destination,
           const CpOptions   &options,
+          bool               should_replace,
           Allocator          allocator) throws -> void
 {
   let const source_path      = Path{source, allocator};
@@ -204,7 +204,7 @@ link_file(const ExecContext &ec,
 
   /* A private directory keeps the temporary link ours even when rename
      leaves both names in place because they link to the same inode. */
-  if (!did_create && options.should_force &&
+  if (!did_create && should_replace &&
       (destination_path.exists() || destination_path.is_symbolic_link()))
   {
     let const temporary = os::make_temp_directory(
@@ -363,8 +363,7 @@ copy_path(const ExecContext                &ec,
   let const is_same_file =
       was_destination_present && source_path.is_same_file_as(destination_path);
 
-  let const is_destination_link =
-      is_same_file && destination_path.is_symbolic_link();
+  let const is_destination_link = destination_path.is_symbolic_link();
 
   if (is_same_file && options.link_mode == cp_link_mode::Hard &&
       !is_destination_link)
@@ -387,10 +386,17 @@ copy_path(const ExecContext                &ec,
       options.symlink_mode == cp_symlink_mode::Preserve &&
       (known_lstat != nullptr ? os::file_type_letter(known_lstat->mode) == 'l'
                               : source_path.is_symbolic_link());
-  /* a dangling link at destination also counts as existing. */
+  let const has_destination = was_destination_present || is_destination_link;
   let const should_keep_destination =
-      options.should_keep_existing &&
-      (was_destination_present || destination_path.is_symbolic_link());
+      options.should_keep_existing && has_destination;
+  let const should_confirm = options.should_prompt && has_destination;
+  let const do_decline_overwrite = [&]() throws -> bool {
+    if (!should_confirm) return false;
+
+    return !confirm_koshkit_action(
+        ec, "overwrite '" + String{allocator, destination} + "'?",
+        confirm_default::No);
+  };
 
   if (options.created_file_targets != nullptr &&
       !options.should_keep_existing &&
@@ -406,12 +412,9 @@ copy_path(const ExecContext                &ec,
 
   if (is_source_symlink && options.link_mode == cp_link_mode::Copy) {
     if (let const target = os::read_symlink(source, allocator)) {
-      if (should_keep_destination) return true;
+      if (should_keep_destination || do_decline_overwrite()) return true;
 
-      let const is_destination_blocking_symlink =
-          destination_path.exists() || destination_path.is_symbolic_link();
-
-      if (is_destination_blocking_symlink && !os::remove_file(destination)) {
+      if (has_destination && !os::remove_file(destination)) {
         throw Error{
             "Unable to remove '" + String{allocator, destination}
               +
@@ -635,7 +638,9 @@ copy_path(const ExecContext                &ec,
       };
     }
 
-    link_file(ec, source, destination, options, allocator);
+    if (do_decline_overwrite()) return true;
+    link_file(ec, source, destination, options,
+              should_confirm || options.should_force, allocator);
 
     if (options.created_file_targets != nullptr) {
       unused(options.created_file_targets->add(destination));
@@ -680,25 +685,15 @@ copy_path(const ExecContext                &ec,
     return true;
   }
 
-  let const is_destination_link_to_unlink_before_copy =
-      destination_path.is_symbolic_link();
+  if (do_decline_overwrite()) return true;
 
-  if (is_destination_link_to_unlink_before_copy &&
-      !os::remove_file(destination))
-  {
-    throw Error{
-        "Unable to remove '" + String{allocator, destination}
-          +
-        "': " + os::last_system_error_message()
-    };
-  }
-
-  /* at this point: destination is not a symbolic link, since a link at
-     destination was removed above. */
   let const did_destination_exist =
-      was_destination_present && !is_destination_link_to_unlink_before_copy;
-
-  copy_file(ec, source, destination, options, allocator);
+      was_destination_present && !is_destination_link;
+  let const force_mode =
+      is_destination_link  ? copy_force_mode::ReplaceDestinationLink
+      : options.should_force ? copy_force_mode::Force
+                             : copy_force_mode::Normal;
+  copy_file(ec, source, destination, options, force_mode, allocator);
 
   apply_copied_attributes(source_status, destination, options,
                           did_destination_exist, allocator);
@@ -787,7 +782,7 @@ Cp::execute(const ExecContext               &ec,
   if (FLAG_CP_SYMBOLIC_LINK.is_enabled())
     options.link_mode = cp_link_mode::Symbolic;
 
-  let const should_prompt =
+  options.should_prompt =
       FLAG_CP_INTERACTIVE.is_enabled() &&
       (!options.should_force ||
        FLAG_CP_INTERACTIVE.position() > FLAG_CP_FORCE.position());
@@ -870,26 +865,8 @@ Cp::execute(const ExecContext               &ec,
       continue;
     }
 
-    let const should_confirm =
-        should_prompt && Path{target.view(), cxt.scratch_allocator()}.exists();
-
-    if (should_confirm &&
-        !confirm_koshkit_action(ec, "overwrite '" + target + "'?",
-                                confirm_default::No))
-    {
-      continue;
-    }
-
-    let source_options = options;
-
-    if (should_confirm && !is_directory_source &&
-        options.link_mode != cp_link_mode::Copy)
-    {
-      source_options.should_force = true;
-    }
-
     try {
-      if (!copy_path(ec, cxt, source, target.view(), source_options,
+      if (!copy_path(ec, cxt, source, target.view(), options,
                      cxt.scratch_allocator(), nullptr, active_directories))
       {
         status = 1;

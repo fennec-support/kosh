@@ -326,9 +326,8 @@ require debug. Bound interactive and long-running commands.
 Focused tests use direct Make targets with matching MODE, BIN, and TARGET. The
 owning runner controls setup, comparison, cleanup, and result paths. Refill
 records output but does not validate behavior. Validate every changed golden
-against output, status, diagnostics, side effects, and platform branches. A
-direct test target can return success when the test failed, so inspect the
-runner's final status line.
+against output, status, diagnostics, side effects, and platform branches.
+A failed direct test returns a nonzero status and prints its diagnostics.
 
 Kosh has no native unit tests. Behavior is covered by shell and utility cases.
 Test runners use the host shell. The shell under test is passed through BIN.

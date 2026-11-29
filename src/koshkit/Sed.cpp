@@ -628,10 +628,14 @@ sed_command_matches(sed_command &command,
     return true;
   }
 
-  if (command.second_address.kind == sed_address_kind::RelativeCount) {
-    if (line_number >= command.range_end_line) command.is_range_active = false;
-
-    return true;
+  if (command.second_address.kind == sed_address_kind::RelativeCount ||
+      command.second_address.kind == sed_address_kind::Line)
+  {
+    let const end = command.second_address.kind == sed_address_kind::Line
+                        ? command.second_address.line_number
+                        : command.range_end_line;
+    if (line_number >= end) command.is_range_active = false;
+    return line_number <= end;
   }
 
   if (sed_address_matches(command.second_address, line, line_number, is_last))
@@ -1054,6 +1058,18 @@ Sed::execute(const ExecContext               &ec,
     do_flush_output(false);
   };
 
+  bool needs_last_line = false;
+  for (let const &command : commands) {
+    if (command.address.kind == sed_address_kind::Last ||
+        (command.has_second_address &&
+         (command.second_address.kind == sed_address_kind::Last ||
+          command.kind == sed_command_kind::Change)))
+    {
+      needs_last_line = true;
+      break;
+    }
+  }
+
   let held_line                = String{heap_allocator()};
   let has_held_line            = false;
   let was_held_line_terminated = false;
@@ -1129,11 +1145,22 @@ Sed::execute(const ExecContext               &ec,
           break;
         }
 
-        if (has_held_line) do_process_line(held_line.view(), true, false);
-        held_line.clear();
-        held_line.append(reader.get_line());
-        was_held_line_terminated = reader.was_line_terminated();
-        has_held_line            = true;
+        if (has_held_line) {
+          do_process_line(held_line.view(), true, false);
+          has_held_line = false;
+          if (should_quit) break;
+        }
+        let const terminated = reader.was_line_terminated();
+        if (needs_last_line || (!terminated && !is_in_place &&
+                                source_index + 1 < sources.count()))
+        {
+          held_line.clear();
+          held_line.append(reader.get_line());
+          was_held_line_terminated = terminated;
+          has_held_line = true;
+        } else {
+          do_process_line(reader.get_line(), terminated, false);
+        }
       }
     }
 

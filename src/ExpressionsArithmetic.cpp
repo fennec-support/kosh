@@ -1217,9 +1217,10 @@ Subshell::error_report_location() const wontthrow -> SourceLocation
 }
 
 fn
-Subshell::collapsed_body() const wontthrow -> const Expression *
+Subshell::collapsed_body(usize &subshell_count) const wontthrow -> const Expression *
 {
   const Expression *current = m_body;
+  subshell_count = 1;
 
   while (current != nullptr) {
     let const *list = current->as_compound_list();
@@ -1249,6 +1250,7 @@ Subshell::collapsed_body() const wontthrow -> const Expression *
     }
 
     current = inner->m_body;
+    subshell_count++;
   }
 
   return current;
@@ -1268,6 +1270,7 @@ Subshell::write_ast(AstWriter &out) const throws -> void
 static fn
 evaluate_subshell_in_process(const Expression *body,
                              EvalContext      &cxt,
+                             usize             subshell_count,
                              bool              should_allow_terminal_exec) throws
     -> i64
 {
@@ -1289,13 +1292,12 @@ evaluate_subshell_in_process(const Expression *body,
     cxt.expansion_store().scratch_arena().release(subshell_mark);
   };
 
-  bool did_enter_subshell = false;
-  i64  ret                = 0;
+  let const parent_depth = cxt.execution_store().subshell_depth();
+  i64 ret = 0;
 
   try {
     cxt.execution_store().is_terminal_exec_allowed() = false;
-    cxt.enter_subshell();
-    did_enter_subshell = true;
+    for (usize depth = 0; depth < subshell_count; depth++) cxt.enter_subshell();
     cxt.hide_coprocess_descriptors();
     cxt.job_table_store().inherit_parent_jobs(false);
     cxt.clear_inherited_exit_trap();
@@ -1358,13 +1360,13 @@ evaluate_subshell_in_process(const Expression *body,
       ret = *requested_status;
     }
   } catch (...) {
-    if (did_enter_subshell) cxt.leave_subshell();
+    while (cxt.execution_store().subshell_depth() > parent_depth) cxt.leave_subshell();
     cxt.restore_state(steal(snapshot));
     cxt.note_subshell_child_exit();
     throw;
   }
 
-  cxt.leave_subshell();
+  while (cxt.execution_store().subshell_depth() > parent_depth) cxt.leave_subshell();
   cxt.restore_state(steal(snapshot));
   cxt.note_subshell_child_exit();
   SET_AND_RETURN_EXIT_STATUS(cxt, ret);
@@ -1408,8 +1410,9 @@ Subshell::evaluate_impl(EvalContext &cxt, root_evaluation_mode) const throws -> 
                                ? static_cast<usize>(pending_end_position)
                                : source_end_position();
 
+  usize subshell_count;
   let const  closing_location = error_report_location();
-  let const *body             = collapsed_body();
+  let const *body             = collapsed_body(subshell_count);
 
   let const *redirected_body = body->as_redirected_command();
   let const  should_elide_body_fork =
@@ -1431,7 +1434,7 @@ Subshell::evaluate_impl(EvalContext &cxt, root_evaluation_mode) const throws -> 
       cxt.source_store().source_frames().back().should_defer_trace = true;
 
     try {
-      return evaluate_subshell_in_process(body, cxt,
+      return evaluate_subshell_in_process(body, cxt, subshell_count,
                                           should_allow_terminal_exec);
     } catch (ErrorWithLocation &error) {
       if (error.is_script_fatal() || error.was_rendered() ||
@@ -1721,7 +1724,7 @@ FunctionDefinition::analyze(AnalysisContext &actx, bool is_unconditional) const 
     actx.apply_scope_definitions(m_analysis_scope_definitions);
     actx.active_function_definition_index = function_definition_index;
     actx.functions.records.push(function_definition_record{
-        m_name.clone_to(heap_allocator()), 0, 0,
+        m_name.clone_to(heap_allocator()),
         HashSet{heap_allocator(), SMALL_MAP_FIRST_CAPACITY},
         HashSet{heap_allocator(), SMALL_MAP_FIRST_CAPACITY},
         VariableOccurrenceStateMap{},
@@ -1731,10 +1734,6 @@ FunctionDefinition::analyze(AnalysisContext &actx, bool is_unconditional) const 
         SourceLocation{},
         false
     });
-    actx.functions.records[function_definition_index].occurrence_start =
-        actx.symbol_records != nullptr
-            ? actx.symbol_records->variable_occurrences.count()
-            : 0;
     actx.note_function_body_record(m_name.view(), source_location().position,
                                    m_body->source_location().position,
                                    m_body->source_end_position());
@@ -1759,10 +1758,6 @@ FunctionDefinition::analyze(AnalysisContext &actx, bool is_unconditional) const 
                              {m_name.view()}, source_location());
     }
 
-    function_definition.occurrence_end =
-        actx.symbol_records != nullptr
-            ? actx.symbol_records->variable_occurrences.count()
-            : 0;
     function_definition.exit_states = actx.occurrences.assigned.snapshot();
     function_definition.is_analysis_complete = true;
 
@@ -1967,17 +1962,7 @@ RedirectedCommand::evaluate_redirected(EvalContext &cxt) const throws
       break;
     }
     case redirection_outcome::BothStreams: {
-      const os::saved_descriptor saved_out =
-          os::save_and_replace_descriptor(1, r.opened_fd);
-
-      saved_descriptors.push(saved_out);
-
-      const os::saved_descriptor saved_err =
-          os::save_and_replace_descriptor(2, r.opened_fd);
-
-      saved_descriptors.push(saved_err);
-      os::close_fd(r.opened_fd);
-      if (!saved_out.is_dup2_ok || !saved_err.is_dup2_ok) {
+      if (!install_both_streams(r.opened_fd, &saved_descriptors)) {
         throw ErrorWithLocation{redir.target->source_location(),
                                 "Bad file descriptor"};
       }

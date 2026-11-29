@@ -1,6 +1,7 @@
 #!/bin/env kosh
+print_line() { IFS= read -r line && printf '%s\n' "$line"; }
 exec 3< <(printf 'from-three\n')
-koshkit cat <&3
+print_line <&3
 printf 'read-status=%s\n' "$?"
 exec 3<&-
 exec 5< <(printf 'l1\nl2\n')
@@ -9,31 +10,31 @@ read -r second <&5
 printf 'first=%s second=%s\n' "$first" "$second"
 exec 5<&-
 exec 6< <(printf 'six\n') 7< <(printf 'seven\n')
-koshkit cat <&7
-koshkit cat <&6
+print_line <&7
+print_line <&6
 exec 6<&- 7<&-
 opener() { exec 8< <(printf 'in-function\n'); }
 opener
-koshkit cat <&8
+print_line <&8
 exec 8<&-
-exec 4> >(koshkit cat >/dev/null)
+exec 4> >(IFS= read -r line)
 printf 'to-four\n' >&4
 printf 'write-status=%s\n' "$?"
 exec 4>&-
-exec 3< <(koshkit yes)
+exec 3< <("$BIN_DIR/invoke-koshkit" yes)
 producer=$!
-koshkit head -n 1 <&3
+print_line <&3
 exec 3<&-
 wait "$producer"
 printf 'producer-status=%s\n' "$?"
 counted=$TEST_TEMP_DIRECTORY/process-substitution-exec-count
-exec 4> >(koshkit wc -l >"$counted")
+exec 4> >("$BIN_DIR/invoke-koshkit" wc -l >"$counted")
 consumer=$!
 printf 'one\ntwo\n' >&4
 exec 4>&-
 wait "$consumer"
 printf 'consumer-status=%s\n' "$?"
-koshkit cat "$counted"
-if [ -n "$counted" ]; then koshkit rm -f -- "$counted"; fi
+print_line < "$counted"
+if [ -n "$counted" ]; then "$BIN_DIR/invoke-koshkit" rm -f -- "$counted"; fi
 exec 9< <(printf 'left-open\n')
 printf 'done\n'

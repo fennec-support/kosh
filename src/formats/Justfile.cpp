@@ -397,7 +397,7 @@ fn
 parse_justfile_format(const parser_format_input &input,
                       parsed_format_document    &document) throws -> void
 {
-  mimic_mood         mood                 = mimic_mood::Posix;
+  recipe_interpreter default_interpreter{};
   bool               is_recipe            = false;
   bool               is_body_started      = false;
   bool               has_script_attribute = false;
@@ -431,11 +431,8 @@ parse_justfile_format(const parser_format_input &input,
     let const setting          = next_word(line, setting_position);
 
     if (setting == "shell") {
-      let const interpreter =
-          interpreter_from_quoted_list(line.substring(setting_position), mood);
-
-      if (interpreter.language == recipe_language::Shell)
-        mood = interpreter.mood;
+      default_interpreter = interpreter_from_quoted_list(
+          line.substring(setting_position), default_interpreter.mood);
     } else if (setting == "export") {
       is_export = !parser_format_has_substring(line, "false");
     }
@@ -456,7 +453,9 @@ parse_justfile_format(const parser_format_input &input,
       is_body_started = false;
 
       if (line[0] == '[') {
-        if (let const interpreter = script_attribute(line, mood)) {
+        if (let const interpreter =
+                script_attribute(line, default_interpreter.mood))
+        {
           has_script_attribute = true;
           script_interpreter   = *interpreter;
         }
@@ -502,7 +501,8 @@ parse_justfile_format(const parser_format_input &input,
       script_start    = content_start;
 
       if (line.substring(indent).starts_with("#!")) {
-        body_script  = interpreter_from_shebang(line.substring(indent), mood);
+        body_script = interpreter_from_shebang(line.substring(indent),
+                                               default_interpreter.mood);
         script_start = position;
         script_end   = position;
         continue;
@@ -513,6 +513,8 @@ parse_justfile_format(const parser_format_input &input,
       script_end = line_start + line.length;
       continue;
     }
+
+    if (default_interpreter.language != recipe_language::Shell) continue;
 
     while (content_start < line_start + line.length &&
            (input.source[content_start] == '@' ||
@@ -530,8 +532,8 @@ parse_justfile_format(const parser_format_input &input,
       logical_end = next_start + last_line.length;
     }
 
-    add_recipe_fragment(input, document, content_start, logical_end, mood,
-                        exported_names);
+    add_recipe_fragment(input, document, content_start, logical_end,
+                        default_interpreter.mood, exported_names);
   }
 
   do_flush_script();

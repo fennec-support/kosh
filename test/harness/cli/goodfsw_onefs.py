@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import os
+import select
 import shutil
 import signal
 import subprocess
@@ -23,34 +24,63 @@ if not mounted:
 
 
 def run_watch(one_file_system):
-    flags = ["-r", "-1", "-l", "0.05"]
+    flags = ["-r", "-m", "-l", "0.05"]
     if one_file_system:
         flags.append("-x")
-    source = "koshkit goodfsw " + " ".join(flags) + " " + root
+    source = 'koshkit goodfsw ' + ' '.join(flags) + ' "$1"'
     process = subprocess.Popen(
-        [os.environ["BIN"], "-c", source],
+        [os.environ["BIN"], "-c", source, "goodfsw", root],
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
-        text=True,
     )
-    time.sleep(0.15)
-    with open(os.path.join(mountpoint, "mounted-file"), "w"):
-        pass
+    output = bytearray()
+
+    def saw_event(path):
+        suffix = b" " + os.fsencode(path)
+        return any(line.endswith(suffix) for line in output.split(b"\n")[:-1])
+
+    def await_event(path):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            # Repeated size changes are observable even if startup was slow.
+            with open(path, "ab") as handle:
+                handle.write(b"x")
+            if select.select([process.stdout], [], [], 0.1)[0]:
+                chunk = os.read(process.stdout.fileno(), 65536)
+                if not chunk:
+                    raise RuntimeError(f"watcher exited early: {process.wait()}")
+                output.extend(chunk)
+                if saw_event(path):
+                    return
+        raise RuntimeError(f"no watcher event for {path}")
+
+    mounted_file = os.path.join(mountpoint, "mounted-file")
     try:
-        output, _ = process.communicate(timeout=2)
-    except subprocess.TimeoutExpired:
+        await_event(os.path.join(root, "local-ready"))
+        with open(mounted_file, "wb"):
+            pass
+        # A local event after creation proves the watcher scanned again.
+        await_event(os.path.join(root, "local-barrier"))
+        if not one_file_system and not saw_event(mounted_file):
+            await_event(mounted_file)
         process.send_signal(signal.SIGINT)
-        output, _ = process.communicate(timeout=10)
-    return output
+        tail, _ = process.communicate(timeout=5)
+        output.extend(tail)
+        if process.returncode != 130:
+            raise RuntimeError(f"unexpected watcher status: {process.returncode}")
+        return saw_event(mounted_file)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
 
 
 try:
-    isolated_output = run_watch(True)
+    crossed = run_watch(True)
     os.unlink(os.path.join(mountpoint, "mounted-file"))
-    traversed_output = run_watch(False)
-    isolated = "isolated" if "mounted-file" not in isolated_output else "crossed"
-    traversed = "traversed" if "mounted-file" in traversed_output else "hidden"
-    print(isolated + "/" + traversed)
+    traversed = run_watch(False)
+    print(("crossed" if crossed else "isolated") + "/" +
+          ("traversed" if traversed else "hidden"))
 finally:
     is_unmounted = subprocess.run(
         ["umount", mountpoint], stdout=subprocess.DEVNULL,

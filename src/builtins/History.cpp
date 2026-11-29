@@ -116,7 +116,7 @@ history_target_needs_separator(const Path &target) throws
 static fn
 print_history_list(const ExecContext &ec,
                    EvalContext       &cxt,
-                   usize              wanted_count) throws -> bool
+                   Maybe<usize>       wanted_count) throws -> bool
 {
   let const read_events =
       toiletline::get_history_events(cxt.scratch_allocator());
@@ -131,8 +131,8 @@ print_history_list(const ExecContext &ec,
 
   usize first_index = 0;
 
-  if (wanted_count != 0 && wanted_count < events.count()) {
-    first_index = events.count() - wanted_count;
+  if (wanted_count.has_value() && *wanted_count < events.count()) {
+    first_index = events.count() - *wanted_count;
   }
 
   let out = String{cxt.scratch_allocator()};
@@ -671,7 +671,7 @@ History::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
 
   if (did_maintain_list) return 0;
 
-  usize wanted_count = 0;
+  Maybe<usize> wanted_count;
 
   if (args.count() > 1) {
     let const parsed = utils::parse_decimal_i64(args[1].view());
@@ -684,11 +684,9 @@ History::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
       return 2;
     }
 
-    if (parsed.value() > 0) wanted_count = static_cast<usize>(parsed.value());
+    if (parsed.value() >= 0) wanted_count = static_cast<usize>(parsed.value());
   }
 
-  /* at this point: no list maintenance form ran, and wanted_count is 0 for
-     all events or the positive count operand. */
   if (!print_history_list(ec, cxt, wanted_count)) return 1;
 
   return 0;

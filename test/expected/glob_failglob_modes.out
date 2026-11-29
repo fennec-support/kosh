@@ -1,13 +1,15 @@
 == a matching glob expands to the sorted filenames:
 real_one real_two
 == the default mood aborts on no match:
--c:1:6: error: The glob pattern 'no_match_*' matched no file, it expands to its literal text, which is rarely intended.
+-c:1:6: error: The glob pattern 'no_match_*' matched no file.
      1 |  echo no_match_*
        |       ^~~~~~~~~~
 note: Probe for matches with compgen -G 'no_match_*' or relax it with shopt -u failglob outside the kosh mood.
 rc=1
 == the bash mood leaves it literal:
 no_match_*
+== nullglob removes the unmatched word:
+argc=0
 == the sh mood leaves it literal:
 no_match_*
 == an unclosed bracket stays literal in the bash mood:

@@ -58,18 +58,7 @@ echo '--- nonregular and literal dash ---'
 printf MATCH > -
 "$BIN" -c 'koshkit file -M magic -- -'
 
-if [ "${OS-}" != Windows_NT ] && command -v truncate >/dev/null 2>&1 &&
-  command -v dd >/dev/null 2>&1; then
-  echo '--- sparse logical size ---'
-  if truncate -s 1048576 sparse &&
-    printf Z | dd of=sparse bs=1 seek=1048575 conv=notrunc \
-      2> /dev/null; then
-    printf '%s\n' '1048575 string Z sparse-end' > sparse-magic
-    "$BIN" -c 'koshkit file -M sparse-magic sparse'
-  else
-    echo 'sparse=setup-failed'
-  fi
-else
-  echo '--- sparse logical size ---'
-  echo 'sparse=skipped'
-fi
+echo '--- sparse logical size ---'
+printf Z | dd of=sparse bs=1 seek=1048575 2>/dev/null || exit 1
+printf '%s\n' '1048575 string Z sparse-end' > sparse-magic || exit 1
+"$BIN" -c 'koshkit file -M sparse-magic sparse'

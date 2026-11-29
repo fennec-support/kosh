@@ -97,6 +97,7 @@ FUZZ_SECONDS ?= 60
 fuzz:
 	echo Fuzzing...
 	$(MAKE) $(AUTO_JOBS) -C src MODE=fuzz fuzz
+	./test/fuzz/line-cache.sh
 	for harness in ./kosh-fuzz-*; do \
 		test -f "$$harness" && test -x "$$harness" || continue; \
 		name=$${harness#./kosh-fuzz-}; \

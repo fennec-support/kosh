@@ -27,6 +27,10 @@
 
 namespace koshka {
 
+fn
+skip_arithmetic_source_group(StringView source, usize position) throws
+    -> Maybe<usize>;
+
 class RuntimeStateScope
 {
 public:
@@ -793,10 +797,25 @@ public:
   assign_caller_binding_of_circular_nameref(StringView name,
                                             StringView value) throws
       -> bool;
-  fn
-  assign_global_beneath_locals(StringView name,
-                               StringView value,
-                               bool       should_append) throws -> bool;
+  /* The oldest shadow holds the global binding. Exchange it with the visible
+     binding for one declaration operand, including attribute checks. */
+  class GlobalBindingScope
+  {
+  public:
+    GlobalBindingScope(EvalContext &context, StringView name, bool select_global);
+    GlobalBindingScope(const GlobalBindingScope &) = delete;
+    GlobalBindingScope &operator=(const GlobalBindingScope &) = delete;
+    ~GlobalBindingScope() throws;
+
+  private:
+    fn
+    exchange(local_binding &binding) throws -> void;
+
+    EvalContext &m_context;
+    StringView   m_name;
+    usize        m_frame_index;
+    bool         m_active{false};
+  };
   fn
   resolve_nameref_for_write(StringView name) throws -> String;
   fn
@@ -1656,7 +1675,8 @@ public:
   fn
   run_captured_substitution(const Expression     *ast,
                             const String         &source,
-                            Maybe<SourceLocation> call_site) throws
+                            Maybe<SourceLocation> call_site,
+                            const Word *redirect_word = nullptr) throws
       -> String;
   fn
   run_function_substitution(const Expression *ast,
@@ -1908,6 +1928,11 @@ protected:
                                 bool should_test_joined) wontthrow -> bool;
 
   fn
+  record_confined_write(StringView name, bool is_array_write) throws -> void;
+  fn
+  restore_confined_array(local_binding &binding) throws -> void;
+
+  fn
   apply_array_subscript(
       StringView            name,
       StringView            subscript,
@@ -1915,7 +1940,7 @@ protected:
   fn
   read_literal_array_element(StringView name, StringView subscript) const throws -> Maybe<String>;
   fn
-  array_negative_index_base(StringView name) const throws -> i64;
+  resolve_negative_array_index(StringView name, i64 offset) const throws -> i64;
 
   fn
   apply_indirect_or_name_listing(StringView body) throws -> String;

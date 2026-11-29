@@ -32,6 +32,14 @@ output=$("$BIN" --as-language-server < "$directory/input")
 status=$?
 printf 'status=%s\n' "$status"
 
+response()
+{
+  prefix='"id":'$1',"result":'
+  case $output in
+    *"$prefix"*) body=${output#*"$prefix"}; printf '%s' "${body%%Content-Length:*}" ;;
+  esac
+}
+
 case $output in
 *"The variable 'EMBEDDED_TEXT'"*) printf 'embedded-diagnostic=ok\n' ;;
 *) printf 'embedded-diagnostic=missing\n' ;;
@@ -76,39 +84,40 @@ case $output in
 *'"name":"value"'*) printf 'outline=ok\n' ;;
 *) printf 'outline=missing\n' ;;
 esac
-case $output in
-*'"id":5,"result":{"data":[5,10,'*']}'*) printf 'semantic-tokens=ok\n' ;;
+case $(response 5) in
+'{"data":[5,10,'*']}'*) printf 'semantic-tokens=ok\n' ;;
 *) printf 'semantic-tokens=missing\n' ;;
 esac
-case $output in
-*'"id":6,"result":'*'"newText":"name: \"$value $HOST_TEXT\"\njobs:\n  check:\n    steps:\n      - run: |\n'*) printf 'format-preserves-host=ok\n' ;;
+case $(response 6) in
+*'"newText":"name: \"$value $HOST_TEXT\"\njobs:\n  check:\n    steps:\n      - run: |\n'*) printf 'format-preserves-host=ok\n' ;;
 *) printf 'format-preserves-host=missing\n' ;;
 esac
-case $output in
-*'"id":2,"result":{"contents":{"kind":"plaintext","value":"value=ready\nValue: ready"'*) printf 'hover=ok\n' ;;
+case $(response 2) in
+'{"contents":{"kind":"plaintext","value":"value=ready\nValue: ready"'*) printf 'hover=ok\n' ;;
 *) printf 'hover=missing\n' ;;
 esac
-case $output in
-*'"id":3,"result":{"uri":"file:///tmp/.github/workflows/check.yml"'*) printf 'definition=ok\n' ;;
+case $(response 3) in
+'{"uri":"file:///tmp/.github/workflows/check.yml"'*) printf 'definition=ok\n' ;;
 *) printf 'definition=missing\n' ;;
 esac
-case $output in
-*'"id":8,"result":['*'"label":"printf"'*) printf 'completion=ok\n' ;;
+case $(response 8) in
+'['*'"label":"printf"'*) printf 'completion=ok\n' ;;
 *) printf 'completion=missing\n' ;;
 esac
-case $output in
-*'"id":11,"result":['*'"label":"printf"'*) printf 'completion-at-block-end=ok\n' ;;
+case $(response 11) in
+'['*'"label":"printf"'*) printf 'completion-at-block-end=ok\n' ;;
 *) printf 'completion-at-block-end=missing\n' ;;
 esac
-case $output in
-*'"id":9,"result":'*'"newText":"renamed"'*) printf 'rename=ok\n' ;;
+rename=$(response 9)
+case $rename in
+*'"newText":"renamed"'*) printf 'rename=ok\n' ;;
 *) printf 'rename=missing\n' ;;
 esac
-case $output in
-*'"id":9,"result":'*'"start":{"line":0,'*) printf 'rename-host=unexpected\n' ;;
+case $rename in
+*'"start":{"line":0,'*) printf 'rename-host=unexpected\n' ;;
 *) printf 'rename-host=none\n' ;;
 esac
-case $output in
-*'"id":10,"result":[{"title":"Replace'*'"line":7,"character":14'*) printf 'code-actions=ok\n' ;;
+case $(response 10) in
+'[{"title":"Replace'*'"line":7,"character":14'*) printf 'code-actions=ok\n' ;;
 *) printf 'code-actions=missing\n' ;;
 esac

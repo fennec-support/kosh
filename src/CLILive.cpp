@@ -173,12 +173,9 @@ get_mouse_button(const char *text, usize length) wontthrow -> u32
   return button & ~28U;
 }
 
-} /* namespace */
-
 fn
-decode_live_view_keys(const char      *bytes,
-                      usize            byte_count,
-                      live_view_input &input) wontthrow -> void
+decode_live_view_keys(const char *bytes, usize byte_count,
+                      live_view_input &input) wontthrow -> usize
 {
   usize index = 0;
 
@@ -194,7 +191,8 @@ decode_live_view_keys(const char      *bytes,
       continue;
     }
 
-    if (index >= byte_count || (bytes[index] != '[' && bytes[index] != 'O')) {
+    if (index >= byte_count) return index - 1;
+    if (bytes[index] != '[' && bytes[index] != 'O') {
       key.special                   = live_view_special_key::Escape;
       input.keys[input.key_count++] = key;
       continue;
@@ -208,7 +206,7 @@ decode_live_view_keys(const char      *bytes,
       index++;
     }
 
-    if (index >= byte_count) break;
+    if (index >= byte_count) return parameter_start - 2;
 
     let const final_byte       = bytes[index];
     let const parameter_length = index - parameter_start;
@@ -251,7 +249,52 @@ decode_live_view_keys(const char      *bytes,
     if (key.special != live_view_special_key::None)
       input.keys[input.key_count++] = key;
   }
+  return index;
 }
+
+fn
+read_live_keys(os::descriptor fd, u64 timeout_nanoseconds,
+               live_key_buffer &buffer, live_view_input &input) wontthrow -> i32
+{
+  if (buffer.count != 0) {
+    let const now = os::monotonic_nanos();
+    let const remaining = buffer.deadline_nanoseconds > now
+                              ? buffer.deadline_nanoseconds - now : u64{0};
+    if (remaining < timeout_nanoseconds) timeout_nanoseconds = remaining;
+  }
+
+  let const readiness = os::wait_for_fd_readable(fd, static_cast<i64>(timeout_nanoseconds));
+  if (readiness < 0 || os::INTERRUPT_REQUESTED != 0) return -1;
+  if (readiness == 0) {
+    if (buffer.count != 0 && os::monotonic_nanos() >= buffer.deadline_nanoseconds) {
+      if (buffer.count == 1) {
+        input.keys[input.key_count++] = live_view_key{0, live_view_special_key::Escape};
+      }
+      buffer.count = 0;
+    }
+    return 0;
+  }
+
+  let const count = os::read_terminal_keys(fd, buffer.bytes + buffer.count,
+                                          sizeof(buffer.bytes) - buffer.count);
+  if (!count.has_value()) return -1;
+  if (*count == 0) return 0;
+  buffer.count += *count;
+  let const consumed = decode_live_view_keys(buffer.bytes, buffer.count, input);
+  buffer.count -= consumed;
+  if (buffer.count == sizeof(buffer.bytes)) {
+    buffer.count = 0;
+  } else if (buffer.count != 0) {
+    if (consumed != 0) memmove(buffer.bytes, buffer.bytes + consumed, buffer.count);
+    constexpr u64 ESCAPE_WAIT_NANOSECONDS = 25'000'000;
+    constexpr u64 SEQUENCE_WAIT_NANOSECONDS = 100'000'000;
+    buffer.deadline_nanoseconds = os::monotonic_nanos() +
+        (buffer.count == 1 ? ESCAPE_WAIT_NANOSECONDS : SEQUENCE_WAIT_NANOSECONDS);
+  }
+  return 1;
+}
+
+} /* namespace */
 
 LiveView::LiveView(const ExecContext       &ec,
                    const live_view_options &options) wontthrow
@@ -557,10 +600,6 @@ LiveView::get_default_key_action(live_view_key key) const wontthrow
   return live_view_key_action::Consumed;
 }
 
-/* memory: buffer[512] on the stack. no heap allocation.
-   time:   one wait_for_fd_readable() call bounded by wait_nanoseconds, or
-           one sleep when m_has_input is false, then at most one read_fd().
-           the key loop is O(bytes read). */
 fn
 LiveView::wait_for_input(u64 wait_nanoseconds, live_view_input &input) wontthrow
     -> bool
@@ -577,33 +616,10 @@ LiveView::wait_for_input(u64 wait_nanoseconds, live_view_input &input) wontthrow
     return os::INTERRUPT_REQUESTED == 0;
   }
 
-  let const readiness =
-      os::wait_for_fd_readable(m_input_fd, static_cast<i64>(wait_nanoseconds));
-
-  if (os::INTERRUPT_REQUESTED != 0) return false;
-  if (readiness < 0) {
+  if (read_live_keys(m_input_fd, wait_nanoseconds, m_key_buffer, input) < 0) {
+    if (os::INTERRUPT_REQUESTED != 0) return false;
     m_has_input = false;
-
-    return true;
   }
-
-  if (readiness == 0) return true;
-
-  char      buffer[512];
-  let const read_count =
-      os::read_terminal_keys(m_input_fd, buffer, sizeof(buffer));
-
-  if (!read_count.has_value()) {
-    m_has_input = false;
-
-    return true;
-  }
-
-  if (*read_count == 0) return true;
-
-  /* at this point: m_has_input is true, and buffer holds *read_count bytes,
-     which is at least 1. */
-  decode_live_view_keys(buffer, *read_count, input);
 
   return true;
 }
@@ -1080,6 +1096,12 @@ private:
                                      PAGER_HEADER_RULE};
 
         for (let const piece : pieces) {
+          if (get_remaining_room() < sizeof(pager_line) + 1 ||
+              piece.length > get_remaining_room() - sizeof(pager_line) - 1)
+          {
+            m_was_truncated = m_is_complete = true;
+            return false;
+          }
           let const start = m_bytes.length();
 
           m_bytes += piece;
@@ -1093,23 +1115,9 @@ private:
       return true;
     }
 
-    /* the line records count against the limit too, so a file of empty
-       lines cannot grow past it. */
-    if (m_bytes.length() + m_lines.count() * sizeof(pager_line) >= m_byte_limit)
-    {
-      m_was_truncated = true;
-      finish_source();
-      m_source_index = m_sources.count();
-
-      return true;
-    }
-
-    char      buffer[PAGER_READ_BYTE_COUNT];
-    let const room =
-        m_byte_limit - m_bytes.length() - m_lines.count() * sizeof(pager_line);
+    char buffer[PAGER_READ_BYTE_COUNT];
     let const read_byte_count =
-        os::read_fd(source.input.descriptor, buffer,
-                    room < sizeof(buffer) ? room : sizeof(buffer));
+        os::read_fd(source.input.descriptor, buffer, sizeof(buffer));
 
     if (!read_byte_count.has_value() && os::INTERRUPT_REQUESTED != 0) {
       finish_source();
@@ -1126,25 +1134,34 @@ private:
       return true;
     }
 
-    usize position = m_bytes.length();
-
-    m_bytes += StringView{buffer, *read_byte_count};
-
-    loop {
-      let const newline =
-          m_bytes.view().substring(position).find_character('\n');
-
-      if (!newline.has_value()) break;
-
-      let const end = position + *newline;
-
-      m_line_number++;
-      add_line(m_line_start, end, true, m_line_number);
-      position     = end + 1;
-      m_line_start = position;
+    let remaining = StringView{buffer, *read_byte_count};
+    while (!remaining.is_empty()) {
+      let const newline = remaining.find_character('\n');
+      let const byte_count = newline.has_value() ? *newline + 1 : remaining.length;
+      let const room = get_remaining_room();
+      let const capacity = room >= sizeof(pager_line) ? room - sizeof(pager_line) : 0;
+      if (byte_count > capacity) {
+        m_bytes += remaining.substring_of_length(0, capacity);
+        finish_source();
+        m_was_truncated = m_is_complete = true;
+        return false;
+      }
+      m_bytes += remaining.substring_of_length(0, byte_count);
+      if (newline.has_value()) {
+        m_line_number++;
+        add_line(m_line_start, m_bytes.length() - 1, true, m_line_number);
+        m_line_start = m_bytes.length();
+      }
+      remaining = remaining.substring(byte_count);
     }
 
     return true;
+  }
+
+  pure fn
+  get_remaining_room() const wontthrow -> usize
+  {
+    return m_byte_limit - m_bytes.length() - m_lines.count() * sizeof(pager_line);
   }
 
   ArrayList<pager_source> &m_sources;
@@ -1271,8 +1288,13 @@ private:
   mustuse fn
   should_exit_at_end() throws -> bool
   {
-    return !m_options.is_full_screen && m_options.should_exit_at_end &&
-           is_at_end();
+    if (m_options.is_full_screen || !m_options.should_exit_at_end ||
+        m_printed_bottom.line < m_text.get_line_count())
+    {
+      return false;
+    }
+    return m_text.is_complete() ||
+           (m_text.get_total_byte_count().has_value() && is_at_end());
   }
 
   /* reads the terminal size and reports whether it changed. */
@@ -1305,7 +1327,7 @@ private:
   fn
   clamp_row(pager_position &position) throws -> void
   {
-    if (!m_text.has_line(position.line)) return;
+    if (position.line >= m_text.get_line_count()) return;
 
     let const row_count = get_line_row_count(position.line);
 
@@ -1469,18 +1491,11 @@ private:
     return position;
   }
 
-  fn
-  get_bottom() throws -> pager_position
-  {
-    if (!m_options.is_full_screen) return m_printed_bottom;
-
-    return advance(m_top, get_page_row_count());
-  }
 
   fn
   is_at_end() throws -> bool
   {
-    return !has_row(get_bottom());
+    return !has_row(m_printed_bottom);
   }
 
   fn
@@ -1557,8 +1572,9 @@ private:
       return;
     }
 
-    let const bottom         = get_bottom();
-    let const is_end_visible = !has_row(bottom);
+    let const bottom = m_printed_bottom;
+    let const is_end_visible = m_text.is_complete() &&
+                               bottom.line >= m_text.get_line_count();
     let const truncation     = StringView{" (truncated)"};
     let const end_marker     = StringView{"(END)"};
     let const was_cut_off    = is_end_visible && m_text.was_truncated();
@@ -1583,7 +1599,7 @@ private:
       return;
     }
 
-    if (m_text.has_line(m_top.line)) {
+    if (m_top.line < m_text.get_line_count()) {
       let const label = m_text.get_label(m_top.line);
 
       /* the label is a file operand, so it is shown as line text is. */
@@ -1683,12 +1699,11 @@ private:
       output += '\n';
     }
 
+    m_printed_bottom = position;
     if (m_options.is_full_screen) {
       output += "\x1b[K";
       append_prompt(output);
       output += "\x1b[?2026l";
-    } else {
-      m_printed_bottom = position;
     }
 
     m_ec.print_to_stdout(output.view());
@@ -1707,7 +1722,7 @@ private:
   fn
   move_forward(usize row_count) throws -> void
   {
-    let bottom = get_bottom();
+    let bottom = m_printed_bottom;
 
     if (m_options.is_full_screen) {
       for (usize index = 0; index < row_count && has_row(bottom); index++) {
@@ -1795,25 +1810,15 @@ private:
     loop {
       if (os::INTERRUPT_REQUESTED != 0) return pager_wait::Interrupted;
 
-      let const readiness =
-          os::wait_for_fd_readable(m_terminal_fd, PAGER_POLL_NANOSECONDS);
-
-      if (os::INTERRUPT_REQUESTED != 0) return pager_wait::Interrupted;
-      if (readiness < 0) return pager_wait::Closed;
-      if (readiness == 0) return pager_wait::Timeout;
-
-      char      buffer[256];
-      let const read_count =
-          os::read_terminal_keys(m_terminal_fd, buffer, sizeof(buffer));
-
-      if (os::INTERRUPT_REQUESTED != 0) return pager_wait::Interrupted;
-      if (!read_count.has_value()) return pager_wait::Closed;
-      if (*read_count == 0) continue;
-
       m_input.key_count = 0;
-      m_input_index     = 0;
-      decode_live_view_keys(buffer, *read_count, m_input);
-      if (m_input.key_count == 0) continue;
+      let const status = read_live_keys(m_terminal_fd, PAGER_POLL_NANOSECONDS,
+                                        m_key_buffer, m_input);
+      if (os::INTERRUPT_REQUESTED != 0) return pager_wait::Interrupted;
+      if (status < 0) return pager_wait::Closed;
+      if (m_input.key_count == 0) {
+        if (status == 0) return pager_wait::Timeout;
+        continue;
+      }
 
       key           = m_input.keys[0];
       m_input_index = 1;
@@ -1981,6 +1986,7 @@ private:
   String                    m_display;
   ArrayList<usize>          m_row_starts;
   Maybe<os::compiled_regex> m_regex;
+  live_key_buffer           m_key_buffer;
   live_view_input           m_input{};
   usize                     m_input_index{0};
   usize                     m_cached_line{SIZE_MAX};

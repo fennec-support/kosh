@@ -89,6 +89,16 @@ strip_bc_prefix(StringView text, Allocator allocator) throws -> String
   return result;
 }
 
+static pure fn
+bc_is_stopping_error(const Error &error) wontthrow -> bool
+{
+  let const message = error.message().view();
+
+  return message == "Division by zero" ||
+         message == "Statements and function calls are nested too deeply" ||
+         message == "Function calls are nested too deeply";
+}
+
 static fn
 report_bc_error(const ExecContext &ec,
                 EvalContext       &cxt,
@@ -207,6 +217,13 @@ bc_radix_number(StringView number,
   return translated;
 }
 
+struct BcCallValue
+{
+  usize  start;
+  usize  end;
+  String value;
+};
+
 static fn
 bc_translate_expression(StringView   expression,
                         u32          input_base,
@@ -214,7 +231,8 @@ bc_translate_expression(StringView   expression,
                         u32          scale,
                         bool         has_math_library,
                         EvalContext &cxt,
-                        Allocator    allocator) throws -> String
+                        Allocator    allocator,
+                        const ArrayList<BcCallValue> *calls = nullptr) throws -> String
 {
   static constexpr static_string_entry<StringView> MATH_ENTRIES[] = {
       {SSK("a"), "atan"},
@@ -251,8 +269,20 @@ bc_translate_expression(StringView   expression,
 
   let   translated = String{allocator};
   usize position   = 0;
+  usize call_index = 0;
 
   while (position < expression.length) {
+    if (calls != nullptr && call_index < calls->count() &&
+        (*calls)[call_index].start == position)
+    {
+      let const &call = (*calls)[call_index++];
+      translated += '(';
+      translated += call.value.view();
+      translated += ')';
+      position = call.end;
+      continue;
+    }
+
     let const byte = expression[position];
 
     if (byte == '^') {
@@ -526,7 +556,8 @@ bc_parse_register(StringView   value,
 
   try {
     result = cxt.evaluate_calculator_arithmetic_text(translated.view());
-  } catch (const Error &) {
+  } catch (const Error &error) {
+    if (bc_is_stopping_error(error)) throw;
     return {};
   }
   let const parsed = utils::parse_decimal_u64(result.view());
@@ -720,11 +751,11 @@ bc_run_program(StringView         program,
                BcRuntime         &runtime) throws -> bc_flow;
 
 static fn
-bc_expand_function_calls(StringView         expression,
-                         const ExecContext &ec,
-                         EvalContext       &cxt,
-                         BcRuntime         &runtime,
-                         Allocator          allocator) throws -> String;
+bc_translate_program_expression(StringView         expression,
+                                const ExecContext &ec,
+                                EvalContext       &cxt,
+                                BcRuntime         &runtime,
+                                Allocator          allocator) throws -> String;
 
 static fn
 bc_group_nested_assignment(StringView expression,
@@ -817,11 +848,8 @@ bc_evaluate_text(StringView         expression,
 {
   let const allocator = cxt.scratch_allocator();
   let const grouped   = bc_group_nested_assignment(expression, allocator);
-  let const expanded =
-      bc_expand_function_calls(grouped.view(), ec, cxt, runtime, allocator);
-  let const translated = bc_translate_expression(
-      expanded.view(), runtime.input_base, runtime.output_base, runtime.scale,
-      runtime.has_math_library, cxt, allocator);
+  let const translated =
+      bc_translate_program_expression(grouped.view(), ec, cxt, runtime, allocator);
 
   return cxt.evaluate_bc_arithmetic_text(translated.view(), runtime.scale);
 }
@@ -1218,18 +1246,18 @@ bc_evaluate_function_call(StringView         statement,
 }
 
 static fn
-bc_expand_function_calls(StringView         expression,
-                         const ExecContext &ec,
-                         EvalContext       &cxt,
-                         BcRuntime         &runtime,
-                         Allocator          allocator) throws -> String
+bc_translate_program_expression(StringView         expression,
+                                const ExecContext &ec,
+                                EvalContext       &cxt,
+                                BcRuntime         &runtime,
+                                Allocator          allocator) throws -> String
 {
-  let   expanded = String{allocator};
+  let   calls = ArrayList<BcCallValue>{allocator};
   usize position = 0;
 
-  while (position < expression.length) {
+  while (!runtime.functions.is_empty() && position < expression.length) {
     if (!lexer::is_variable_name_start(expression[position])) {
-      expanded += expression[position++];
+      position++;
       continue;
     }
 
@@ -1256,8 +1284,6 @@ bc_expand_function_calls(StringView         expression,
         opening_position >= expression.length ||
         expression[opening_position] != '(')
     {
-      expanded +=
-          expression.substring_of_length(name_start, position - name_start);
       continue;
     }
 
@@ -1265,8 +1291,6 @@ bc_expand_function_calls(StringView         expression,
         bc_find_matching_closer(expression, opening_position + 1, '(', ')');
 
     if (!matched_call_end.has_value()) {
-      expanded +=
-          expression.substring_of_length(name_start, position - name_start);
       continue;
     }
 
@@ -1275,23 +1299,19 @@ bc_expand_function_calls(StringView         expression,
     /* at this point: name is a defined function, and call_end is one past
        the ')' that matches the '(' at opening_position. */
 
-    let const result = bc_evaluate_function_call(
+    let result = bc_evaluate_function_call(
         expression.substring_of_length(name_start, call_end - name_start), ec,
         cxt, runtime);
 
-    if (!result.has_value()) {
-      expanded +=
-          expression.substring_of_length(name_start, call_end - name_start);
-    } else {
-      expanded += '(';
-      expanded += result->view();
-      expanded += ')';
+    if (result.has_value()) {
+      calls.push({name_start, call_end, steal(*result)});
+      position = call_end;
     }
-
-    position = call_end;
   }
 
-  return expanded;
+  return bc_translate_expression(expression, runtime.input_base, runtime.output_base,
+                                 runtime.scale, runtime.has_math_library, cxt,
+                                 allocator, &calls);
 }
 
 static fn
@@ -1306,6 +1326,7 @@ bc_try_function_call(StringView         statement,
   try {
     result = bc_evaluate_function_call(statement, ec, cxt, runtime);
   } catch (const Error &error) {
+    if (bc_is_stopping_error(error)) throw;
     report_bc_error(ec, cxt, error);
     runtime.status = 1;
     return true;
@@ -1405,6 +1426,7 @@ bc_execute_simple(StringView         statement,
 
     bc_print_result(steal(result), ec, cxt, runtime);
   } catch (const Error &error) {
+    if (bc_is_stopping_error(error)) throw;
     report_bc_error(ec, cxt, error);
     runtime.status = 1;
   }
@@ -1417,11 +1439,8 @@ bc_condition_is_true(StringView         condition,
                      BcRuntime         &runtime) throws -> bool
 {
   let const allocator = cxt.scratch_allocator();
-  let const expanded =
-      bc_expand_function_calls(condition, ec, cxt, runtime, allocator);
-  let const translated = bc_translate_expression(
-      expanded.view(), runtime.input_base, runtime.output_base, runtime.scale,
-      runtime.has_math_library, cxt, allocator);
+  let const translated =
+      bc_translate_program_expression(condition, ec, cxt, runtime, allocator);
   let expression = String{allocator, "("};
 
   expression += translated.view();
@@ -1584,6 +1603,7 @@ bc_execute_print(StringView         items,
       bc_print_result(bc_evaluate_text(item, cxt, runtime, ec), ec, cxt,
                       runtime, true);
     } catch (const Error &error) {
+      if (bc_is_stopping_error(error)) throw;
       report_bc_error(ec, cxt, error);
       runtime.status = 1;
 
@@ -1834,8 +1854,9 @@ Bc::execute(const ExecContext               &ec,
 {
   KOSHKIT_PARSE_OPERANDS_OR_HELP(args, arg_locations);
 
-  let const sources =
+  let sources =
       source_list_from_operands(operands, cxt.scratch_allocator());
+  if (!sources.find(StringView{"-"}).has_value()) sources.push(StringView{"-"});
   String program{cxt.scratch_allocator()};
 
   let const visit = visit_ordered_sources(
@@ -1864,7 +1885,14 @@ Bc::execute(const ExecContext               &ec,
 
   runtime.has_math_library = FLAG_BC_MATH_LIBRARY.is_enabled();
   if (runtime.has_math_library) runtime.scale = 20;
-  let const flow = bc_run_program(program.view(), ec, cxt, runtime);
+  bc_flow flow;
+  try {
+    flow = bc_run_program(program.view(), ec, cxt, runtime);
+  } catch (const Error &error) {
+    if (!bc_is_stopping_error(error)) throw;
+    report_bc_error(ec, cxt, error);
+    return 1;
+  }
 
   if (os::INTERRUPT_REQUESTED) return 130;
   if (flow == bc_flow::Break || flow == bc_flow::Return) {

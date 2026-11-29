@@ -693,3 +693,6 @@ two one
 x<é>y
 abc
 3
+match-first
+match-stdin
+match-last

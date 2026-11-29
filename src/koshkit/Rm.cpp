@@ -18,6 +18,7 @@ namespace koshka::koshkit {
 
 enum class removal_interaction : u8
 {
+  Default,
   Never,
   Once,
   Always,
@@ -640,7 +641,7 @@ Rm::execute(const ExecContext               &ec,
   KOSHKIT_PARSE_OPERANDS_OR_HELP(args, arg_locations);
 
   let const allocator             = cxt.scratch_allocator();
-  let       interaction           = removal_interaction::Never;
+  let       interaction           = removal_interaction::Default;
   bool      should_ignore_missing = false;
   let const when_interaction =
       FLAG_RM_INTERACTIVE_WHEN.has_value()
@@ -712,16 +713,19 @@ Rm::execute(const ExecContext               &ec,
       FLAG_RM_PRESERVE_ROOT.position() > FLAG_RM_NO_PRESERVE_ROOT.position();
   let const should_preserve_all_roots =
       should_preserve_root && FLAG_RM_PRESERVE_ROOT.has_value();
+  let const is_stdin_terminal = os::is_fd_a_tty(ec.in_fd.value_or(KOSH_STDIN));
   let const request = RemovalRequest{
       ec,
       cxt,
       allocator,
       is_recursive ? removal_mode::Recursive : removal_mode::SinglePath,
-      interaction,
+      !is_stdin_terminal && interaction != removal_interaction::Always
+          ? removal_interaction::Never
+          : interaction,
       should_ignore_missing,
       FLAG_RM_ONE_FILE_SYSTEM.is_enabled(),
       FLAG_RM_VERBOSE.is_enabled(),
-      os::is_fd_a_tty(ec.in_fd.value_or(KOSH_STDIN))};
+      is_stdin_terminal};
 
   if (operands.is_empty()) {
     if (should_ignore_missing) return 0;
@@ -792,7 +796,9 @@ Rm::execute(const ExecContext               &ec,
     os::file_status target_status{};
 
     if (!os::stat_path(operand.view(), target_status)) {
-      if (should_ignore_missing) continue;
+      if (should_ignore_missing && os::last_system_error_is_missing_file()) {
+        continue;
+      }
       report_soft_koshkit_error(ec, cxt,
                                 "Cannot remove '" + operand +
                                     "': " + os::last_system_error_message());

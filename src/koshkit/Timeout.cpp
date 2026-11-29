@@ -441,7 +441,8 @@ Timeout::execute(const ExecContext               &ec,
     return finish_interrupted_supervision(child, process_group,
                                           has_child_exited);
 
-  if (has_child_exited) {
+  let const leader_exited_before_deadline = has_child_exited;
+  if (has_child_exited && kill_after_nanos == 0) {
     unused(os::signal_process(process_group, timeout_signal));
 
     return status;
@@ -450,6 +451,9 @@ Timeout::execute(const ExecContext               &ec,
   if (!signal_supervised_process(child, process_group, has_child_exited,
                                  timeout_signal))
   {
+    if (has_child_exited && !os::process_group_has_members(process_group)) {
+      return status;
+    }
     if (!has_child_exited) {
       let const state = os::poll_process(child, status);
 
@@ -502,7 +506,8 @@ Timeout::execute(const ExecContext               &ec,
     return 137;
   }
 
-  return timeout_expiration_status(status, timeout_signal);
+  return leader_exited_before_deadline
+             ? status : timeout_expiration_status(status, timeout_signal);
 }
 
 } /* namespace koshka::koshkit */

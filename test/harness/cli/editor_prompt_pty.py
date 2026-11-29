@@ -45,7 +45,7 @@ import sys
 import tempfile
 import termios
 
-from editor_ghost_menu_pty import ROWS, UP, Report, Session
+from editor_ghost_menu_pty import ROWS, UP, Report, Session, did_exit_cleanly
 
 
 COLUMNS = 40
@@ -352,10 +352,8 @@ def run_message_checks(binary, directory, command_directory, report):
                       lambda screen: screen.get_prompt_row() == 0)
         mark = len(session.raw)
         session.send(b"exit\r")
-        session.wait_until(lambda screen: False)
-        report.record("zero-width-farewell-prints-no-row", session,
-                      lambda screen: bytes(session.raw[mark:]).count(b"\n")
-                      <= 1)
+        report.check("zero-width-farewell-prints-no-row", session,
+                     did_exit_cleanly(session) and session.raw.count(b"\n", mark) <= 1)
     finally:
         session.close()
         os.remove(bashrc)
@@ -380,10 +378,8 @@ def run_message_default_checks(binary, directory, command_directory, report):
                       lambda screen: screen.get_prompt_row() == 0)
         mark = len(session.raw)
         session.send(b"exit\r")
-        session.wait_until(lambda screen: False)
-        report.record("exported-empty-farewell-prints-no-row", session,
-                      lambda screen: bytes(session.raw[mark:]).count(b"\n")
-                      <= 1)
+        report.check("exported-empty-farewell-prints-no-row", session,
+                     did_exit_cleanly(session) and session.raw.count(b"\n", mark) <= 1)
     finally:
         session.close()
 

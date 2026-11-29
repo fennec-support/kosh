@@ -1243,14 +1243,21 @@ CaseClause::evaluate_impl(EvalContext &cxt, root_evaluation_mode) const throws -
 
   LOG(Debug, "the case subject expanded to '%s'", subject.c_str());
 
-  let const extglob = cxt.get_extglob_mode();
-  let const charset = cxt.get_glob_charset_for(subject.view());
-  let const is_case_insensitive =
-      cxt.is_shopt_enabled(shopt_option_id::Nocasematch);
-  let const folded_subject =
-      is_case_insensitive
-          ? utils::lowercase_for_glob(subject.view(), charset, heap_allocator())
-          : String{heap_allocator()};
+  extglob_mode extglob{};
+  glob_charset charset{};
+  bool is_case_insensitive = false;
+  let folded_subject = String{heap_allocator()};
+  let const do_refresh_matching = [&] {
+    extglob = cxt.get_extglob_mode();
+    let const next_charset = cxt.get_glob_charset_for(subject.view());
+    let const should_fold = cxt.is_shopt_enabled(shopt_option_id::Nocasematch);
+    if (should_fold && (!is_case_insensitive || next_charset != charset)) {
+      folded_subject = utils::lowercase_for_glob(subject.view(), next_charset,
+                                                heap_allocator());
+    }
+    charset = next_charset;
+    is_case_insensitive = should_fold;
+  };
 
   let const do_arm_matches = [&](const case_item &item) throws -> bool {
     let const arm_mark = scratch_arena.mark();
@@ -1316,6 +1323,7 @@ CaseClause::evaluate_impl(EvalContext &cxt, root_evaluation_mode) const throws -
   bool         did_run_a_body = false;
   usize        i              = 0;
 
+  if (i < m_items.count()) do_refresh_matching();
   while (i < m_items.count()) {
     if (!do_arm_matches(m_items[i])) {
       i++;
@@ -1344,6 +1352,7 @@ CaseClause::evaluate_impl(EvalContext &cxt, root_evaluation_mode) const throws -
       if (terminator != case_terminator::ContinueMatch) return result;
 
       i++;
+      if (i < m_items.count()) do_refresh_matching();
       break;
     }
   }
@@ -1625,7 +1634,18 @@ CoprocCommand::analyze(AnalysisContext &actx, bool is_unconditional) const throw
 {
   ASSERT(m_body != nullptr);
 
-  m_body->analyze(actx, is_unconditional);
+  {
+    let scope = AnalysisScopeGuard{actx, analysis_scope_mode::Subshell};
+    m_body->analyze(actx, is_unconditional);
+  }
+
+  let const pid_name = m_name + "_PID";
+  let const is_definite = is_unconditional && !actx.effects.has_seen_runtime_definer;
+  for (let const name : {m_name, pid_name.view()}) {
+    actx.constant_variables.erase(name);
+    actx.note_variable_assignment(name, source_location(), is_definite);
+  }
+  actx.add_array_valued_name(m_name);
 }
 
 static constexpr i32 COPROCESS_FD_FLOOR = 10;
@@ -1701,11 +1721,14 @@ CoprocCommand::evaluate_impl(EvalContext &cxt, root_evaluation_mode) const throw
       cxt.enter_subshell();
       cxt.hide_coprocess_descriptors();
       cxt.job_table_store().inherit_parent_jobs(false);
+      cxt.clear_inherited_exit_trap();
+      cxt.reset_inherited_signal_traps();
       status = static_cast<i32>(m_body->evaluate(cxt));
       if (cxt.control_flow_store().has_pending() &&
           cxt.control_flow_store().pending().kind == control_flow::Kind::Exit)
       {
         status = static_cast<i32>(cxt.control_flow_store().pending().value);
+        cxt.control_flow_store().clear();
       }
     } catch (const BrokenPipeExit &) {
       status = KOSH_BROKEN_PIPE_EXIT_STATUS;
@@ -1719,6 +1742,26 @@ CoprocCommand::evaluate_impl(EvalContext &cxt, root_evaluation_mode) const throw
       status = static_cast<i32>(e.command_status());
     } catch (...) {
       LOG(Debug, "the coprocess child swallowed an unknown error");
+    }
+
+    cxt.execution_store().set_last_exit_status(status);
+    if (cxt.has_exit_trap()) {
+      try {
+        if (let const requested = cxt.run_subshell_exit_trap();
+            requested.has_value())
+        {
+          status = *requested;
+        }
+      } catch (const BrokenPipeExit &) {
+        status = KOSH_BROKEN_PIPE_EXIT_STATUS;
+      } catch (const ErrorBase &error) {
+        if (!error.was_rendered())
+          koshka::show_message(error.to_string(source_view, &cxt));
+        status = static_cast<i32>(error.command_status());
+      } catch (...) {
+        LOG(Debug, "the coprocess child failed to run its EXIT trap");
+        status = 1;
+      }
     }
 
     koshka::flush();

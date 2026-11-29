@@ -447,6 +447,16 @@ append_tcp_report(String            &output,
                                   usize                           field_count) throws {
     for (usize index = 0; index < field_count; index++) {
       if (!statistics.has_field(fields[index])) continue;
+      if (FLAG_EVILNET_FAILURES.is_enabled()) {
+        switch (fields[index]) {
+        case os::tcp_statistics_field::ActiveOpens:
+        case os::tcp_statistics_field::PassiveOpens:
+        case os::tcp_statistics_field::CurrentEstablished:
+        case os::tcp_statistics_field::ReceivedSegments:
+        case os::tcp_statistics_field::SentSegments: continue;
+        default: break;
+        }
+      }
 
       let const value = String::from(values[index], allocator);
 

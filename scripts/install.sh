@@ -553,7 +553,8 @@
 
   WORK=$(mktemp -d)
 
-  trap 'kill ${PID:-} 2>/dev/null || :; rm -rf "$WORK"' EXIT
+  DOWNLOAD_PID=
+  trap 'if [ -n "$DOWNLOAD_PID" ]; then kill "$DOWNLOAD_PID" 2>/dev/null || :; fi; rm -rf "$WORK"' EXIT
   trap 'exit 130' INT TERM
   cd "$WORK" || fail "cannot enter $WORK"
   URL=$RELEASES/download/$VERSION
@@ -641,15 +642,18 @@
       SIZE=$(content_length "$URL/$FILE")
 
       fetch -o "$FILE" "$URL/$FILE" &
-      PID=$!
+      DOWNLOAD_PID=$!
 
-      while kill -0 "$PID" 2>/dev/null
+      while kill -0 "$DOWNLOAD_PID" 2>/dev/null
       do
         progress "$FILE" "${SIZE:-0}"
         sleep 0.1
       done
 
-      wait "$PID" || fail "unable to download $FILE"
+      DOWNLOAD_STATUS=0
+      wait "$DOWNLOAD_PID" || DOWNLOAD_STATUS=$?
+      DOWNLOAD_PID=
+      [ "$DOWNLOAD_STATUS" -eq 0 ] || fail "unable to download $FILE"
     else
       fetch -o "$FILE" "$URL/$FILE" || fail "unable to download $FILE"
     fi

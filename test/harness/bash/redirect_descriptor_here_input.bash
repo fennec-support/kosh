@@ -73,13 +73,14 @@ A
 /bin/cat <<A 3<&-
 close-case
 A
-printf 'from-file\n' > here-input-file.txt
-/bin/cat <<A 0<here-input-file.txt
+input_file=$(mktemp) || exit 1
+printf 'from-file\n' > "$input_file"
+/bin/cat <<A 0<"$input_file"
 replaced-by-file
 A
-/bin/cat 0<here-input-file.txt <<A
+/bin/cat 0<"$input_file" <<A
 heredoc-last
 A
-rm -f here-input-file.txt
+rm -f "$input_file"
 
 echo done

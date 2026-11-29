@@ -738,6 +738,19 @@ Diff::execute(const ExecContext               &ec,
 
   if (os::INTERRUPT_REQUESTED) return 130;
 
+  if (FLAG_DIFF_BRIEF.is_enabled()) {
+    if (left_lines.count() != right_lines.count()) return do_report_brief();
+
+    for (usize index = 0; index < left_lines.count(); index++) {
+      if (os::INTERRUPT_REQUESTED) return 130;
+      if (!diff_lines_equal(left_lines.get(index), right_lines.get(index),
+                            diff_whitespace_mode::Ignore))
+        return do_report_brief();
+    }
+
+    return 0;
+  }
+
   let const result = make_diff_edits(
       left_lines, right_lines, cxt.scratch_allocator(),
       FLAG_DIFF_IGNORE_SPACE.is_enabled() ? diff_whitespace_mode::Ignore
@@ -756,7 +769,6 @@ Diff::execute(const ExecContext               &ec,
   }
 
   if (!has_difference) return 0;
-  if (FLAG_DIFF_BRIEF.is_enabled()) return do_report_brief();
 
   /* at this point: left_lines and right_lines view left_contents and
      right_contents, which live until the function returns, and result.edits

@@ -295,7 +295,14 @@ read_directory_cached_after_status(const Path             &directory,
 #endif
   let entries = Path::read_directory_typed(directory);
 
-  if (!entries.has_value()) return nullptr;
+  if (!entries.has_value()) {
+    if (let alias = DIR_LISTING_ALIASES.find(key); alias.has_value()) {
+      let const position = alias->listing_position;
+      DIR_LISTING_ALIASES.erase(key);
+      release_directory_listing_alias(position);
+    }
+    return nullptr;
+  }
 
   /* at this point: entries holds the listing of directory, and no cached
      listing matches the stat of directory. */

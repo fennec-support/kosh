@@ -4,8 +4,10 @@
 # free, while a top-level exec still persists.
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
-( exec </dev/null )
-read -r line <<EOF
+{
+  ( exec </dev/null )
+  read -r line
+} <<EOF
 survives
 EOF
 echo "stdin=$line"

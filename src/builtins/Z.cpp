@@ -90,11 +90,10 @@ recency_weight(i64 age_seconds) wontthrow -> double
 }
 
 static fn
-read_frecency_store(Allocator allocator) throws
+read_frecency_store(Allocator allocator, const Maybe<Path> &path) throws
     -> ArrayList<frecency_entry>
 {
   let entries = ArrayList<frecency_entry>{allocator};
-  let path    = frecency_store_path();
 
   if (!path) return entries;
 
@@ -151,13 +150,9 @@ read_frecency_store(Allocator allocator) throws
 }
 
 static fn
-write_frecency_store(const ArrayList<frecency_entry> &entries,
+write_frecency_store(const Path &path, const ArrayList<frecency_entry> &entries,
                      Allocator                        allocator) throws -> void
 {
-  let path = frecency_store_path();
-
-  if (!path) return;
-
   let out = String{allocator};
 
   for (let const &entry : entries) {
@@ -170,7 +165,7 @@ write_frecency_store(const ArrayList<frecency_entry> &entries,
   }
 
   unused(toiletline::write_history_file_atomically(
-      *path, ".kosh_directory_history_write", out.view()));
+      path, ".kosh_directory_history_write", out.view()));
 }
 
 } /* namespace */
@@ -183,7 +178,7 @@ fn
 z_completion_candidates(StringView query, Allocator allocator) throws
     -> ArrayList<String>
 {
-  let       entries = read_frecency_store(allocator);
+  let       entries = read_frecency_store(allocator, frecency_store_path());
   let const now     = now_epoch_seconds();
 
   /* e.g. (rank, age in seconds): A (3, 100), B (5, 172800), C (1, 10).
@@ -236,7 +231,16 @@ record_directory_access(StringView directory,
     return;
   }
 
-  let       entries = read_frecency_store(allocator);
+  let const path = frecency_store_path();
+
+  if (!path.has_value()) return;
+  let const parent = path->parent_or_current();
+  let lock = os::acquire_process_lock(parent.view());
+
+  if (!lock.has_value()) return;
+  defer { os::release_process_lock(lock.take()); };
+
+  let       entries = read_frecency_store(allocator, path);
   let const now     = now_epoch_seconds();
   let       visited = Maybe<frecency_entry>{};
 
@@ -265,7 +269,7 @@ record_directory_access(StringView directory,
   }
 
   entries.push(steal(*visited));
-  write_frecency_store(entries, allocator);
+  write_frecency_store(*path, entries, allocator);
 }
 
 fn
@@ -344,7 +348,7 @@ find_frecent_directory(StringView query, Allocator allocator) throws
   LOG(Debug, "z ranking the frecency store against query '%.*s'",
       static_cast<int>(query.length), query.data);
 
-  let       entries = read_frecency_store(allocator);
+  let       entries = read_frecency_store(allocator, frecency_store_path());
   let const now     = now_epoch_seconds();
 
   let const folded_query = query.to_lower_ascii(allocator);

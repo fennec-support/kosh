@@ -564,8 +564,10 @@ JobTable::find_job_index_by_spec(StringView spec) throws -> Maybe<usize>
     return m_jobs.count() - 1;
   }
 
-  if (body == "-")
-    return m_jobs.count() >= 2 ? m_jobs.count() - 2 : m_jobs.count() - 1;
+  if (body == "-") {
+    if (m_jobs.count() < 2) return koshka::None;
+    return m_jobs.count() - 2;
+  }
 
   if (let const parsed_value = body.to<i64>(); !parsed_value.is_error()) {
     for (usize i = 0; i < m_jobs.count(); i++)

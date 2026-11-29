@@ -105,11 +105,11 @@ settled_option_value(StringView line, StringView option) throws
     let const word = words[i].view();
 
     if (word == option && i + 1 < words.count() && i + 1 != cword) {
-      return String{heap_allocator(), words[i + 1].view()};
+      return utils::decode_shell_word(words[i + 1].view(), heap_allocator()).text;
     }
 
     if (word.length > option.length && word.starts_with(option)) {
-      return String{heap_allocator(), word.substring(option.length)};
+      return utils::decode_shell_word(word.substring(option.length), heap_allocator()).text;
     }
   }
 
@@ -2133,7 +2133,7 @@ collect_shell_heredoc(StringView         source,
   let delimiter = lexer::unquote_heredoc_delimiter(
       delimiter_word, state.pending_heredocs.allocator());
 
-  if (!delimiter.is_empty())
+  if (!delimiter_word.is_empty())
     state.pending_heredocs.push(
         lexer::PendingHeredoc{steal(delimiter), tail.should_strip_tabs,
                               lexer::heredoc_word_joins_lines(delimiter_word)});

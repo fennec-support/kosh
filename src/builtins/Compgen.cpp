@@ -37,7 +37,7 @@ FLAG(COMPGEN_WORDLIST,
      "that start with the word.");
 FLAG(COMPGEN_GLOB, String, 'G', "", "Probe the filesystem with the glob.");
 FLAG(COMPGEN_FILE, Bool, 'f', "", "List matching filenames.");
-FLAG(COMPGEN_ACTION, String, 'A', "", "List the candidates of the action.");
+FLAG(COMPGEN_ACTION, ManyStrings, 'A', "", "List the candidates of the action.");
 FLAG(COMPGEN_VARIABLE_NAME,
      String,
      'V',
@@ -611,8 +611,8 @@ Compgen::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
        FLAG_COMPGEN_KEYWORD.is_enabled(), FLAG_COMPGEN_SERVICE.is_enabled(),
        FLAG_COMPGEN_USER.is_enabled(), FLAG_COMPGEN_VARIABLE.is_enabled()});
 
-  if (FLAG_COMPGEN_ACTION.is_set()) {
-    let const name     = FLAG_COMPGEN_ACTION.value();
+  for (usize i = 0; i < FLAG_COMPGEN_ACTION.count(); i++) {
+    let const name     = FLAG_COMPGEN_ACTION.get(i);
     let const resolved = COMPGEN_ACTIONS.find(name);
 
     if (!resolved.has_value()) {
@@ -628,7 +628,7 @@ Compgen::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
 
   /* at this point: variable_name, when set, is a valid identifier that is
      not an associative array and not read-only. action_mask holds only the
-     letter flags and the -A action. */
+     letter flags and the validated -A actions. */
   let const wordlist     = FLAG_COMPGEN_WORDLIST.is_set()
                                ? Maybe<StringView>{FLAG_COMPGEN_WORDLIST.value()}
                                : None;

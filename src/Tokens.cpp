@@ -115,18 +115,12 @@ fn
 WordSegment::set_exact_constant_arithmetic_text(StringView text,
                                                 BumpArena *cache_arena) const throws -> void
 {
-  let      &cache = get_eval_cache(cache_arena);
-  let const arena = cache_arena;
+  if (cache_arena == nullptr) return;
 
-  if (arena == nullptr) return;
-
-  if (!cache.has_exact_constant_text ||
-      !arena->is_lifetime_valid(cache.arithmetic_lifetime))
-  {
-    cache.arithmetic_lifetime = arena->register_lifetime();
-  }
-
-  cache.exact_constant_text     = text.clone_to(bump_allocator(*arena));
+  let &cache = get_eval_cache(cache_arena);
+  let const copy = text.clone_to(bump_allocator(*cache_arena));
+  cache.arithmetic_lifetime     = cache_arena->register_lifetime();
+  cache.exact_constant_text     = copy;
   cache.has_exact_constant_text = true;
 }
 
@@ -585,16 +579,8 @@ Word::is_all_ascii_digits() const wontthrow -> bool
   bool has_seen_digit = false;
 
   for (let const &segment : segments) {
-    switch (segment.kind) {
-    case WordSegment::Kind::VariableReference:
-    case WordSegment::Kind::CommandSubstitution:
-    case WordSegment::Kind::ArithmeticExpansion:
-    case WordSegment::Kind::FunctionSubstitution: return false;
-    case WordSegment::Kind::LiteralText:
-    case WordSegment::Kind::UnquotedText:
-    case WordSegment::Kind::DoubleQuotedText:
-    case WordSegment::Kind::ProcessSubstitution:  break;
-    }
+    if (segment.kind != WordSegment::Kind::UnquotedText ||
+        segment.is_in_double_quotes) return false;
 
     if (segment.text.count() == 0) continue;
 
@@ -612,11 +598,8 @@ Word::get_fd_allocation_target() const wontthrow -> Maybe<fd_allocation_target>
 
   let const &segment = segments[0];
 
-  if (segment.kind != WordSegment::Kind::UnquotedText &&
-      segment.kind != WordSegment::Kind::LiteralText)
-  {
-    return None;
-  }
+  if (segment.kind != WordSegment::Kind::UnquotedText ||
+      segment.is_in_double_quotes) return None;
 
   let const text = segment.text.view();
 
@@ -733,7 +716,8 @@ append_subscript_segment_source(const WordSegment &segment,
 
 static fn
 array_element_assignment_split(const ArrayList<WordSegment> &segments,
-                               bool has_locale_translation_quote) throws
+                               bool has_locale_translation_quote,
+                               Allocator allocator) throws
     -> Maybe<word_assignment_split>
 {
   const WordSegment &first    = segments[0];
@@ -749,7 +733,6 @@ array_element_assignment_split(const ArrayList<WordSegment> &segments,
     return koshka::None;
   }
 
-  let              subscript = String{heap_allocator()};
   const StringView subscript_head_without_close =
       first.text.substring(name_end + 1);
 
@@ -757,13 +740,13 @@ array_element_assignment_split(const ArrayList<WordSegment> &segments,
     return koshka::None;
   }
 
-  subscript.append(subscript_head_without_close);
+  let key = String{allocator, first.text.view()};
 
   for (usize i = 1; i < segments.count(); i++) {
     let const &segment = segments[i];
 
     if (!segment_holds_literal_text(segment.kind)) {
-      if (!append_subscript_segment_source(segment, subscript))
+      if (!append_subscript_segment_source(segment, key))
         return koshka::None;
       continue;
     }
@@ -771,11 +754,11 @@ array_element_assignment_split(const ArrayList<WordSegment> &segments,
     let const close = segment.text.find_character(']');
 
     if (!close.has_value()) {
-      subscript.append(segment.text.view());
+      key.append(segment.text.view());
       continue;
     }
 
-    subscript.append(segment.text.substring_of_length(0, *close));
+    key.append(segment.text.substring_of_length(0, *close + 1));
 
     const StringView after       = segment.text.substring(*close + 1);
     let              update_mode = assignment_update_mode::Replace;
@@ -790,30 +773,22 @@ array_element_assignment_split(const ArrayList<WordSegment> &segments,
       return koshka::None;
     }
 
-    /* at this point: after starts with "+=" or "=", so value_start is the
-       operator length, and subscript holds the text up to the closing ']'. */
-    let key =
-        String{heap_allocator(), first.text.substring_of_length(0, name_end)};
-
-    key.push('[');
-    key.append(subscript.view());
-    key.push(']');
-
     LOG(All, "folding the subscript into array element key '%s'", key.c_str());
 
     let value = Word{};
 
+    value.segments                     = ArrayList<WordSegment>{allocator};
     value.has_locale_translation_quote = has_locale_translation_quote;
     if (value_start < after.length || i + 1 == segments.count()) {
       value.segments.push(WordSegment{
           segment.kind,
-          SegmentText{heap_allocator(), after.substring(value_start)},
+          SegmentText{allocator, after.substring(value_start)},
           segment.is_in_double_quotes != 0
       });
     }
 
     for (usize j = i + 1; j < segments.count(); j++)
-      value.segments.push(segments[j]);
+      value.segments.push(segments[j].clone_to(allocator));
 
     value.finish();
 
@@ -882,8 +857,8 @@ Word::get_assignment_split(Allocator allocator) const throws
 
   if (!equals_position.has_value()) {
     if (first.text.find_character('[').has_value())
-      return array_element_assignment_split(segments,
-                                            has_locale_translation_quote);
+      return array_element_assignment_split(segments, has_locale_translation_quote,
+                                            allocator);
 
     return koshka::None;
   }

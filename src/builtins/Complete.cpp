@@ -167,7 +167,8 @@ append_quoted_spec_argument(String               &output,
 static fn
 append_completion_specification_line(String               &output,
                                      StringView            command,
-                                     const CompletionSpec &spec) throws
+                                     const CompletionSpec &spec,
+                                     bool is_slot = false) throws
     -> void
 {
   output += "complete ";
@@ -225,6 +226,9 @@ append_completion_specification_line(String               &output,
     output += ' ';
   }
 
+  if (!is_slot && command.length != 0 && command[0] == '-') {
+    output += "-- ";
+  }
   append_shell_quoted_arg(output, command);
   output += '\n';
 }
@@ -267,7 +271,7 @@ completion_specification_reusable_lines(const EvalContext &cxt) throws
     if (let const *spec = cxt.completion_store().get_slot_spec(slot_name.slot);
         spec != nullptr)
     {
-      append_completion_specification_line(lines, slot_name.flag, *spec);
+      append_completion_specification_line(lines, slot_name.flag, *spec, true);
     }
   }
 
@@ -386,7 +390,7 @@ Complete::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
       }
 
       append_completion_specification_line(
-          output, find_completion_slot_name(*slot).flag, *spec);
+          output, find_completion_slot_name(*slot).flag, *spec, true);
       ec.print_to_stdout(output.view());
 
       return 0;

@@ -4,7 +4,9 @@ ASSIMILATE_SIDE=$1
 shift
 [ "${5-0}" -eq 0 ] || set -x
 umask 077
-UPLOAD=$1
+UPLOAD_DIRECTORY=$(pwd -P && printf .)
+UPLOAD_DIRECTORY=${UPLOAD_DIRECTORY%??}
+UPLOAD=${UPLOAD_DIRECTORY%/}/$1
 LINK_MOODS=${4-}
 CANDIDATE=
 TARGET=
@@ -80,13 +82,36 @@ directory_accepts_links() {
     fi
   done
 }
+read_entry_ids() {
+  FIRST_ID=$(koshkit stat -c '%d:%i' "$1") || return 1
+  SECOND_ID=$(koshkit stat -c '%d:%i' "$2") || return 1
+}
 remove_recorded_links() {
-  LINKS_FILE=$1
+  JOURNAL=$1
+  for LINK_NAME in bash dash sh; do
+    INTENT=$JOURNAL/mood-$LINK_NAME
+    LINK_PATH=$INSTALL_DIR/$LINK_NAME
+    if [ -L "$INTENT" ] && [ -L "$LINK_PATH" ]; then
+      read_entry_ids "$INTENT" "$LINK_PATH" || return 1
+      [ "$FIRST_ID" != "$SECOND_ID" ] || koshkit rm -f "$LINK_PATH" || return 1
+    fi
+  done
+  LINKS_FILE=$JOURNAL/links
   [ ! -r "$LINKS_FILE" ] || while IFS= read -r LINK_NAME; do
     case $LINK_NAME in bash|dash|sh) ;; *) return 1 ;; esac
-    LINK_PATH=${LINKS_FILE%/*}/../$LINK_NAME
-    [ ! -L "$LINK_PATH" ] || koshkit rm -f "$LINK_PATH" || return 1
+    LINK_PATH=$INSTALL_DIR/$LINK_NAME
+    if [ -L "$LINK_PATH" ]; then
+      LINK_VALUE=$(koshkit readlink -n "$LINK_PATH" && printf .) || return 1
+      [ "$LINK_VALUE" != kosh. ] || koshkit rm -f "$LINK_PATH" || return 1
+    fi
   done < "$LINKS_FILE"
+}
+restore_backup() {
+  if [ -e "$TARGET" ] || [ -L "$TARGET" ]; then
+    read_entry_ids "$1" "$TARGET" || return 1
+    [ "$FIRST_ID" != "$SECOND_ID" ] || return 0
+  fi
+  koshkit mv -f "$1" "$TARGET"
 }
 cleanup() {
   TRANSACTION_STATUS=$?
@@ -99,11 +124,10 @@ cleanup() {
   trap - EXIT HUP INT TERM
   if [ "$LOCK_OWNED" -eq 1 ]; then
     [ -n "$CANDIDATE" ] || [ ! -r "$LOCK/candidate" ] || CANDIDATE=$(koshkit cat "$LOCK/candidate")
-    [ -n "$UPLOAD" ] || [ ! -r "$LOCK/upload" ] || UPLOAD=$(koshkit cat "$LOCK/upload")
     if [ "$ROLLBACK_ACTIVE" -eq 1 ] && [ "$COMMITTED" -eq 0 ]; then
-      remove_recorded_links "$LOCK/links" || CLEANUP_FAILED=1
+      remove_recorded_links "$LOCK" || CLEANUP_FAILED=1
       if [ "$HAD_TARGET" -eq 1 ] && { [ -e "$BACKUP" ] || [ -L "$BACKUP" ]; }; then
-        koshkit mv -f "$BACKUP" "$TARGET" || CLEANUP_FAILED=1
+        restore_backup "$BACKUP" || CLEANUP_FAILED=1
       elif [ "$HAD_TARGET" -eq 1 ]; then
         [ -e "$TARGET" ] || [ -L "$TARGET" ] || CLEANUP_FAILED=1
       else
@@ -112,13 +136,13 @@ cleanup() {
     fi
     [ -z "$CANDIDATE" ] || koshkit rm -f "$CANDIDATE" || CLEANUP_FAILED=1
     [ -z "$UPLOAD" ] || koshkit rm -f "$UPLOAD" || CLEANUP_FAILED=1
-    if [ "$COMMITTED" -eq 1 ] || [ "$ROLLBACK_ACTIVE" -eq 0 ]; then
-      [ -z "$BACKUP" ] || koshkit rm -f "$BACKUP" || CLEANUP_FAILED=1
+    if [ "$CLEANUP_FAILED" -eq 0 ]; then
+      koshkit rm -f "$LOCK/rollback" || CLEANUP_FAILED=1
     fi
     if [ "$CLEANUP_FAILED" -eq 0 ]; then
-      koshkit rm -f "$LOCK/upload" "$LOCK/candidate" \
-        "$LOCK/had-target" "$LOCK/rollback" "$LOCK/committed" \
-        "$LOCK/links" || CLEANUP_FAILED=1
+      koshkit rm -f "$BACKUP" "$LOCK/upload" "$LOCK/upload.tmp" "$LOCK/candidate" \
+        "$LOCK/had-target" "$LOCK/committed" "$LOCK/links" \
+        "$LOCK/mood-bash" "$LOCK/mood-dash" "$LOCK/mood-sh" || CLEANUP_FAILED=1
       [ "$LOCK_PUBLISHED" -eq 0 ] || koshkit rm -f "$LOCK_PATH" || CLEANUP_FAILED=1
       if [ "$CLEANUP_FAILED" -eq 0 ]; then
         koshkit rm -f "$LOCK/owner" || CLEANUP_FAILED=1
@@ -148,15 +172,21 @@ load_stale_lock_record() {
   [ "$STALE_TRANSACTION_ID" = "$STALE_PROCESS_ID-$STALE_TIMESTAMP" ] || return 1
   STALE_LOCK=$INSTALL_DIR/$STALE_LOCK_NAME
   [ -d "$STALE_LOCK" ] && [ ! -L "$STALE_LOCK" ] || return 1
-  STALE_UPLOAD=.kosh-assimilate-$STALE_TRANSACTION_ID.upload
+  UPLOAD_BASENAME=.kosh-assimilate-$STALE_TRANSACTION_ID.upload
+  STALE_UPLOAD=
   STALE_CANDIDATE=$INSTALL_DIR/.kosh-assimilate-$STALE_TRANSACTION_ID.candidate
-  [ "${1-0}" -eq 0 ] || return 0
   [ ! -L "$STALE_LOCK/upload" ] || return 1
   [ ! -L "$STALE_LOCK/candidate" ] || return 1
   if [ -e "$STALE_LOCK/upload" ]; then
     RECORDED_UPLOAD=$(koshkit cat "$STALE_LOCK/upload") || return 1
-    [ "$RECORDED_UPLOAD" = "$STALE_UPLOAD" ] || return 1
+    case $RECORDED_UPLOAD in
+      /*) [ "${RECORDED_UPLOAD##*/}" = "$UPLOAD_BASENAME" ] || return 1
+          STALE_UPLOAD=$RECORDED_UPLOAD ;;
+      "$UPLOAD_BASENAME") ;; # Old journals did not record the upload directory.
+      *) return 1 ;;
+    esac
   fi
+  [ "${1-0}" -eq 0 ] || return 0
   if [ -e "$STALE_LOCK/candidate" ]; then
     RECORDED_CANDIDATE=$(koshkit cat "$STALE_LOCK/candidate") || return 1
     [ "$RECORDED_CANDIDATE" = "$STALE_CANDIDATE" ] || return 1
@@ -165,10 +195,10 @@ load_stale_lock_record() {
 recover_stale_lock() {
   STALE_BACKUP=$STALE_LOCK/backup
   if [ ! -e "$STALE_LOCK/committed" ] && [ -e "$STALE_LOCK/rollback" ]; then
-    remove_recorded_links "$STALE_LOCK/links" || return 1
+    remove_recorded_links "$STALE_LOCK" || return 1
     if [ -e "$STALE_LOCK/had-target" ]; then
       if [ -e "$STALE_BACKUP" ] || [ -L "$STALE_BACKUP" ]; then
-        koshkit mv -f "$STALE_BACKUP" "$TARGET" || return 1
+        restore_backup "$STALE_BACKUP" || return 1
       else
         [ -e "$TARGET" ] || [ -L "$TARGET" ] || return 1
       fi
@@ -176,10 +206,12 @@ recover_stale_lock() {
       koshkit rm -f "$TARGET" || return 1
     fi
   fi
-  koshkit rm -f "$STALE_CANDIDATE" "$STALE_UPLOAD" "$STALE_BACKUP" || return 1
-  koshkit rm -f "$STALE_LOCK/upload" "$STALE_LOCK/candidate" \
-    "$STALE_LOCK/had-target" "$STALE_LOCK/rollback" \
-    "$STALE_LOCK/committed" "$STALE_LOCK/links" || return 1
+  koshkit rm -f "$STALE_LOCK/rollback" || return 1
+  [ -z "$STALE_UPLOAD" ] || koshkit rm -f "$STALE_UPLOAD" || return 1
+  koshkit rm -f "$STALE_CANDIDATE" "$STALE_BACKUP" \
+    "$STALE_LOCK/upload" "$STALE_LOCK/upload.tmp" "$STALE_LOCK/candidate" \
+    "$STALE_LOCK/had-target" "$STALE_LOCK/committed" "$STALE_LOCK/links" \
+    "$STALE_LOCK/mood-bash" "$STALE_LOCK/mood-dash" "$STALE_LOCK/mood-sh" || return 1
   if [ "${1-0}" -eq 1 ]; then
     CURRENT_LOCK_RECORD=$(koshkit cat "$LOCK_PATH") || return 1
     [ "$CURRENT_LOCK_RECORD" = "$LOCK_RECORD" ] || return 1
@@ -233,7 +265,6 @@ if ! try_install_directory "${6-}"; then
 fi
 CANDIDATE=$INSTALL_DIR/.kosh-assimilate-$2.candidate
 [ ! -d "$TARGET" ] || exit 1
-recover_all_stale_locks
 trap '' HUP INT TERM
 NEW_LOCK=$INSTALL_DIR/.kosh-assimilate-$2.lock
 koshkit mkdir "$NEW_LOCK"
@@ -241,13 +272,10 @@ LOCK=$NEW_LOCK
 LOCK_OWNED=1
 BACKUP=$LOCK/backup
 printf '%s:%s\n' "$$" "${LOCK##*/}" > "$LOCK/owner"
-printf '%s\n' "$UPLOAD" > "$LOCK/upload"
+printf '%s\n' "$UPLOAD" > "$LOCK/upload.tmp"
+koshkit mv "$LOCK/upload.tmp" "$LOCK/upload"
 printf '%s\n' "$CANDIDATE" > "$LOCK/candidate"
-: > "$LOCK/links"
-if ! koshkit ln -s "$LOCK/owner" "$LOCK_PATH"; then
-  recover_existing_lock
-  koshkit ln -s "$LOCK/owner" "$LOCK_PATH"
-fi
+koshkit ln -s "$LOCK/owner" "$LOCK_PATH"
 LOCK_PUBLISHED=1
 trap 'exit 129' HUP
 trap 'exit 130' INT
@@ -263,7 +291,7 @@ if [ -e "$TARGET" ] || [ -L "$TARGET" ]; then
 fi
 ROLLBACK_ACTIVE=1
 : > "$LOCK/rollback"
-[ "$HAD_TARGET" -eq 0 ] || koshkit mv -f "$TARGET" "$BACKUP"
+[ "$HAD_TARGET" -eq 0 ] || koshkit link "$TARGET" "$BACKUP"
 koshkit mv -f "$CANDIDATE" "$TARGET"
 CANDIDATE=
 if ! TARGET_IDENTITY=$("$TARGET" -p --mood sh -c 'printf "%s\n" "$KOSH_IDENTITY"'); then
@@ -282,8 +310,9 @@ while [ -n "$REMAINING_MOODS" ]; do
     # shellcheck disable=SC3013
     [ -L "$LINK_PATH" ] && [ "$LINK_PATH" -ef "$TARGET" ] || cleanup 1
   else
-    koshkit ln -s kosh "$LINK_PATH" || cleanup 1
-    printf '%s\n' "$LINK_NAME" >> "$LOCK/links"
+    INTENT=$LOCK/mood-$LINK_NAME
+    koshkit ln -s kosh "$INTENT" || cleanup 1
+    koshkit link "$INTENT" "$LINK_PATH" || cleanup 1
   fi
 done
 # recover_stale_lock() uses the durable committed marker to keep the installed
@@ -298,7 +327,8 @@ ROLLBACK_ACTIVE=0
 koshkit rm -f "$LOCK/rollback"
 [ "$HAD_TARGET" -eq 0 ] || koshkit rm -f "$BACKUP"
 koshkit rm -f "$LOCK/upload" "$LOCK/candidate" \
-  "$LOCK/had-target" "$LOCK/committed" "$LOCK/links"
+  "$LOCK/had-target" "$LOCK/committed" \
+  "$LOCK/mood-bash" "$LOCK/mood-dash" "$LOCK/mood-sh"
 koshkit rm -f "$LOCK_PATH"
 LOCK_PUBLISHED=0
 koshkit rm -f "$LOCK/owner"

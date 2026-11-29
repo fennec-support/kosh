@@ -10,8 +10,12 @@ post_upgrade() {
 }
 
 pre_remove() {
-  temporary_shells=$(mktemp) || return 1
-  grep -Fvx -e /bin/kosh -e /usr/bin/kosh /etc/shells > "$temporary_shells"
-  cat "$temporary_shells" > /etc/shells
+  temporary_shells=$(mktemp /etc/shells.XXXXXX) || return 1
+  if { grep -Fvx -e /bin/kosh -e /usr/bin/kosh /etc/shells || [ "$?" -eq 1 ]; } > "$temporary_shells" &&
+     cp --attributes-only --preserve=all /etc/shells "$temporary_shells" &&
+     mv -f "$temporary_shells" /etc/shells; then
+    return 0
+  fi
   rm -f "$temporary_shells"
+  return 1
 }

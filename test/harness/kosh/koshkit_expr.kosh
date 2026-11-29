@@ -9,3 +9,7 @@ echo "expr-false=$?"
 (koshkit expr x : '[') 2>&1
 koshkit expr -9223372036854775808 % -1
 koshkit expr -7 % 3
+koshkit expr x : 'a\(b\)'
+echo "capture-miss=$?"
+koshkit expr x : ab
+echo "length-miss=$?"

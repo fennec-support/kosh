@@ -272,9 +272,12 @@ read_load_average() wontthrow -> Maybe<load_average>
 }
 
 fn
-logged_in_users() throws -> ArrayList<user_session>
+logged_in_users(u32 record_mask, bool include_terminal_status) throws
+    -> ArrayList<user_session>
 {
   let       result   = ArrayList<user_session>{heap_allocator()};
+  unused(include_terminal_status);
+  if ((record_mask & 1u) == 0) return result;
   let const user     = get_current_user();
   let const terminal = terminal_name(KOSH_STDIN);
 
@@ -619,6 +622,30 @@ seek_descriptor_from_start(os::descriptor fd, u64 byte_offset) wontthrow -> bool
   return SetFilePointerEx(fd, distance, nullptr, FILE_BEGIN) != FALSE;
 }
 
+static fn
+console_navigation_sequence(WORD key_code) wontthrow -> StringView
+{
+  switch (key_code) {
+  case 0x21: return StringView{"\x1b[5~"};
+  case 0x22: return StringView{"\x1b[6~"};
+  case 0x23: return StringView{"\x1b[F"};
+  case 0x24: return StringView{"\x1b[H"};
+  case 0x25: return StringView{"\x1b[D"};
+  case 0x26: return StringView{"\x1b[A"};
+  case 0x27: return StringView{"\x1b[C"};
+  case 0x28: return StringView{"\x1b[B"};
+  default:   return StringView{};
+  }
+}
+
+static struct {
+  char  bytes[4];
+  usize byte_count;
+  usize offset;
+  WORD  repeat_count;
+  u32   high_surrogate;
+} CONSOLE_KEY{};
+
 /* time: sleeps 1 ms between polls until the descriptor is readable or
          timeout_nanos elapses. a negative timeout_nanos waits without a limit
          for pipe and console descriptors.
@@ -671,6 +698,11 @@ wait_for_fd_readable(os::descriptor fd, i64 timeout_nanos) wontthrow -> i32
         DWORD event_count = 0;
 
         if (GetNumberOfConsoleInputEvents(fd, &event_count) == FALSE) return -1;
+        if ((console_mode & ENABLE_LINE_INPUT) == 0 &&
+            CONSOLE_KEY.repeat_count != 0)
+        {
+          return 1;
+        }
         if (event_count == 0) {
           if (has_timeout &&
               monotonic_nanos() - started_at >= timeout_duration_nanos)
@@ -698,7 +730,7 @@ wait_for_fd_readable(os::descriptor fd, i64 timeout_nanos) wontthrow -> i32
         }
 
         DWORD     peeked_event_count = 0;
-        let const did_peek = PeekConsoleInputA(fd, console_events, event_count,
+        let const did_peek = PeekConsoleInputW(fd, console_events, event_count,
                                                &peeked_event_count);
         let const should_wait_for_complete_line =
             (console_mode & ENABLE_LINE_INPUT) != 0;
@@ -716,9 +748,12 @@ wait_for_fd_readable(os::descriptor fd, i64 timeout_nanos) wontthrow -> i32
               continue;
             }
 
-            let const character = event.Event.KeyEvent.uChar.UnicodeChar;
+            let const &key      = event.Event.KeyEvent;
+            let const character = key.uChar.UnicodeChar;
 
-            if ((!should_wait_for_complete_line && character != 0) ||
+            if ((!should_wait_for_complete_line &&
+                 (character != 0 ||
+                  !console_navigation_sequence(key.wVirtualKeyCode).is_empty())) ||
                 (should_wait_for_complete_line &&
                  (character == '\r' || character == '\n' || character == 0x1a)))
             {
@@ -1020,56 +1055,53 @@ read_terminal_keys(descriptor terminal, char *buffer, usize size) wontthrow
     return read_count;
   }
 
-  /* the virtual key codes of winuser.h, which this build does not include. */
-  constexpr WORD KEY_PAGE_UP   = 0x21;
-  constexpr WORD KEY_PAGE_DOWN = 0x22;
-  constexpr WORD KEY_END       = 0x23;
-  constexpr WORD KEY_HOME      = 0x24;
-  constexpr WORD KEY_LEFT      = 0x25;
-  constexpr WORD KEY_UP        = 0x26;
-  constexpr WORD KEY_RIGHT     = 0x27;
-  constexpr WORD KEY_DOWN      = 0x28;
+  usize length = 0;
 
-  INPUT_RECORD records[64];
-  DWORD        record_count   = 0;
-  usize        length         = 0;
-  u32          high_surrogate = 0;
+  while (length < size) {
+    if (CONSOLE_KEY.repeat_count != 0) {
+      let const remaining = CONSOLE_KEY.byte_count - CONSOLE_KEY.offset;
+      if (remaining > size - length && length != 0) {
+        break;
+      }
 
-  if (event_count == 0) return usize{0};
-  if (ReadConsoleInputW(terminal, records, event_count < 64 ? event_count : 64,
-                        &record_count) == FALSE)
-  {
-    return None;
-  }
-
-  for (DWORD index = 0; index < record_count; index++) {
-    let const &record = records[index];
-
-    if (record.EventType != KEY_EVENT || !record.Event.KeyEvent.bKeyDown)
+      let const count = remaining < size - length ? remaining : size - length;
+      memcpy(buffer + length, CONSOLE_KEY.bytes + CONSOLE_KEY.offset, count);
+      length += count;
+      CONSOLE_KEY.offset += count;
+      if (CONSOLE_KEY.offset == CONSOLE_KEY.byte_count) {
+        CONSOLE_KEY.offset = 0;
+        CONSOLE_KEY.repeat_count--;
+      }
       continue;
+    }
 
-    let const   character = record.Event.KeyEvent.uChar.UnicodeChar;
-    const char *sequence  = nullptr;
-    char        encoded[4];
-    usize       encoded_length = 0;
-    let const   pending_high   = high_surrogate;
+    if (event_count == 0) break;
 
-    high_surrogate = 0;
+    INPUT_RECORD record{};
+    DWORD        record_count = 0;
+    if (ReadConsoleInputW(terminal, &record, 1, &record_count) == FALSE) {
+      if (length != 0) break;
+
+      return None;
+    }
+    if (record_count == 0) break;
+    event_count--;
+
+    if (record.EventType != KEY_EVENT || !record.Event.KeyEvent.bKeyDown) {
+      continue;
+    }
+
+    let const character      = record.Event.KeyEvent.uChar.UnicodeChar;
+    let      &encoded        = CONSOLE_KEY.bytes;
+    usize     encoded_length = 0;
+    let const pending_high   = CONSOLE_KEY.high_surrogate;
 
     if (character == 0) {
-      /* a console without virtual terminal input reports the navigation
-         keys only by their key code. */
-      switch (record.Event.KeyEvent.wVirtualKeyCode) {
-      case KEY_UP:        sequence = "\x1b[A"; break;
-      case KEY_DOWN:      sequence = "\x1b[B"; break;
-      case KEY_RIGHT:     sequence = "\x1b[C"; break;
-      case KEY_LEFT:      sequence = "\x1b[D"; break;
-      case KEY_HOME:      sequence = "\x1b[H"; break;
-      case KEY_END:       sequence = "\x1b[F"; break;
-      case KEY_PAGE_UP:   sequence = "\x1b[5~"; break;
-      case KEY_PAGE_DOWN: sequence = "\x1b[6~"; break;
-      default:            continue;
-      }
+      let const sequence =
+          console_navigation_sequence(record.Event.KeyEvent.wVirtualKeyCode);
+      if (sequence.is_empty()) continue;
+      memcpy(encoded, sequence.data, sequence.length);
+      encoded_length = sequence.length;
     } else if (character < 0x80) {
       encoded[encoded_length++] = static_cast<char>(character);
     } else if (character < 0x800) {
@@ -1082,7 +1114,7 @@ read_terminal_keys(descriptor terminal, char *buffer, usize size) wontthrow
       encoded[encoded_length++] = static_cast<char>(0x80 | (character & 0x3f));
     } else if (character < 0xdc00) {
       /* a character above U+FFFF arrives as two key records. */
-      high_surrogate = character;
+      CONSOLE_KEY.high_surrogate = character;
       continue;
     } else if (pending_high != 0) {
       let const code_point =
@@ -1098,16 +1130,9 @@ read_terminal_keys(descriptor terminal, char *buffer, usize size) wontthrow
       continue;
     }
 
-    let const piece = sequence != nullptr
-                          ? StringView{sequence, strlen(sequence)}
-                          : StringView{encoded, encoded_length};
-
-    for (WORD repeat = 0; repeat < record.Event.KeyEvent.wRepeatCount; repeat++)
-    {
-      if (length + piece.length > size) return length;
-      memcpy(buffer + length, piece.data, piece.length);
-      length += piece.length;
-    }
+    CONSOLE_KEY.high_surrogate = 0;
+    CONSOLE_KEY.byte_count     = encoded_length;
+    CONSOLE_KEY.repeat_count   = record.Event.KeyEvent.wRepeatCount;
   }
 
   return length;
@@ -1165,7 +1190,12 @@ descriptor_for_shell_fd(i32 shell_fd) wontthrow -> os::descriptor
 fn
 duplicate_shell_fd(i32 shell_fd) wontthrow -> os::descriptor
 {
-  let const original = descriptor_for_shell_fd(shell_fd);
+  return duplicate_descriptor(descriptor_for_shell_fd(shell_fd));
+}
+
+fn
+duplicate_descriptor(os::descriptor original) wontthrow -> os::descriptor
+{
 
   if (original == nullptr || original == INVALID_HANDLE_VALUE) {
     SetLastError(ERROR_INVALID_HANDLE);
@@ -2547,17 +2577,15 @@ for_each_environment_name(opaque                   *context,
 fn
 sleep_for_seconds(double seconds) wontthrow -> void
 {
-  constexpr double STEP_SECONDS = 60.0 * 60.0 * 24.0;
+  let const started_at = monotonic_nanos();
 
-  /* each Sleep() takes at most one day, so its DWORD milliseconds never
-     overflow. Sleep() does not return on an interrupt, so a pending interrupt
-     ends the wait after the current step. */
-  while (seconds > 0.0) {
-    let const step_seconds = seconds < STEP_SECONDS ? seconds : STEP_SECONDS;
+  while (!INTERRUPT_REQUESTED) {
+    let const elapsed_seconds =
+        static_cast<double>(monotonic_nanos() - started_at) / 1.0e9;
+    let const remaining_ms = (seconds - elapsed_seconds) * 1000.0;
+    if (!(remaining_ms > 0.0)) return;
 
-    seconds -= step_seconds;
-    Sleep(static_cast<DWORD>(step_seconds * 1000.0));
-    if (INTERRUPT_REQUESTED) return;
+    Sleep(remaining_ms >= 50.0 ? 50 : static_cast<DWORD>(remaining_ms) + 1);
   }
 }
 

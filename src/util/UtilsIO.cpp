@@ -896,11 +896,12 @@ parse_file_mode(StringView     expression,
   u32   mode     = current_mode;
   usize position = 0;
 
-  while (position < expression.length) {
-    u32  selected_classes   = 0;
-    bool has_explicit_class = false;
+  u32  selected_classes   = 0;
+  bool has_explicit_class = false;
+  bool starts_clause      = true;
 
-    while (position < expression.length) {
+  while (position < expression.length) {
+    while (starts_clause && position < expression.length) {
       let const byte = expression[position];
 
       if (byte == 'u')
@@ -926,13 +927,14 @@ parse_file_mode(StringView     expression,
       return None;
     }
 
-    /* at this point: operation is '+', '-', or '=', so the clause has a valid
-       operator. */
+    starts_clause = false;
     u32 requested_bits         = 0;
     u32 requested_special_bits = 0;
 
-    while (position < expression.length && expression[position] != ',') {
-      let const byte = expression[position++];
+    while (position < expression.length) {
+      let const byte = expression[position];
+      if (byte == ',' || byte == '+' || byte == '-' || byte == '=') break;
+      position++;
 
       switch (byte) {
       case 'r': requested_bits |= 0444; break;
@@ -953,7 +955,9 @@ parse_file_mode(StringView     expression,
         if ((selected_classes & 0070) != 0) requested_special_bits |= 02000;
         break;
 
-      case 't': requested_special_bits |= 01000; break;
+      case 't':
+        if ((selected_classes & 0007) != 0) requested_special_bits |= 01000;
+        break;
 
       case 'u':
       case 'g':
@@ -995,6 +999,10 @@ parse_file_mode(StringView     expression,
       mode |= requested_bits | requested_special_bits;
 
     if (position == expression.length) break;
+    if (expression[position] != ',') continue;
+    starts_clause      = true;
+    selected_classes   = 0;
+    has_explicit_class = false;
     position++;
     if (position == expression.length) return None;
   }

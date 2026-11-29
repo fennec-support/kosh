@@ -69,7 +69,6 @@ enum class diagnostic_id : u16
   sc1128,
   sc1135,
   sc1143,
-  sc2000,
   sc2001,
   sc2002,
   sc2003,

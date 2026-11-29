@@ -213,8 +213,9 @@ while [ "$line_index" -lt 120 ]; do
   echo 'echo |;'
   line_index=$((line_index + 1))
 done >"$dir/many.sh"
-"$BIN" --no-config --lint "$dir/many.sh" 2>&1 | grep -c ': error: '
-"$BIN" --no-config --lint "$dir/many.sh" 2>&1 | grep -c 'Parsing stopped'
+"$BIN" --no-config --lint "$dir/many.sh" >"$dir/diagnostics" 2>&1
+grep -c ': error: ' "$dir/diagnostics"
+grep -c 'Parsing stopped' "$dir/diagnostics"
 
 do_check "a stray arm terminator in a case is reported" 'case x in a) echo ;; ;; esac
 fi'

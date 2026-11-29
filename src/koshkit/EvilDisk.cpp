@@ -265,7 +265,9 @@ parse_smart_report(StringView report,
 
 fn
 read_smart_rows(EvalContext                             &cxt,
-                const ArrayList<os::mounted_filesystem> &filesystems,
+                const ArrayList<const os::mounted_filesystem *> &filesystems,
+                const ArrayList<String> &operands,
+                const ArrayList<usize> &operand_indices,
                 Allocator allocator) throws -> ArrayList<smart_row>
 {
   constexpr u64 SMART_TIMEOUT_NANOSECONDS = 10'000'000'000;
@@ -278,36 +280,38 @@ read_smart_rows(EvalContext                             &cxt,
           ? Maybe<Path>{}
           : resolve_util_program(cxt, platform_tools.smart_fallback_program);
 
-  for (let const &filesystem : filesystems) {
+  for (usize i = 0; i < filesystems.count(); i++) {
+    let const &filesystem = *filesystems[i];
+    let const operand = operands.is_empty() ? StringView{} : operands[operand_indices[i]].view();
+    let const is_device_operand = operand.starts_with("/dev/");
+    let const device = is_device_operand ? operand : filesystem.source.view();
     let  row     = smart_row{};
     bool has_row = false;
 
-    if (smartctl.has_value() && filesystem.source.starts_with("/dev/")) {
+    if (smartctl.has_value() && device.starts_with("/dev/")) {
       let arguments = ArrayList<String>{allocator};
 
       arguments.push_managed("-a");
-      arguments.push(filesystem.source.clone());
+      arguments.push_managed(device);
 
       let const report = capture_util_program_output(
           *smartctl, steal(arguments), SMART_TIMEOUT_NANOSECONDS);
 
       if (report.has_value())
-        has_row = parse_smart_report(report->view(), filesystem.source.view(),
-                                     row, allocator);
+        has_row = parse_smart_report(report->view(), device, row, allocator);
     }
 
     if (!has_row && smart_fallback.has_value()) {
       let arguments = ArrayList<String>{allocator};
 
       arguments.push_managed(platform_tools.smart_fallback_subcommand);
-      arguments.push(filesystem.target.clone());
+      arguments.push_managed(is_device_operand ? operand : filesystem.target.view());
 
       let const report = capture_util_program_output(
           *smart_fallback, steal(arguments), SMART_TIMEOUT_NANOSECONDS);
 
       if (report.has_value())
-        has_row = parse_smart_report(report->view(), filesystem.source.view(),
-                                     row, allocator);
+        has_row = parse_smart_report(report->view(), device, row, allocator);
     }
 
     if (!has_row) continue;
@@ -342,23 +346,39 @@ EvilDisk::execute(const ExecContext               &ec,
   let const should_color = koshkit_should_color();
   let const allocator    = cxt.scratch_allocator();
 
-  let filesystems = ArrayList<os::mounted_filesystem>{allocator};
+  let mounts = os::mounted_filesystems();
+  let filesystems = ArrayList<const os::mounted_filesystem *>{allocator};
+  let operand_indices = ArrayList<usize>{allocator};
+  i32 status = 0;
 
   if (operands.is_empty()) {
-    filesystems = os::mounted_filesystems();
-    filesystems.sort([](const os::mounted_filesystem &left,
+    mounts.sort([](const os::mounted_filesystem &left,
                         const os::mounted_filesystem &right) {
       if (left.target != right.target) return left.target < right.target;
 
       return left.source < right.source;
     });
+    filesystems.reserve(mounts.count());
+    for (let const &mount : mounts) filesystems.push(&mount);
   } else {
     filesystems.reserve(operands.count());
 
-    for (let const &operand : operands) {
-      filesystems.push(os::mounted_filesystem{operand.clone(), operand.clone(),
-                                              String{allocator},
-                                              String{allocator}});
+    operand_indices.reserve(operands.count());
+    for (usize i = 0; i < operands.count(); i++) {
+      let const index = os::find_mounted_filesystem(operands[i].view(), mounts);
+      if (!index.has_value()) {
+        os::filesystem_status filesystem{};
+        if (!os::stat_filesystem(operands[i].view(), filesystem)) {
+          KOSHKIT_REPORT_PATH_ERROR_AT(operand_locations[i], "read", operands[i]);
+        } else {
+          report_soft_koshkit_error(ec, cxt, operand_locations[i],
+                                    "Cannot resolve filesystem for '" + operands[i] + "'");
+        }
+        status = 1;
+        continue;
+      }
+      filesystems.push(&mounts[*index]);
+      operand_indices.push(i);
     }
   }
 
@@ -371,17 +391,18 @@ EvilDisk::execute(const ExecContext               &ec,
   capacity_table.add_heading("AVAILABLE", report_table_alignment::Right);
   capacity_table.add_heading("USE", report_table_alignment::Right);
   capacity_table.add_heading("MOUNT");
+  if (!operands.is_empty()) capacity_table.add_heading("OPERAND");
 
-  i32   status                   = 0;
   usize skipped_permission_count = 0;
 
   for (usize filesystem_index = 0; filesystem_index < filesystems.count();
        filesystem_index++)
   {
-    let const            &mounted = filesystems[filesystem_index];
+    let const &mounted = *filesystems[filesystem_index];
+    let const &path = operands.is_empty() ? mounted.target : operands[operand_indices[filesystem_index]];
     os::filesystem_status filesystem{};
 
-    if (!os::stat_filesystem(mounted.target.view(), filesystem)) {
+    if (!os::stat_filesystem(path.view(), filesystem)) {
       if (operands.is_empty() && os::last_system_error_is_permission_denied()) {
         skipped_permission_count++;
         continue;
@@ -389,9 +410,9 @@ EvilDisk::execute(const ExecContext               &ec,
 
       let const location = operands.is_empty()
                                ? ec.source_location()
-                               : operand_locations[filesystem_index];
+                               : operand_locations[operand_indices[filesystem_index]];
 
-      KOSHKIT_REPORT_PATH_ERROR_AT(location, "read", mounted.target);
+      KOSHKIT_REPORT_PATH_ERROR_AT(location, "read", path);
       status = 1;
       continue;
     }
@@ -439,6 +460,7 @@ EvilDisk::execute(const ExecContext               &ec,
         colors::ColorStyle{colors::color::BoldGreen,
                            colors::color_variant::Soft}
     });
+    if (!operands.is_empty()) cells.push({path.view(), {}});
     capacity_table.add_row(cells);
   }
 
@@ -546,7 +568,8 @@ EvilDisk::execute(const ExecContext               &ec,
     identity_table.add_heading("LABEL");
     identity_table.add_heading("UUID");
 
-    for (let const &filesystem : filesystems) {
+    for (let const *mount : filesystems) {
+      let const &filesystem = *mount;
       if (filesystem.volume_name.is_empty() &&
           filesystem.volume_uuid.is_empty())
       {
@@ -594,7 +617,8 @@ EvilDisk::execute(const ExecContext               &ec,
         SSK("btrfs"), SSK("ext4"), SSK("ntfs"), SSK("ntfs3")};
     static constexpr StaticStringSet SUPPORTED_TYPES{SUPPORTED_TYPE_KEYS};
 
-    for (let const &filesystem : filesystems) {
+    for (let const *mount : filesystems) {
+      let const &filesystem = *mount;
       let status               = filesystem_integrity_display::Unsupported;
       let read_count           = String{allocator, "-"};
       let write_count          = String{allocator, "-"};
@@ -604,7 +628,7 @@ EvilDisk::execute(const ExecContext               &ec,
       let recorded_error_count = String{allocator, "-"};
 
       if (let const evidence =
-              os::read_filesystem_integrity_evidence(filesystem.target.view());
+              os::read_filesystem_integrity_evidence(filesystem);
           evidence.has_value())
       {
         switch (evidence->kind) {
@@ -667,7 +691,8 @@ EvilDisk::execute(const ExecContext               &ec,
   }
 
   if (FLAG_EVILDISK_ALL.is_enabled()) {
-    let const smart_rows = read_smart_rows(cxt, filesystems, allocator);
+    let const smart_rows = read_smart_rows(cxt, filesystems, operands,
+                                           operand_indices, allocator);
 
     if (smart_rows.is_empty()) {
       unavailable_sections.push("SMART data");

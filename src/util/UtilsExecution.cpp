@@ -102,9 +102,11 @@ run_command_not_found_handler(EvalContext             &cxt,
 fn
 execute_context(ExecContext  &&ec,
                 EvalContext   &cxt,
-                execution_mode mode) throws -> i32
+                execution_mode mode,
+                os::process_termination *termination_out) throws -> i32
 {
   let const is_async = mode == execution_mode::Background;
+  if (termination_out != nullptr) *termination_out = {};
 
   if (ec.is_builtin()) {
     if (is_async) {
@@ -121,7 +123,7 @@ execute_context(ExecContext  &&ec,
   }
 
   let const should_replace_shell =
-      cxt.can_replace_process() && !cxt.in_subshell();
+      termination_out == nullptr && cxt.can_replace_process() && !cxt.in_subshell();
 
   if (cxt.runtime_state().is_mimicry_enabled() && !is_async) {
     if (Maybe<mimic_mood> mode = ec.program_path().detect_mimic_shell();
@@ -129,9 +131,7 @@ execute_context(ExecContext  &&ec,
     {
       LOG(Debug, "execute_context mimicking the shell for '%s'",
           ec.program().c_str());
-      if (cxt.execution_store().shell_is_interactive() &&
-          os::shell_has_controlling_terminal())
-      {
+      if (should_run_as_foreground_job(cxt)) {
         let command = String{heap_allocator()};
 
         for (usize index = 0; index < ec.args().count(); index++) {
@@ -185,7 +185,8 @@ execute_context(ExecContext  &&ec,
           }
 
           let       was_stopped = false;
-          const i32 status = os::wait_and_monitor_process(child, &was_stopped);
+          const i32 status = os::wait_and_monitor_process(child, &was_stopped,
+                                                          termination_out);
 
           os::reclaim_controlling_terminal();
 
@@ -249,9 +250,7 @@ execute_context(ExecContext  &&ec,
       is_async ? " in the background" : "");
   cxt.release_finished_coprocess();
 
-  let const is_foreground_job = !is_async &&
-                                cxt.execution_store().shell_is_interactive() &&
-                                os::shell_has_controlling_terminal();
+  let const is_foreground_job = !is_async && should_run_as_foreground_job(cxt);
 
   let command = String{heap_allocator()};
 
@@ -341,9 +340,10 @@ execute_context(ExecContext  &&ec,
     os::give_controlling_terminal_to(p);
     defer { os::reclaim_controlling_terminal(); };
 
-    foreground_status = os::wait_and_monitor_process(p, &was_stopped);
+    foreground_status = os::wait_and_monitor_process(p, &was_stopped,
+                                                     termination_out);
   } else {
-    foreground_status = os::wait_and_monitor_process(p);
+    foreground_status = os::wait_and_monitor_process(p, nullptr, termination_out);
   }
 
   if (was_stopped) {
@@ -550,8 +550,8 @@ bind_stage_stream(ExecContext   &ec,
 
 /* memory: children, child_stage, stage_status, and unresolved_stages use
            heap_allocator() and are freed on return. pipe_status moves into
-           publish_pipe_statuses(). command uses scratch_allocator() when the
-           pipeline is interactive, and job_command uses heap_allocator().
+           publish_pipe_statuses(). job_command uses scratch storage for a
+           title alone and heap storage for a job label.
    time:   O(stage_count) for the stage loop, plus O(total argument bytes) to
            build job_command for a background pipeline. one os::make_pipe()
            call is made per stage except the last, and one wait is made per
@@ -564,25 +564,10 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
   let const is_async = mode == execution_mode::Background;
   ASSERT(!ecs.is_empty());
 
-  if (!is_async && cxt.execution_store().shell_is_interactive() &&
-      cxt.startup_store().startup_finished() &&
-      !cxt.execution_store().completion_function_running() &&
-      !cxt.execution_store().prompt_command_running())
-  {
-    let command = String{cxt.scratch_allocator()};
-
-    for (usize stage = 0; stage < ecs.count(); stage++) {
-      if (stage > 0) command += " | ";
-
-      for (usize argument = 0; argument < ecs[stage].args().count(); argument++)
-      {
-        if (argument > 0) command.push(' ');
-        append_shell_quoted_arg(command, ecs[stage].args()[argument]);
-      }
-    }
-
-    toiletline::set_title(command.view());
-  }
+  let const needs_title = !is_async && cxt.execution_store().shell_is_interactive() &&
+                          cxt.startup_store().startup_finished() &&
+                          !cxt.execution_store().completion_function_running() &&
+                          !cxt.execution_store().prompt_command_running();
 
   LOG(Debug, "running a pipeline of %zu stages%s", ecs.count(),
       is_async ? " in the background" : "");
@@ -595,9 +580,10 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
       !is_async && should_run_as_foreground_job(cxt) &&
       (!ecs.back().is_builtin() || should_fork_final_builtin);
 
-  let job_command = String{heap_allocator()};
+  let const needs_job_label = is_async || is_foreground_job;
+  let job_command = String{needs_job_label ? heap_allocator() : cxt.scratch_allocator()};
 
-  if (is_async || is_foreground_job) {
+  if (needs_title || needs_job_label) {
     for (usize stage = 0; stage < ecs.count(); stage++) {
       if (stage > 0) job_command += " | ";
 
@@ -607,6 +593,7 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
         append_shell_quoted_arg(job_command, ecs[stage].args()[argument]);
       }
     }
+    if (needs_title) toiletline::set_title(job_command.view());
   }
 
   i32 ret = 0;
@@ -1148,7 +1135,7 @@ quit(i32 code, farewell_policy farewell) throws -> void
   if (!os::is_child_process()) {
     let const was_line_editor_active = toiletline::is_active();
 
-    if (was_line_editor_active) {
+    if (was_line_editor_active || toiletline::is_history_persistent()) {
       try {
         let const history_size_limit =
             QUIT_CONTEXT != nullptr

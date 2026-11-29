@@ -46,7 +46,8 @@ jobs:
 
       - name: Verify generated artifacts
         run: |
-          make docs baked-scripts
+          make docs
+          make -B -C src BakedScripts.hpp
           ./scripts/generate-completions.sh ./kosh-dbg completions/kosh.bash \
             > completions/kosh.bash.new
           mv completions/kosh.bash.new completions/kosh.bash

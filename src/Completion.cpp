@@ -573,9 +573,9 @@ collect_command_names(StringView                   token,
           ? ProgramResolver::ValidationScope::All
           : ProgramResolver::ValidationScope::Prefix);
 
-  if (!is_glob_token &&
-      (!token.is_empty() || collector.wants_empty_token_listing()))
-  {
+  if (is_glob_token) {
+    for (let const &entry : path_names) do_add_path(entry.view());
+  } else if (!token.is_empty() || collector.wants_empty_token_listing()) {
     for (let const &path_name : path_names)
       if (utils::smart_case_prefix_matches(path_name.view(),
                                            normalized_path_token.view(),
@@ -583,7 +583,9 @@ collect_command_names(StringView                   token,
         do_add_path(path_name.view());
   }
 
-  if (collector.allows_fuzzy_fallback() && !collector.has_prefix()) {
+  if (!is_glob_token && collector.allows_fuzzy_fallback() &&
+      !collector.has_prefix())
+  {
     let const &fallback_path_names =
         context.program_resolver().get_command_names(
             {}, ProgramResolver::ValidationScope::All);
@@ -1997,9 +1999,26 @@ complete_variable(StringView                   token,
     let assigned_names = HashSet{completion_allocator()};
     let function_names = HashSet{completion_allocator()};
 
-    unused(scan_highlight_range(text_before_token, 0, text_before_token.length,
-                                context, spans, assigned_names,
-                                function_names));
+    let const mark = HIGHLIGHT_ARENA.mark();
+    defer { HIGHLIGHT_ARENA.release(mark); };
+
+    let const do_scan = [&](usize begin, usize end) {
+      unused(scan_highlight_range(text_before_token, begin, end, context,
+                                  spans, assigned_names, function_names));
+    };
+    let state = ShellLexicalState{completion_allocator()};
+    advance_shell_lexical_state(text_before_token, text_before_token.length, state);
+    usize begin = 0;
+    for (let const &frame : state.frames) {
+      if (frame.kind == shell_lexical_frame_kind::command ||
+          frame.kind == shell_lexical_frame_kind::backtick)
+      {
+        let const opener_length = frame.kind == shell_lexical_frame_kind::backtick ? 1U : 2U;
+        do_scan(begin, frame.body_start - opener_length);
+        begin = frame.body_start;
+      }
+    }
+    do_scan(begin, text_before_token.length);
     LOG(Debug, "the text before the variable assigns %zu variables",
         assigned_names.count());
     assigned_names.for_each([&](StringView name) { do_add_name(name); });

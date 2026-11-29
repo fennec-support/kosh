@@ -207,43 +207,28 @@ Pipeline::analyze(AnalysisContext &actx, bool is_unconditional) const throws -> 
     if (is_user_stage) continue;
 
     switch (stage_info.id) {
-    case command_name_id::Echo:
-      if (next_info.id == command_name_id::Wc && !is_next_user_command &&
-          stage->args().count() == 2 && next->args().count() == 2)
-      {
-        let       count_flag_storage = String{heap_allocator()};
-        let const count_flag =
-            borrowed_token_text(next->args()[1], count_flag_storage);
-
-        if (count_flag == "-c" || count_flag == "-m") {
-          actx.report_diagnostic(diagnostic_id::sc2000,
-                                 stage->args()[0]->source_location());
-        }
-      }
-
-      break;
-
     case command_name_id::Find: {
       if (!is_next_xargs) break;
 
-      let has_null_flag = false;
-      let raw_storage   = String{heap_allocator()};
+      let has_null_output = false;
+      let has_null_input  = false;
+      let raw_storage     = String{heap_allocator()};
 
-      for (usize a = 1; a < stage->args().count() && !has_null_flag; a++)
-        if (borrowed_token_text(stage->args()[a], raw_storage) == "-print0")
-          has_null_flag = true;
-
-      for (usize a = 1; a < next->args().count() && !has_null_flag; a++) {
-        let const raw = borrowed_token_text(next->args()[a], raw_storage);
-
-        if (raw == "-0" || raw == "--null") {
-          has_null_flag = true;
-        }
+      for (usize a = 1; a < stage->args().count() && !has_null_output; a++) {
+        has_null_output =
+            borrowed_token_text(stage->args()[a], raw_storage) == "-print0";
       }
 
-      if (!has_null_flag)
+      for (usize a = 1; a < next->args().count() && !has_null_input; a++) {
+        let const raw = borrowed_token_text(next->args()[a], raw_storage);
+
+        has_null_input = raw == "-0" || raw == "--null";
+      }
+
+      if (!has_null_output || !has_null_input) {
         actx.report_diagnostic(diagnostic_id::sc2038,
                                next->args()[0]->source_location());
+      }
       break;
     }
 
@@ -620,7 +605,7 @@ CompoundList::analyze(AnalysisContext &actx, bool is_unconditional) const throws
   }
 
   let saved_tested_command_names          = actx.tested_command_names.clone();
-  let conditional_chain_entry_occurrences = actx.occurrences.snapshot();
+  let conditional_chain_entry_occurrences = VariableOccurrencePair{};
   let conditional_chain_entry_generated_paths =
       actx.generated_relative_executable_paths.clone();
   let                          has_conditional_chain = false;

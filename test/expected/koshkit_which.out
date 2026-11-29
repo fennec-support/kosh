@@ -10,6 +10,7 @@ rc=1
 TMPDIR/mytool
 == -a lists every match in the temp PATH:
 TMPDIR/mytool
+TMPDIR/second/mytool
 == -q on a resolving name is silent, status 0:
 status=0
 == -q on a missing name is silent, status 1:

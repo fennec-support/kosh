@@ -40,8 +40,9 @@ compares complete output with `expected/<name>.out`, and removes the temporary
 output. Refill uses the same execution path.
 
 `run-harness-compat` selects dash or Bash from the source extension, launches
-the reference shell and Kosh, compares output and status, and compares stderr
-presence unless the source requests exact stderr. `run-test` owns skip checks.
+the reference shell and Kosh, compares output and exit status, and compares
+stderr presence unless the source requests exact stderr. A timeout fails the
+test even if the partial output matches. `run-test` owns skip checks.
 
 The final `test` recipe fails when `failed.diff` is nonempty. Test preparation
 creates that file and clears the temporary directory. Koshkit provides the
@@ -50,10 +51,9 @@ timeout, file, and cleanup commands used by the runners.
 ## Refill
 
 `make -C test refill` runs `test/bin/run-refill`, which visits Kosh, CLI,
-completion, and highlight sources. `REFILL` limits the visit to the given
-stems. Any captured Kosh output will replace the matching golden. When a case
-times out, refill removes its temporary output and leaves the existing golden
-unchanged.
+completion, and highlight sources except those in `SKIPPED_TESTS`. `REFILL`
+limits the visit to the given stems. A failed host script or a timeout leaves
+the existing golden unchanged.
 
 ## Focused validation
 

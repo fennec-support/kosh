@@ -25,15 +25,20 @@ def run_live_report(binary, command, frame_count):
         process = subprocess.Popen([binary, "-Q", "-c", command],
                                    stdout=output, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + 15.0
-        text = ""
-        while time.monotonic() < deadline:
-            time.sleep(0.05)
-            output.seek(0)
-            text = output.read().decode("utf-8", "replace")
-            if text.count(FRAME_MARKER) >= frame_count + 1:
-                break
-        process.send_signal(signal.SIGINT)
-        status = process.wait(timeout=5.0)
+        fd = output.fileno()
+        try:
+            while time.monotonic() < deadline and process.poll() is None:
+                data = os.pread(fd, os.fstat(fd).st_size, 0)
+                if data.count(FRAME_MARKER.encode()) >= frame_count + 1:
+                    break
+                time.sleep(0.05)
+            else:
+                raise RuntimeError("too few live frames: " + command)
+            process.send_signal(signal.SIGINT)
+            status = process.wait(timeout=5.0)
+        finally:
+            process.kill()
+            process.wait()
         output.seek(0)
         text = output.read().decode("utf-8", "replace")
     return status, text

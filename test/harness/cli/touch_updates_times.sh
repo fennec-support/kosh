@@ -7,9 +7,8 @@ unset KOSH_FLAGS
 stat_mtime() { stat -c '%Y' "$1" 2>/dev/null || stat -f '%m' "$1"; }
 stat_atime() { stat -c '%X' "$1" 2>/dev/null || stat -f '%a' "$1"; }
 dir=$(mktemp -d)
-: > "$dir/f"
+touch -t 200102030405.06 "$dir/f" || exit 1
 before=$(stat_mtime "$dir/f")
-sleep 1.1
 "$BIN" -c "koshkit touch '$dir/f'" </dev/null
 after=$(stat_mtime "$dir/f")
 echo "== touch advances the modification time of an existing file:"

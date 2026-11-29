@@ -444,6 +444,15 @@ split_spans_at_lines(StringView                 source,
     }
   }
 
+  if (extra_piece_count == 0) {
+    if (!is_sorted) {
+      spans.sort([](const highlight_span &left, const highlight_span &right) {
+        return left.start < right.start;
+      });
+    }
+    return;
+  }
+
   /* -> extra_piece_count is 1 for the piece {3, 5} */
   let const span_count = spans.count();
 

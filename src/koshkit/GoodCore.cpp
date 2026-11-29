@@ -641,7 +641,7 @@ GoodCore::execute(const ExecContext               &ec,
   let const output =
       FLAG_GOODCORE_OUTPUT.is_set()
           ? Path{FLAG_GOODCORE_OUTPUT.value(), allocator}.to_absolute()
-          : Path{"goodcore-" + core.filename() +
+          : Path{"goodcore-" + (has_pid ? core.filename() : Path::filename(operands[0].view())) +
                  (FLAG_GOODCORE_NO_COMPRESS.is_enabled() ? StringView{".tar"}
                   : zstd.has_value() ? StringView{".tar.zst"}
                                      : StringView{".tar.gz"})}

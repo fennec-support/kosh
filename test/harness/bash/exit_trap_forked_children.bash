@@ -13,10 +13,16 @@ wait
 wait
 
 coproc CO { trap 'echo co_action' EXIT; echo hi; read -r acknowledgment; }
-read -r line <&"${CO[0]}"
+co_pid=$CO_PID
+# Keep the output readable even if the shell reaps CO after the acknowledgment.
+exec {co_output}<&"${CO[0]}"
+read -r line <&"$co_output"
 echo "got=$line"
 printf 'ready\n' >&"${CO[1]}"
-wait "$COPROC_PID" 2> /dev/null
+read -r action <&"$co_output"
+echo "action=$action"
+exec {co_output}<&-
+wait "$co_pid"
 echo "co_status=$?"
 
 echo tail

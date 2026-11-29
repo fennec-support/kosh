@@ -13,6 +13,9 @@ echo "== -p -m 777 sets the deep directory exactly, parents stay umask-narrowed:
 (umask 022; "$BIN" -c "koshkit mkdir -p -m 777 '$dir/a/b/named'") </dev/null
 printf 'deep (want 777): '; stat_mode "$dir/a/b/named"
 printf 'parent (want 755): '; stat_mode "$dir/a"
+(umask 022; "$BIN" -c "koshkit mkdir -p -m 0700 '$dir/parent/private//'") </dev/null || exit 1
+[ "$(stat_mode "$dir/parent")" = 755 ] &&
+  [ "$(stat_mode "$dir/parent/private")" = 700 ] || exit 1
 echo "== -m u=rwx,go=rx is symbolic, applied to 777 (want 755):"
 (umask 077; "$BIN" -c "koshkit mkdir -m u=rwx,go=rx '$dir/symbolic'") </dev/null
 stat_mode "$dir/symbolic"

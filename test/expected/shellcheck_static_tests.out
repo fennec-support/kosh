@@ -313,10 +313,6 @@ note: Add the link path, or write `.` explicitly.
     79 |    xargs -i echo replaced < list
        |    ^~~~~
 note: Use `-I` with an explicit replacement string, as in `xargs -I{} cmd {}`.
-83:3: warning: The `echo` output is counted by `wc` for a length the shell already knows. (SC2000)
-    83 |    echo "$value" | wc -c
-       |    ^~~~
-note: Use `${#variable}`.
 84:7: warning: The `sed` script 's/old/new/' replaces plain text. (SC2001)
     84 |    sed 's/old/new/' file
        |        ^~~~~~~~~~~~
@@ -510,4 +506,4 @@ note: Remove the constant condition or compare runtime data.
    148 |    [ "a[1]" -eq 2 ]
        |      ^~~~~~
 note: Use a numeric operand, or compare the text with `=` or `!=`.
-kosh: 125 warnings generated.
+kosh: 124 warnings generated.

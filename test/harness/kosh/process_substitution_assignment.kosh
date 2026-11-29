@@ -1,24 +1,25 @@
 #!/bin/env kosh
-reader() { koshkit cat "$src"; }
+print_line() { IFS= read -r line && printf '%s\n' "$line"; }
+reader() { print_line < "$src"; }
 src=<(printf 'prefix-read\n') reader
 printf 'prefix-status=%s\n' "$?"
-src=<(printf 'eval-read\n') eval 'koshkit cat "$src"'
+src=<(printf 'eval-read\n') eval 'print_line < "$src"'
 joined=x<(printf 'a\n')y<(printf 'b\n')z
 case $joined in
   x?*y?*z) printf 'concatenated\n' ;;
   *) printf 'not-concatenated=%s\n' "$joined" ;;
 esac
 late=<(printf 'late\n')
-koshkit cat "$late" 2>/dev/null
+print_line 2>/dev/null < "$late"
 printf 'next-command-status=%s\n' "$?"
 set -- <(printf 'argument\n')
-koshkit cat "$1" 2>/dev/null
+print_line 2>/dev/null < "$1"
 printf 'argument-reopen-status=%s\n' "$?"
 set --
 remembered=
-for looped in <(printf 'looped\n'); do koshkit cat "$looped"; remembered=$looped; done
-koshkit cat "$remembered" 2>/dev/null
+for looped in <(printf 'looped\n'); do print_line < "$looped"; remembered=$looped; done
+print_line 2>/dev/null < "$remembered"
 printf 'loop-reopen-status=%s\n' "$?"
 writer() { printf 'written\n' > "$dst"; }
-dst=>(koshkit cat) writer
+dst=>(print_line) writer
 printf 'writer-status=%s\n' "$?"

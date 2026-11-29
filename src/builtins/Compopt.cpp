@@ -53,7 +53,8 @@ namespace koshka {
 static fn
 append_option_line(String    &output,
                    u32        option_mask,
-                   StringView name) throws -> void
+                   StringView name,
+                   bool       is_slot = false) throws -> void
 {
   output += "compopt ";
 
@@ -66,6 +67,9 @@ append_option_line(String    &output,
     output += ' ';
   }
 
+  if (!is_slot && name.length != 0 && (name[0] == '-' || name[0] == '+')) {
+    output += "-- ";
+  }
   append_shell_quoted_arg(output, name);
   output += '\n';
 }
@@ -159,7 +163,7 @@ Compopt::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
     }
 
     if (should_print) {
-      append_option_line(output, spec->option_mask, slot_flag);
+      append_option_line(output, spec->option_mask, slot_flag, true);
       ec.print_to_stdout(output.view());
     } else {
       spec->option_mask = do_apply(spec->option_mask);

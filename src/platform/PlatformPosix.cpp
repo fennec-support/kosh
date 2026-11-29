@@ -121,6 +121,14 @@ struct linux_socket_owner
   bool has_start_token{false};
 };
 
+static constexpr auto SOCKET_OWNER_INODE_ORDER =
+    [](const linux_socket_owner &left, const linux_socket_owner &right) {
+      return left.inode < right.inode;
+    };
+
+using linux_socket_owner_list =
+    SortedArrayList<linux_socket_owner, decltype(SOCKET_OWNER_INODE_ORDER)>;
+
 struct linux_unix_socket_peer
 {
   u64 identity{0};
@@ -386,19 +394,20 @@ for_each_proc_net_row(StringView path, Row do_row) throws -> void
 
 template <typename Push>
 static fn
-push_socket_for_owners(const ArrayList<linux_socket_owner> *owners,
-                       network_socket_process_mode          process_mode,
-                       u64                                  inode,
+push_socket_for_owners(const linux_socket_owner_list *owners,
+                       network_socket_process_mode    process_mode,
+                       u64                            inode,
                        Push do_push_socket) throws -> void
 {
   bool has_process_owner = false;
 
   if (process_mode == network_socket_process_mode::WithProcesses) {
-    for (let const &owner : *owners) {
-      if (owner.inode == inode) {
-        do_push_socket(owner.pid, owner.start_token, owner.has_start_token);
-        has_process_owner = true;
-      }
+    for (usize index = owners->lower_bound(linux_socket_owner{inode});
+         index < owners->count() && (*owners)[index].inode == inode; index++)
+    {
+      let const &owner = (*owners)[index];
+      do_push_socket(owner.pid, owner.start_token, owner.has_start_token);
+      has_process_owner = true;
     }
   }
 
@@ -406,7 +415,7 @@ push_socket_for_owners(const ArrayList<linux_socket_owner> *owners,
 }
 
 static fn
-linux_unix_sockets(const ArrayList<linux_socket_owner> *owners,
+linux_unix_sockets(const linux_socket_owner_list *owners,
                    Allocator                            allocator,
                    network_socket_process_mode          process_mode) throws
     -> ArrayList<network_socket_entry>
@@ -416,7 +425,8 @@ linux_unix_sockets(const ArrayList<linux_socket_owner> *owners,
   let const path   = linux_socket_proc_path("/net/unix", allocator);
 
   for_each_proc_net_row(path.view(), [&](StringView line) throws {
-    let const inode = nth_space_field(line, 6).to<u64>();
+    let const inode_word = nth_space_field(line, 6);
+    let const inode      = inode_word.to<u64>();
 
     if (inode.is_error()) return;
 
@@ -424,7 +434,10 @@ linux_unix_sockets(const ArrayList<linux_socket_owner> *owners,
                                                        int_base::hex);
     let const type  = nth_space_field(line, 4);
     let const state = nth_space_field(line, 5);
-    let const path  = nth_space_field(line, 7);
+    let const inode_end = static_cast<usize>(inode_word.data - line.data) +
+                          inode_word.length;
+    let const path = inode_end < line.length ? line.substring(inode_end + 1)
+                                             : StringView{};
 
     let const unix_type =
         type == "0002"
@@ -571,7 +584,7 @@ static fn
 linux_network_sockets_from_file(
     StringView                           path,
     network_socket_protocol              protocol,
-    const ArrayList<linux_socket_owner> *owners,
+    const linux_socket_owner_list       *owners,
     Allocator                            allocator,
     network_address_family               family,
     network_socket_process_mode          process_mode) throws
@@ -635,7 +648,7 @@ linux_network_sockets_from_file(
           static_cast<u16>(peer_port.value()),
           protocol,
           family,
-          protocol == network_socket_protocol::Udp
+          protocol == network_socket_protocol::Udp && state_value.value() != 1
               ? network_socket_state::Unconnected
               : linux_socket_state(state_value.value()),
       };
@@ -1076,9 +1089,10 @@ detach_descriptors_from_pipe(os::descriptor capture_pipe) wontthrow -> void
 
   if (fstat(capture_pipe, &capture_status) != 0) return;
 
-  for (int candidate_fd = 0; candidate_fd < SHELL_HIDDEN_FD_CEILING;
-       candidate_fd++)
-  {
+  int null_fd = -1;
+  defer { if (null_fd != -1) close(null_fd); };
+
+  let const do_detach = [&](int candidate_fd) {
     struct stat candidate_status;
 
     if (candidate_fd == capture_pipe ||
@@ -1088,19 +1102,63 @@ detach_descriptors_from_pipe(os::descriptor capture_pipe) wontthrow -> void
         candidate_status.st_dev != capture_status.st_dev ||
         (fcntl(candidate_fd, F_GETFL) & O_ACCMODE) == O_RDONLY)
     {
-      continue;
+      return;
     }
 
     LOG(Debug, "descriptor %d outlived its capture and now reads nothing",
         candidate_fd);
 
-    let const null_fd = open("/dev/null", O_RDWR | O_CLOEXEC);
+    if (null_fd == -1) null_fd = open("/dev/null", O_RDWR | O_CLOEXEC);
+    if (null_fd == -1 || install_descriptor(null_fd, candidate_fd) == -1) {
+      close(candidate_fd);
+      note_descriptor_rebound();
+    }
+  };
 
-    if (null_fd == -1) return;
+#if K_PLATFORM_IS K_LINUX
+  DIR *directory = opendir("/proc/self/fd");
+#elif K_PLATFORM_IS K_APPLE
+  DIR *directory = opendir("/dev/fd");
+#endif
+#if K_PLATFORM_IS(K_LINUX | K_APPLE)
+  if (directory != nullptr) {
+    defer { closedir(directory); };
 
-    (void) install_descriptor(null_fd, candidate_fd);
-    close(null_fd);
-    note_descriptor_rebound();
+    for (;;) {
+      errno = 0;
+      let const *entry = readdir(directory);
+      if (entry == nullptr) {
+        if (errno == 0) return;
+        break;
+      }
+
+      if (entry->d_name[0] < '0' || entry->d_name[0] > '9') continue;
+      char *end = nullptr;
+      let const fd = strtol(entry->d_name, &end, 10);
+      if (*end == '\0' && errno == 0 && fd <= INT_MAX) {
+        do_detach(static_cast<int>(fd));
+      }
+    }
+  }
+#endif
+
+#ifdef F_MAXFD
+  let const last_fd = fcntl(capture_pipe, F_MAXFD);
+  if (last_fd >= 0) {
+    for (i64 fd = 0; fd <= last_fd; fd++) {
+      do_detach(static_cast<int>(fd));
+    }
+    return;
+  }
+#endif
+
+  let const open_limit = get_resource_limit(resource_kind::OpenFiles);
+  let const fd_count = open_limit.has_value() &&
+                               open_limit->hard <= static_cast<u64>(INT_MAX)
+                           ? static_cast<i64>(open_limit->hard)
+                           : sysconf(_SC_OPEN_MAX);
+  for (i64 fd = 0; fd < fd_count && fd <= INT_MAX; fd++) {
+    do_detach(static_cast<int>(fd));
   }
 }
 
@@ -1280,8 +1338,14 @@ descriptor_for_shell_fd(i32 shell_fd) wontthrow -> os::descriptor
 fn
 duplicate_shell_fd(i32 shell_fd) wontthrow -> os::descriptor
 {
+  return duplicate_descriptor(descriptor_for_shell_fd(shell_fd));
+}
+
+fn
+duplicate_descriptor(os::descriptor source) wontthrow -> os::descriptor
+{
   const os::descriptor copy =
-      fcntl(shell_fd, F_DUPFD_CLOEXEC, SHELL_BACKUP_FD_FLOOR);
+      fcntl(source, F_DUPFD_CLOEXEC, SHELL_BACKUP_FD_FLOOR);
 
   return copy != -1 ? copy : KOSH_INVALID_FD;
 }
@@ -1682,10 +1746,11 @@ network_sockets(network_socket_process_mode process_mode) throws
 
 #elif K_PLATFORM_IS K_LINUX
   let const allocator = heap_allocator();
-  let       owners    = ArrayList<linux_socket_owner>{allocator};
-
-  if (process_mode == network_socket_process_mode::WithProcesses)
-    owners = linux_socket_owners(allocator);
+  let const owners = linux_socket_owner_list{
+      process_mode == network_socket_process_mode::WithProcesses
+          ? linux_socket_owners(allocator)
+          : ArrayList<linux_socket_owner>{allocator},
+      SOCKET_OWNER_INODE_ORDER};
 
   struct linux_socket_source
   {
@@ -2667,8 +2732,8 @@ apply_terminal_settings(descriptor               terminal,
     return {terminal_settings_apply_kind::Success, 0};
   }
 
-  winsize window{};
-  let     has_window = ioctl(terminal, TIOCGWINSZ, &window) == 0;
+  Maybe<u16> rows    = None;
+  Maybe<u16> columns = None;
 
   for (usize index = 0; index < settings.count(); index++) {
     let const setting     = settings[index].view();
@@ -2754,10 +2819,24 @@ apply_terminal_settings(descriptor               terminal,
       state.c_cc[VKILL]  = '\025';
       continue;
     case terminal_setting_kind::Newline:
-      if (is_disabled)
-        state.c_iflag &= ~ICRNL;
-      else
+      if (is_disabled) {
         state.c_iflag |= ICRNL;
+        state.c_iflag &= ~(INLCR | IGNCR);
+#ifdef ONLCR
+        state.c_oflag |= ONLCR;
+#endif
+#ifdef OCRNL
+        state.c_oflag &= ~OCRNL;
+#endif
+#ifdef ONLRET
+        state.c_oflag &= ~ONLRET;
+#endif
+      } else {
+        state.c_iflag &= ~ICRNL;
+#ifdef ONLCR
+        state.c_oflag &= ~ONLCR;
+#endif
+      }
       continue;
     case terminal_setting_kind::EvenParity:
       state.c_cflag &= ~PARODD;
@@ -2782,7 +2861,7 @@ apply_terminal_settings(descriptor               terminal,
     case terminal_setting_kind::Columns: {
       if (is_disabled)
         return {terminal_settings_apply_kind::InvalidSetting, index};
-      if (++index == settings.count() || !has_window) {
+      if (++index == settings.count()) {
         return {terminal_settings_apply_kind::InvalidSetting, index - 1};
       }
 
@@ -2793,9 +2872,9 @@ apply_terminal_settings(descriptor               terminal,
       }
 
       if (*selected_setting == terminal_setting_kind::Rows) {
-        window.ws_row = static_cast<u16>(parsed.value());
+        rows = static_cast<u16>(parsed.value());
       } else {
-        window.ws_col = static_cast<u16>(parsed.value());
+        columns = static_cast<u16>(parsed.value());
       }
 
       continue;
@@ -2823,8 +2902,14 @@ apply_terminal_settings(descriptor               terminal,
   if (tcsetattr(terminal, TCSADRAIN, &state) != 0)
     return {terminal_settings_apply_kind::SystemError, 0};
 
-  if (has_window && ioctl(terminal, TIOCSWINSZ, &window) != 0) {
-    return {terminal_settings_apply_kind::SystemError, 0};
+  if (rows.has_value() || columns.has_value()) {
+    winsize window{};
+    if (ioctl(terminal, TIOCGWINSZ, &window) != 0)
+      return {terminal_settings_apply_kind::SystemError, 0};
+    if (rows.has_value()) window.ws_row = *rows;
+    if (columns.has_value()) window.ws_col = *columns;
+    if (ioctl(terminal, TIOCSWINSZ, &window) != 0)
+      return {terminal_settings_apply_kind::SystemError, 0};
   }
 
   return {terminal_settings_apply_kind::Success, 0};

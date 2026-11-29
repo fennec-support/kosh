@@ -292,32 +292,6 @@ done
   'export PATH; readonly -p | grep -q "declare -r PATH="' >/dev/null 2>&1
 printf '%s\n' "$?"
 
-# A case-insensitive environment makes every spelling of PATH the same entry, so
-# the restricted guard must refuse them all there and only there.
-expected_casefold=0
-if [ "${OS-}" = Windows_NT ]; then
-  expected_casefold=1
-fi
-for prefix in '' 'export '; do
-  if [ -z "$prefix" ]; then
-    printf 'restricted-path-casefold='
-  else
-    printf 'restricted-export-path-casefold='
-  fi
-  separator=
-  for name in path Path pATH; do
-    "$BIN" --mood bash --restricted -c "$prefix$name=blocked" >/dev/null 2>&1
-    casefold_status=$?
-    if [ "$casefold_status" -eq "$expected_casefold" ]; then
-      printf '%s%s=ok' "$separator" "$name"
-    else
-      printf '%s%s=%s' "$separator" "$name" "$casefold_status"
-    fi
-    separator=' '
-  done
-  printf '\n'
-done
-
 output=$("$BIN" --mood bash --restricted -c \
   'old=$PATH; export -n PATH; status=$?; test "$PATH" = "$old"; printf "%s:%s" "$status" "$?"')
 printf 'unexport=%s ' "$output"

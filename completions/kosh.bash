@@ -417,7 +417,7 @@ posix.interpreter.unset_variable_is_error"
             _kosh_compgen -W "off on on-excluding-trailing-slash" -- \
               "$current_word"
           ;;
-          editor.history.file_path | editor.history.max_entries) ;;
+          editor.history.file_path | editor.history.max_entries | editor.wrap_width) ;;
           *) _kosh_compgen -W "on off" -- "$current_word" ;;
         esac
       fi

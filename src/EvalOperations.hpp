@@ -52,9 +52,6 @@ find_arithmetic_syntax_problem(StringView expression,
                                bool       is_exact) throws
     -> Maybe<arithmetic_syntax_problem>;
 
-fn
-find_substring_length_separator(StringView body) wontthrow -> usize;
-
 wontreturn fn
 throw_script_fatal(StringView message, StringView note = {}) throws
     -> void;

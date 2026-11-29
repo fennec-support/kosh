@@ -320,7 +320,12 @@ parse_markdown_format(const parser_format_input &input,
 
     while (position < input.source.length) {
       let const closer_start  = position;
-      let const closer        = input.source.next_line(position);
+      let       closer       = input.source.next_line(position);
+
+      if (!closer.is_empty() && closer[closer.length - 1] == '\r') {
+        closer = closer.substring_of_length(0, closer.length - 1);
+      }
+
       let const closer_indent = markdown_prefix_length(closer, quote_depth);
       usize     closer_length = 0;
 
@@ -330,7 +335,14 @@ parse_markdown_format(const parser_format_input &input,
         closer_length++;
       }
 
-      if (closer_length < fence_length) continue;
+      if (closer_length < fence_length ||
+          !closer.substring(closer_indent + closer_length)
+               .trim_leading_blanks()
+               .is_empty())
+      {
+        continue;
+      }
+
       shell_end = closer_start;
       break;
     }

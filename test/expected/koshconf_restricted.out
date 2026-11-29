@@ -68,8 +68,8 @@ bash
 off
 == get, list, and save stay available:
 kosh
-COUNT
-COUNT
+mood=kosh
+saved blob loads
 == no configuration file was written:
 absent
 == an inherited KOSHCONF is ignored and removed:

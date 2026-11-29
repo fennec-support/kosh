@@ -81,6 +81,12 @@ printf "[%s][%s]\n" "${MyImported@a}" "${MYIMPORTED@a}"')
   fi
   [ "$output" = path-refresh-ran ] || fail "$LINENO"
 
+  printf '@echo off\r\necho batch-ran\r\nexit /b 7\r\n' > "$directory/batch-probe.bat"
+  output=$(env -u PATH \
+    "$TEST_PATH_ENVIRONMENT_NAME=$directory${TEST_PATH_SEPARATOR}$TEST_SYSTEM_PATH" \
+    "$BIN" -c 'koshkit timeout 5 batch-probe')
+  [ "$?" -eq 7 ] && [ "$output" = batch-ran ] || fail "$LINENO"
+
   [ "$("$BIN" --no-annoying-diagnostics -c 'printf "%s" C:\new')" = 'C:new' ] || fail "$LINENO"
   [ "$("$BIN" -c "printf '%s' 'C:\new'")" = 'C:\new' ] || fail "$LINENO"
   [ "$("$BIN" -c 'printf "%s" C:\\new')" = 'C:\new' ] || fail "$LINENO"
@@ -103,3 +109,13 @@ folded_lookup=$(MyFolded=one "$BIN" --no-init-files -c \
 [ "$folded_lookup" = "$expected_folded_lookup" ] || fail "$LINENO"
 
 echo "Exported name folding follows the platform"
+
+expected_casefold=0
+[ "${OS-}" != Windows_NT ] || expected_casefold=1
+for prefix in '' 'export '; do
+  for name in path Path pATH; do
+    "$BIN" --mood bash --restricted -c "$prefix$name=blocked" >/dev/null 2>&1
+    [ "$?" -eq "$expected_casefold" ] || fail "$LINENO"
+  done
+done
+echo "Restricted PATH assignments follow platform case folding"

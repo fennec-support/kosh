@@ -321,7 +321,7 @@ private:
       if (!has_null) append_item_byte(value, *byte);
     }
 
-    return xargs_item{steal(value), 0};
+    return xargs_item{steal(value), m_line_number++};
   }
 
   /* e.g. input a "b c" d\ e followed by a newline:
@@ -414,26 +414,33 @@ static fn
 append_replaced(String    &output,
                 StringView source,
                 StringView needle,
-                StringView replacement) throws -> void
+                StringView replacement,
+                usize byte_limit) throws -> bool
 {
   if (needle.is_empty()) {
+    if (source.length > byte_limit) return false;
     output += source;
 
-    return;
+    return true;
   }
 
   usize position = 0;
 
-  while (position + needle.length <= source.length) {
+  while (needle.length <= source.length - position) {
     if (source.substring_of_length(position, needle.length) == needle) {
+      if (replacement.length > byte_limit - output.length()) return false;
       output += replacement;
       position += needle.length;
     } else {
+      if (output.length() == byte_limit) return false;
       output += source[position++];
     }
   }
 
+  if (source.length - position > byte_limit - output.length()) return false;
   output += source.substring(position);
+
+  return true;
 }
 
 static fn
@@ -477,18 +484,18 @@ Xargs::execute(const ExecContext               &ec,
   Maybe<StringView> replace_text;
 
   if (FLAG_XARGS_REPLACE.position() > FLAG_XARGS_REPLACE_OPTIONAL.position())
-    replace_text = FLAG_XARGS_REPLACE.value();
+    replace_text = FLAG_XARGS_REPLACE.value().clone_to(cxt.scratch_allocator());
   else if (FLAG_XARGS_REPLACE_OPTIONAL.is_enabled())
     replace_text = FLAG_XARGS_REPLACE_OPTIONAL.has_value()
-                       ? FLAG_XARGS_REPLACE_OPTIONAL.value()
+                       ? FLAG_XARGS_REPLACE_OPTIONAL.value().clone_to(cxt.scratch_allocator())
                        : StringView{"{}"};
 
   Maybe<StringView> eof_text;
 
   if (FLAG_XARGS_EOF.position() > FLAG_XARGS_EOF_OPTIONAL.position())
-    eof_text = FLAG_XARGS_EOF.value();
+    eof_text = FLAG_XARGS_EOF.value().clone_to(cxt.scratch_allocator());
   else if (FLAG_XARGS_EOF_OPTIONAL.has_value())
-    eof_text = FLAG_XARGS_EOF_OPTIONAL.value();
+    eof_text = FLAG_XARGS_EOF_OPTIONAL.value().clone_to(cxt.scratch_allocator());
   if (eof_text.has_value() && eof_text->is_empty()) {
     eof_text = None;
   }
@@ -636,7 +643,8 @@ Xargs::execute(const ExecContext               &ec,
     return 1;
   }
 
-  if (base_byte_count > maximum_byte_count) {
+  if (replace_text.has_value() ? base[0].length() >= maximum_byte_count
+                               : base_byte_count > maximum_byte_count) {
     report_soft_koshkit_error(ec, cxt, "The command exceeds the size limit");
 
     return 1;
@@ -710,7 +718,8 @@ Xargs::execute(const ExecContext               &ec,
   };
 
   let const do_apply_status =
-      [&](i32 command_status) throws -> Maybe<i32> {
+      [&](i32 command_status, bool was_signaled = false) throws -> Maybe<i32> {
+    if (was_signaled) return 125;
     if (command_status == 255) {
       report_soft_koshkit_error(
           ec, cxt, "Stopped after a command exited with status 255");
@@ -718,7 +727,6 @@ Xargs::execute(const ExecContext               &ec,
       return 124;
     }
 
-    if (command_status > 128) return 125;
     if (command_status != 0) status = 123;
 
     return None;
@@ -727,18 +735,19 @@ Xargs::execute(const ExecContext               &ec,
   /* e.g. running holds children 10 and 11: whichever exits first is reaped
      and removed, so a long command keeps only its own slot. a signal besides
      a child exit ends the wait with 128 plus its number, as wait does. */
-  let const do_wait_for_child = [&]() throws -> i32 {
+  let const do_wait_for_child = [&]() throws -> Maybe<i32> {
     loop {
       for (usize index = 0; index < running.count(); index++) {
-        i32       child_status = 0;
-        let const state        = os::poll_process(running[index], child_status);
+        i32 child_status = 0;
+        os::process_termination termination{};
+        let const state = os::poll_process(running[index], child_status, &termination);
 
         if (state == os::process_state::Exited ||
             state == os::process_state::Lost)
         {
           running.remove(index);
 
-          return child_status;
+          return do_apply_status(child_status, termination.signal_number != 0);
         }
       }
 
@@ -757,7 +766,7 @@ Xargs::execute(const ExecContext               &ec,
 
   let const do_wait_for_children = [&]() throws -> Maybe<i32> {
     while (!running.is_empty()) {
-      let const stop_status = do_apply_status(do_wait_for_child());
+      let const stop_status = do_wait_for_child();
 
       if (stop_status.has_value()) return stop_status;
     }
@@ -778,19 +787,18 @@ Xargs::execute(const ExecContext               &ec,
 
       if (!item.has_value()) break;
 
+      usize remaining = maximum_byte_count - command[0].length() - 1;
+
       for (usize index = 1; index < command.count(); index++) {
         let replaced = String{cxt.scratch_allocator()};
 
-        append_replaced(replaced, command[index].view(), *replace_text,
-                        item->value.view());
+        if (remaining == 0 || !append_replaced(replaced, command[index].view(),
+                                               *replace_text, item->value.view(), remaining - 1)) {
+          report_soft_koshkit_error(ec, cxt, "The command exceeds the size limit");
+          return 1;
+        }
+        remaining -= replaced.length() + 1;
         command[index] = steal(replaced);
-      }
-
-      if (xargs_command_size(command) > maximum_byte_count) {
-        report_soft_koshkit_error(ec, cxt,
-                                  "The command exceeds the size limit");
-
-        return 1;
       }
     } else {
       usize first_line         = 0;
@@ -820,14 +828,15 @@ Xargs::execute(const ExecContext               &ec,
         let const argument_byte_count = item->value.length();
 
         if (argument_byte_count >= maximum_byte_count - command_byte_count) {
-          if (added_count != 0) {
+          if (added_count != 0 && !should_exit_on_oversize) {
             do_defer_item(*item);
             break;
           }
 
           if (should_exit_on_oversize)
             throw ErrorWithLocation{ec.source_location(),
-                                    "One argument exceeds the size limit"};
+                                    added_count == 0 ? "One argument exceeds the size limit"
+                                                     : "The command exceeds the size limit"};
 
           KOSHKIT_REPORT_ERROR("One argument exceeds the size limit");
 
@@ -890,7 +899,7 @@ Xargs::execute(const ExecContext               &ec,
 
     if (maximum_process_count > 1 && !sub->is_builtin()) {
       while (running.count() >= maximum_process_count) {
-        let const stop_status = do_apply_status(do_wait_for_child());
+        let const stop_status = do_wait_for_child();
 
         if (stop_status.has_value()) return *stop_status;
       }
@@ -944,6 +953,7 @@ Xargs::execute(const ExecContext               &ec,
     cxt.enter_subshell();
 
     i32       command_status = 0;
+    os::process_termination termination{};
     let const is_external    = !sub->is_builtin();
 
     /* a mimicked script runs without a spawn, so a status left by an earlier
@@ -952,7 +962,7 @@ Xargs::execute(const ExecContext               &ec,
 
     try {
       command_status =
-          utils::execute_context(steal(*sub), cxt, execution_mode::Foreground);
+          utils::execute_context(steal(*sub), cxt, execution_mode::Foreground, &termination);
     } catch (const ErrorWithLocation &error) {
       cxt.leave_subshell();
       cxt.restore_state(steal(snapshot));
@@ -990,7 +1000,7 @@ Xargs::execute(const ExecContext               &ec,
       return command_status;
     }
 
-    let const stop_status = do_apply_status(command_status);
+    let const stop_status = do_apply_status(command_status, termination.signal_number != 0);
 
     if (stop_status.has_value()) return *stop_status;
   }

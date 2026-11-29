@@ -1,5 +1,4 @@
 PASS mark order
-PASS prompt end follows in the prompt
 PASS directory is a file uri
 PASS cd reports directory
 PASS opt out writes nothing

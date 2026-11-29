@@ -28,8 +28,12 @@ done
 "$BIN" -r --mood bash -c 'set -M; set -o posix; echo "posix status=$?"; set -M
 set +o posix; set -M; koshconf get interpreter.mimic_shebang'
 echo "== get, list, and save stay available:"
-"$BIN" -r -c 'koshconf get mood; koshconf list | grep -c .
-koshconf save | grep -c .' | sed 's/^[0-9][0-9]*$/COUNT/'
+"$BIN" -r -c 'koshconf get mood' || exit 1
+"$BIN" -r -c 'koshconf list' >"$config/list" || exit 1
+grep -Fx 'mood=kosh' "$config/list" || exit 1
+blob=$("$BIN" -r -c 'koshconf save') || exit 1
+[ -n "$blob" ] && "$BIN" -c 'koshconf load "$1"' shell "$blob" || exit 1
+echo 'saved blob loads'
 echo "== no configuration file was written:"
 [ -e "$config/kosh" ] && echo written || echo absent
 echo "== an inherited KOSHCONF is ignored and removed:"

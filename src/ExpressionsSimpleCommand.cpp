@@ -1013,6 +1013,36 @@ internal::discard_child_redirection_state(
 }
 
 fn
+internal::install_both_streams(os::descriptor                   file_fd,
+                               ArrayList<os::saved_descriptor> *saved) throws
+    -> bool
+{
+  let is_installed_in_place = false;
+  let did_install_both      = true;
+
+  for (i32 target = 1; target <= 2; target++) {
+    if (os::descriptor_is_shell_fd(file_fd, target)) {
+      is_installed_in_place = true;
+      if (saved != nullptr) {
+        saved->push(os::saved_descriptor{.shell_fd = target, .was_open = false});
+      }
+      if (!os::keep_shell_fd_for_children(target)) did_install_both = false;
+    } else if (saved != nullptr) {
+      let const previous = os::save_and_replace_descriptor(target, file_fd);
+
+      saved->push(previous);
+      if (!previous.is_dup2_ok) did_install_both = false;
+    } else if (!os::replace_descriptor(target, file_fd)) {
+      did_install_both = false;
+    }
+  }
+
+  if (!is_installed_in_place) os::close_fd(file_fd);
+
+  return did_install_both;
+}
+
+fn
 internal::resolve_redirection(const Redirection    &redir,
                               EvalContext          &cxt,
                               const SourceLocation &fallback_location,
@@ -1341,7 +1371,8 @@ append_reprinted_source(String    &out,
                         bool       should_collapse_blanks,
                         bool       should_space_operators,
                         bool       should_join_lines,
-                        bool       has_bash_additions) throws -> void;
+                        bool       has_bash_additions,
+                        bool       is_separate_text = false) throws -> void;
 
 /* memory: none.
    time:   linear in the scanned region. each $( is skipped by one
@@ -1541,9 +1572,11 @@ append_reprinted_source(String    &out,
                         bool       should_collapse_blanks,
                         bool       should_space_operators,
                         bool       should_join_lines,
-                        bool       has_bash_additions) throws -> void
+                        bool       has_bash_additions,
+                        bool       is_separate_text) throws -> void
 {
   let const start_length = out.length();
+  let const blank_boundary = is_separate_text ? start_length : 0;
   usize     position     = 0;
 
   while (position < source.length) {
@@ -1567,7 +1600,7 @@ append_reprinted_source(String    &out,
         position++;
       }
 
-      if (out.length() != 0 && out.back() != ' ') {
+      if (out.length() > blank_boundary && out.back() != ' ') {
         out.push(' ');
       }
 
@@ -1836,6 +1869,20 @@ append_reprinted_source(String    &out,
   }
 }
 
+static fn
+append_command_text(String &out, StringView source, bool has_bash_additions)
+    throws -> void
+{
+  if (!should_reprint_source(source, has_bash_additions)) {
+    out.append(source);
+    return;
+  }
+
+  out.reserve(out.length() + source.length);
+  append_reprinted_source(out, source, true, false, false, has_bash_additions,
+                          true);
+}
+
 /* memory: returns a String from heap_allocator() that the caller owns. when
            the source is reprinted, the String reserves source.length bytes.
    time:   O(n) for the scan in should_reprint_source(). the reprint pass
@@ -1848,14 +1895,7 @@ internal::reprinted_command_text(StringView source,
 {
   let text = String{heap_allocator()};
 
-  if (!should_reprint_source(source, has_bash_additions)) {
-    text.append(source);
-
-    return text;
-  }
-
-  text.reserve(source.length);
-  append_reprinted_source(text, source, true, false, false, has_bash_additions);
+  append_command_text(text, source, has_bash_additions);
 
   return text;
 }
@@ -1900,8 +1940,7 @@ internal::append_word_source_text(EvalContext &cxt,
   let const text = cxt.source_text_in_span(word.source_location(), 0);
 
   if (text.length != 0) {
-    out += reprinted_command_text(text,
-                                  cxt.runtime_state().bash_additions_enabled());
+    append_command_text(out, text, cxt.runtime_state().bash_additions_enabled());
 
     return;
   }
@@ -2182,8 +2221,7 @@ SimpleCommand::redirect_exec_context(ExecContext &ec, EvalContext &cxt) const
   };
 
   for (let const &redir : m_redirections) {
-    let const r =
-        resolve_redirection(redir, cxt, source_location(), nullptr, true);
+    let r = resolve_redirection(redir, cxt, source_location(), nullptr, true);
 
     let        previous       = Maybe<String>{};
     let const *known_previous = static_cast<const Maybe<String> *>(nullptr);
@@ -2209,6 +2247,70 @@ SimpleCommand::redirect_exec_context(ExecContext &ec, EvalContext &cxt) const
     let const target_fd = allocate_redirection_descriptor(
         redir, r, cxt, source_location(), nullptr, known_previous);
 
+    bool should_take_original = false;
+
+    if (r.kind == redirection_outcome::Duplicate && r.dup_from_fd >= 0) {
+      if (r.dup_from_fd == target_fd) continue;
+
+      os::descriptor source_file = KOSH_INVALID_FD;
+
+      for (let const &binding : nonstandard) {
+        if (binding.target_fd != r.dup_from_fd) continue;
+        if (binding.file_fd != KOSH_INVALID_FD) {
+          source_file = binding.file_fd;
+        } else if (binding.dup_from_fd < 0) {
+          throw internal::duplication_error(redir, r.dup_from_fd, target_fd,
+                                            source_location());
+        } else {
+          r.dup_from_fd        = binding.dup_from_fd;
+          should_take_original = binding.should_take_stage_stream;
+        }
+
+        break;
+      }
+
+      if (source_file == KOSH_INVALID_FD && !should_take_original) {
+        if (r.dup_from_fd > 2) {
+          source_file = os::descriptor_for_shell_fd(r.dup_from_fd);
+        } else if (r.dup_from_fd == 0) {
+          source_file = ec.in_fd.value_or(KOSH_INVALID_FD);
+        } else if (target_fd != 1 && target_fd != 2) {
+          os::descriptor output = KOSH_INVALID_FD;
+          os::descriptor error  = KOSH_INVALID_FD;
+
+          ec.apply_output_routing(
+              [&] { if (ec.out_fd) output = *ec.out_fd; },
+              [&] { if (ec.err_fd) error = *ec.err_fd; },
+              [&] { error = output; }, [&] { output = error; });
+          source_file = r.dup_from_fd == 1 ? output : error;
+        }
+      }
+
+      if (source_file != KOSH_INVALID_FD || r.dup_from_fd > 2) {
+        let const copy = os::duplicate_descriptor(source_file);
+
+        if (copy == KOSH_INVALID_FD) {
+          throw internal::duplication_error(redir, r.dup_from_fd, target_fd,
+                                            source_location());
+        }
+
+        r.kind      = redirection_outcome::OpenedFile;
+        r.opened_fd = copy;
+      }
+    }
+
+    if (target_fd >= 0 && target_fd <= 2 && !nonstandard.is_empty()) {
+      for (usize i = nonstandard.count(); i > 0; i--) {
+        let const fd = nonstandard[i - 1].target_fd;
+
+        if (fd == target_fd ||
+            (r.kind == redirection_outcome::BothStreams && fd == 2))
+        {
+          nonstandard.remove(i - 1);
+        }
+      }
+    }
+
     switch (r.kind) {
     case redirection_outcome::Heredoc:
       assign_redirected_fd(ec, nonstandard, target_fd, r.opened_fd,
@@ -2217,6 +2319,7 @@ SimpleCommand::redirect_exec_context(ExecContext &ec, EvalContext &cxt) const
 
     case redirection_outcome::BothStreams:
       assign_redirected_fd(ec, nonstandard, 1, r.opened_fd, r.is_cached);
+      ec.should_duplicate_output_to_error = false;
       ec.should_duplicate_error_to_output = true;
       ec.was_output_to_error_last         = false;
       ec.did_output_file_follow_error_dup = false;
@@ -2255,23 +2358,15 @@ SimpleCommand::redirect_exec_context(ExecContext &ec, EvalContext &cxt) const
         }
       }
 
+      if (target_fd == 1) ec.should_duplicate_output_to_error = false;
+      if (target_fd == 2) ec.should_duplicate_error_to_output = false;
+
       assign_redirected_fd(ec, nonstandard, target_fd, r.opened_fd,
                            r.is_cached);
       break;
 
     case redirection_outcome::Duplicate: {
-      let source_fd = r.dup_from_fd;
-
-      /* a source bound by an earlier duplication in this list has no live
-         descriptor yet, so the duplication follows that binding. */
-      for (let const &binding : nonstandard) {
-        if (binding.target_fd == source_fd &&
-            binding.file_fd == KOSH_INVALID_FD && binding.dup_from_fd >= 0)
-        {
-          source_fd = binding.dup_from_fd;
-          break;
-        }
-      }
+      let const source_fd = r.dup_from_fd;
 
       if (source_fd == target_fd) break;
 
@@ -2288,7 +2383,7 @@ SimpleCommand::redirect_exec_context(ExecContext &ec, EvalContext &cxt) const
             source_fd == Redirection::DUP_FD_CLOSE ? -1 : source_fd;
         let const should_take_stage_stream =
             dup_from_fd >= 0 && dup_from_fd <= 2 &&
-            !was_stream_redirected[dup_from_fd];
+            (should_take_original || !was_stream_redirected[dup_from_fd]);
 
         bind_nonstandard_fd(nonstandard,
                             nonstandard_descriptor{KOSH_INVALID_FD, target_fd,

@@ -490,6 +490,10 @@ copy_file_contents(StringView      source,
   if (!source_descriptor.has_value()) return copy_file_result::SourceOpenFailed;
   defer { unused(os::close_fd(*source_descriptor)); };
 
+  if (force_mode == copy_force_mode::ReplaceDestinationLink &&
+      !os::remove_file(destination))
+    return copy_file_result::DestinationOpenFailed;
+
   let destination_descriptor =
       os::open_file_descriptor(destination, os::file_open_mode::Truncate);
 
@@ -504,7 +508,7 @@ copy_file_contents(StringView      source,
     return copy_file_result::DestinationOpenFailed;
   /* at this point: source_descriptor and destination_descriptor hold open
      file descriptors. */
-  defer { unused(os::close_fd(*destination_descriptor)); };
+  let result = copy_file_result::Success;
 
   char buffer[64 * 1024];
 
@@ -512,12 +516,22 @@ copy_file_contents(StringView      source,
     let const read_byte_count =
         os::read_fd(*source_descriptor, buffer, sizeof(buffer));
 
-    if (!read_byte_count.has_value()) return copy_file_result::ReadFailed;
-    if (*read_byte_count == 0) return copy_file_result::Success;
+    if (!read_byte_count.has_value()) {
+      result = copy_file_result::ReadFailed;
+      break;
+    }
+    if (*read_byte_count == 0) break;
 
-    if (!os::write_all(*destination_descriptor, buffer, *read_byte_count))
-      return copy_file_result::WriteFailed;
+    if (!os::write_all(*destination_descriptor, buffer, *read_byte_count)) {
+      result = copy_file_result::WriteFailed;
+      break;
+    }
   }
+
+  if (!os::close_fd(*destination_descriptor) && result == copy_file_result::Success)
+    return copy_file_result::WriteFailed;
+
+  return result;
 }
 
 fn

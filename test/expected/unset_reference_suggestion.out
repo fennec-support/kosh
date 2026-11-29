@@ -13,18 +13,18 @@ kosh: 1 warning generated.
 note: The variable 'output_file' is set. Correct the spelling, or write ${output_fil-} if an empty expansion is intended.
 
 == a transposed pair suggests the set name:
--c:1:30: warning: The variable 'destinaton_path' is never assigned, and 'destination_path' is assigned. (SC2153)
-     1 |  destination_path=/tmp; echo "$destinaton_path"
-       |                               ^~~~~~~~~~~~~~~~
+-c:1:30: warning: The variable 'destination_paht' is never assigned, and 'destination_path' is assigned. (SC2153)
+     1 |  destination_path=/tmp; echo "$destination_paht"
+       |                               ^~~~~~~~~~~~~~~~~
 -c:1:1: details:
-     1 |  destination_path=/tmp; echo "$destinaton_path"
+     1 |  destination_path=/tmp; echo "$destination_paht"
        |  ^~~~~~~~~~~~~~~~ The value is assigned here.
-note: Correct the spelling or assign 'destinaton_path'.
+note: Correct the spelling or assign 'destination_paht'.
 kosh: 1 warning generated.
--c:1:30: warning: The variable 'destinaton_path' is not set and expands to an empty string.
-     1 |  destination_path=/tmp; echo "$destinaton_path"
-       |                               ^~~~~~~~~~~~~~~~
-note: The variable 'destination_path' is set. Correct the spelling, or write ${destinaton_path-} if an empty expansion is intended.
+-c:1:30: warning: The variable 'destination_paht' is not set and expands to an empty string.
+     1 |  destination_path=/tmp; echo "$destination_paht"
+       |                               ^~~~~~~~~~~~~~~~~
+note: The variable 'destination_path' is set. Correct the spelling, or write ${destination_paht-} if an empty expansion is intended.
 
 == a name far from every set name keeps the plain note:
 -c:1:30: warning: The variable 'zzzzzzzzzzzzzz' is used before any assignment gives it a value. (SC2154)
@@ -38,14 +38,10 @@ kosh: 1 warning generated.
 note: Replace it with ${zzzzzzzzzzzzzz-} if empty expansion is desired.
 
 == nounset gives the set name in its fatal note:
--c:1:40: error: The variable 'configuration_rot' is never assigned, and 'configuration_root' is assigned. (SC2153)
-     1 |  set -u; configuration_root=/etc; echo "$configuration_rot"
+-c:2:40: error: Unable to expand 'configuration_rot' because the parameter is not set.
+     2 |  set -u; configuration_root=/etc; echo "$configuration_rot"
        |                                         ^~~~~~~~~~~~~~~~~~
--c:1:9: details:
-     1 |  set -u; configuration_root=/etc; echo "$configuration_rot"
-       |          ^~~~~~~~~~~~~~~~~~ The value is assigned here.
-note: Correct the spelling or assign 'configuration_rot'.
-kosh: 1 error generated.
+note: The variable 'configuration_root' is set. Correct the spelling, or write ${configuration_rot-} if an empty expansion is intended.
 rc=1
 == an exported name is a candidate:
 -c:1:7: warning: The variable 'DEMO_TEST_EXPORTE' is used before any assignment gives it a value. (SC2154)

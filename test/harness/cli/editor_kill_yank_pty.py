@@ -1952,7 +1952,7 @@ def run_slurp_checks(binary, directory, command_directory, report):
                       and b"<standalone-done>" in session.raw
                       and is_line("")(screen))
         session.send(("'%s' -c 'slurp slurp-switch.txt; slurp slurp-switch.txt'; "
-                      "printf '<repeat-session-done>\\n'\r" % binary).encode())
+                      "printf '<repeat-session-done:%%s>\\n' \"$?\"\r" % binary).encode())
         session.wait_until(has_row("X  two"))
         session.send(ALT_X + b"find-file\r")
         session.wait_until(has_slurp_picker)
@@ -1960,11 +1960,11 @@ def run_slurp_checks(binary, directory, command_directory, report):
         session.wait_until(has_row("target!"))
         session.send(CTRL_X + CTRL_C)
         session.wait_until(has_row("X  two"))
-        session.send(CTRL_X + b"z")
+        session.send(CTRL_X + b"z\x1b[1;5H" + CTRL_E + b"!")
+        edited = session.wait_until(has_row("one!"))
+        session.send(b"\x7f" + ALT_X + b"save-and-quit\r")
         report.record("slurp-new-editor-does-not-repeat-freed-path", session,
-                      has_row("X  two"))
-        session.send(CTRL_X + CTRL_C)
-        session.wait_until(is_line(""))
+                      lambda screen: edited and has_row("<repeat-session-done:0>")(screen))
         session.send(b"slurp slurp-script.sh\r")
         report.record("slurp-shows-the-script-without-line-numbers", session,
                       has_row("echo one"))

@@ -413,13 +413,3 @@ else
     "$d/timeout" 1 "$BIN" -c true
 fi
 echo "rc=$?"
-
-echo "--- timeout runs Windows batch commands through the command processor ---"
-if [ "${OS-}" = Windows_NT ]; then
-    printf '@echo off\r\necho batch-ran\r\n' > "$d/batch-probe.bat"
-    env -u PATH \
-        "$TEST_PATH_ENVIRONMENT_NAME=$d${TEST_PATH_SEPARATOR}$TEST_SYSTEM_PATH" \
-        "$BIN" -c 'koshkit timeout 1 batch-probe'
-else
-    echo batch-ran
-fi

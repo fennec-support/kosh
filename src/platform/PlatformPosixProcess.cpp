@@ -1641,9 +1641,11 @@ suspend_until_child_state_change(bool should_stop_for_trapped_signal) wontthrow
     -> void;
 
 fn
-wait_and_monitor_process(process pid, bool *was_stopped) throws -> i32
+wait_and_monitor_process(process pid, bool *was_stopped,
+                         process_termination *termination_out) throws -> i32
 {
   ASSERT(pid >= 0);
+  if (termination_out != nullptr) *termination_out = {};
 
   LOG(Debug, "waiting on process %lld", static_cast<long long>(pid));
 
@@ -1689,6 +1691,10 @@ wait_and_monitor_process(process pid, bool *was_stopped) throws -> i32
 
   if (WIFSIGNALED(status)) {
     const i32    sig      = WTERMSIG(status);
+    if (termination_out != nullptr) {
+      termination_out->signal_number = sig;
+      termination_out->did_dump_core = WCOREDUMP(status);
+    }
     const char  *sig_str  = strsignal(sig);
     const String sig_desc = (sig_str != nullptr)
                                 ? String{heap_allocator(), sig_str}
@@ -2389,6 +2395,20 @@ ostype_name() wontthrow -> StringView
 #if K_PLATFORM_IS K_APPLE
 
   return "darwin";
+#elif K_PLATFORM_IS K_ANDROID
+  return "linux-android";
+#elif K_PLATFORM_IS K_FREEBSD
+  return "freebsd";
+#elif K_PLATFORM_IS K_OPENBSD
+  return "openbsd";
+#elif K_PLATFORM_IS K_NETBSD
+  return "netbsd";
+#elif K_PLATFORM_IS K_DRAGONFLY
+  return "dragonfly";
+#elif K_PLATFORM_IS K_BSD
+  return "bsd";
+#elif K_PLATFORM_IS K_COSMO
+  return "cosmopolitan";
 #elif defined __GLIBC__
 
   return "linux-gnu";

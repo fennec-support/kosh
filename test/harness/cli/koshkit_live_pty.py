@@ -157,18 +157,23 @@ def run_redirected(binary, command):
         process = subprocess.Popen([binary, "-Q", "-c", command],
                                    stdout=output, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + 10.0
-        while time.monotonic() < deadline and process.poll() is None:
-            output.seek(0)
-            if output.read().count(FRAME_MARKER) >= 2:
-                break
-            time.sleep(0.05)
-        process.send_signal(signal.SIGINT)
-        status = process.wait(timeout=3.0)
+        fd = output.fileno()
+        try:
+            while time.monotonic() < deadline and process.poll() is None:
+                if os.pread(fd, os.fstat(fd).st_size, 0).count(FRAME_MARKER) >= 2:
+                    break
+                time.sleep(0.05)
+            else:
+                raise RuntimeError("fewer than two redirected frames: " + command)
+            process.send_signal(signal.SIGINT)
+            status = process.wait(timeout=3.0)
+        finally:
+            process.kill()
+            process.wait()
         output.seek(0)
         data = output.read()
     return {
         "status": status,
-        "lines": data.count(b"\n"),
         "ansi": b"\x1b[" in data,
         "controls": FRAME_MARKER in data,
         "hints": b"q quit" in data,
@@ -327,9 +332,6 @@ def main():
         result = run_redirected(binary, command)
         ok &= check(name, result, {"status": 130, "ansi": False,
                                    "controls": True, "hints": False})
-        if result["lines"] < 2:
-            print("%s FAIL fewer than two redirected frames" % name)
-            ok = False
 
     result = run_redirected(binary, "koshkit --color always evilnet --traffic "
                             "--live=0.05 --cumulative=0.1")

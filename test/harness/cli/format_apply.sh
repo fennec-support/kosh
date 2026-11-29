@@ -100,12 +100,11 @@ printf 'option-wrap-idempotent=%s\n' \
   "$([ "$wrapped_options" = "$wrapped_options_second" ] && printf yes)"
 printf 'echo {a,b}\nitems=(one two)\nfor ((i=0; i<2; i++)); do echo "\044i"; done\necho @(a|b)\n' |
   "$BIN" --format
-printf 'printf "%%s\\n" if test x = x\nprintf "%%s\\n" ! test x = y\ncase x in test) echo yes;; esac\ntest -n "\044x" # keep\ntest -f x 2>/dev/null\n2>/dev/null test -n x\nprintf err >&2\nexec 3>&1\n(echo sub)\n' |
+printf 'printf "%%s\\n" if test x = x\nprintf "%%s\\n" ! test x = y\ncase x in test) echo yes;; esac\ntest -n "\044x" # keep\ntest -f x 2>/dev/null\ntest -n >out value\n2>/dev/null test -n x\nprintf err >&2\nexec 3>&1\n(echo sub)\n' |
   "$BIN" --format
 printf 'if [[ $exits > 0 ]]; then exit 1; fi\n' | "$BIN" --format
-wrapped_again=$(printf '%s\n' "$nested" | "$BIN" --format)
 printf 'nested-idempotent=%s\n' \
-  "$([ "$nested" = "$wrapped_again" ] && printf yes)"
+  "$([ "$nested" = "$second" ] && printf yes)"
 printf 'if cat <<EOF; then\nbody\nEOF\necho done\nfi\n' |
   "$BIN" --format
 printf 'if cat <<EOF; then # keep\nbody\nEOF\necho done\nfi\n' |

@@ -351,7 +351,7 @@ EvalContext::assign_indexed_array_elements(
           element.view(), subscript_end, subscript, value);
       i64 raw_index = evaluate_array_index(*this, subscript);
 
-      if (raw_index < 0) raw_index += array_negative_index_base(name);
+      if (raw_index < 0) raw_index = resolve_negative_array_index(name, raw_index);
       if (raw_index < 0)
         throw Error{"Unable to index '" + name +
                     "' because the array subscript is invalid"};
@@ -392,6 +392,9 @@ EvalContext::set_array_element(StringView name,
 
     return;
   }
+
+  if (environment_store().confined_write_depth() > 0) rarely
+    record_confined_write(name, true);
 
   variable_store().attributes().unmark_declared(name);
 
@@ -464,7 +467,7 @@ EvalContext::set_array_element(StringView name,
   sparse.declare(name);
   sparse.put_counted(
       name, sparse_array_key(name, index, scratch_allocator()).view(), value);
-  if (known_limit.has_value())
+  if (known_limit.has_value() && index != SIZE_MAX)
     sparse.set_index_limit(name,
                            *known_limit > index ? *known_limit : index + 1);
 }
@@ -573,10 +576,8 @@ EvalContext::assign_array_element(
   if (is_readonly(name))
     throw Error{"Unable to assign '" + name + "' because it is read only"};
 
-  char integer_result[24];
-
   let const do_integer_element_value =
-      [&](Maybe<String> existing) throws -> StringView {
+      [&](Maybe<String> existing) throws -> String {
     let joined = String{scratch_allocator()};
 
     if (update_mode == assignment_update_mode::Append) {
@@ -586,19 +587,19 @@ EvalContext::assign_array_element(
       joined.append(value);
     }
 
-    return utils::int_to_text_into(
-        joined.is_empty() ? 0 : evaluate_arithmetic(joined.view()),
-        integer_result, sizeof(integer_result));
+    return joined.is_empty() ? String{scratch_allocator(), "0"}
+                             : evaluate_arithmetic_text(joined.view());
   };
 
   if (is_associative_array(name)) {
     let const key = expand_modifier_word(subscript);
 
     if (is_integer_variable(name)) rarely {
-      set_associative_element(
-          name, key.view(),
-          do_integer_element_value(
-              lookup_associative_element(name, key.view())));
+      let existing = update_mode == assignment_update_mode::Append
+                          ? lookup_associative_element(name, key.view())
+                          : Maybe<String>{};
+      let const result = do_integer_element_value(steal(existing));
+      set_associative_element(name, key.view(), result.view());
 
       return;
     }
@@ -620,7 +621,7 @@ EvalContext::assign_array_element(
 
   i64 index = evaluate_array_index(*this, subscript);
 
-  if (index < 0) index += array_negative_index_base(name);
+  if (index < 0) index = resolve_negative_array_index(name, index);
   if (index < 0)
     throw Error{"Unable to index '" + name +
                 "' because the array subscript is invalid"};
@@ -664,7 +665,7 @@ EvalContext::assign_array_element(
     if (update_mode == assignment_update_mode::Append)
       existing = do_lookup_existing_element();
     set_array_element(name, resolved_index,
-                      do_integer_element_value(steal(existing)));
+                      do_integer_element_value(steal(existing)).view());
 
     return;
   }
@@ -744,6 +745,9 @@ EvalContext::set_associative_element(StringView name,
 {
   if (is_readonly(name))
     throw Error{"Unable to assign '" + name + "' because it is read only"};
+  if (environment_store().confined_write_depth() > 0 && !is_bash_table_special(name)) rarely {
+    record_confined_write(name, true);
+  }
   variable_store().attributes().unmark_declared(name);
   if (is_bash_aliases_special(name)) {
     scope_store().set_alias(key, value);
@@ -1003,7 +1007,7 @@ EvalContext::unset_array_element(StringView name,
 
     let const array_count = static_cast<i64>(array->count());
     const i64 resolved =
-        index < 0 ? index + array_negative_index_base(name) : index;
+        index < 0 ? resolve_negative_array_index(name, index) : index;
 
     if (resolved < 0)
       throw Error{"Unable to index '" + name +
@@ -1124,6 +1128,34 @@ EvalContext::overlay_array_with_scalar(StringView name) throws
 }
 
 fn
+EvalContext::restore_confined_array(local_binding &binding) throws -> void
+{
+  let const name = binding.name.view();
+  if (binding.previous_indexed_array.has_value())
+    variable_store().indexed_arrays().set(name, steal(*binding.previous_indexed_array));
+  else
+    variable_store().indexed_arrays().erase(name);
+  clear_sparse_array(name);
+  let &sparse = variable_store().sparse_arrays();
+  if (!binding.previous_sparse_indices.is_empty()) sparse.declare(name);
+  for (usize i = 0; i < binding.previous_sparse_indices.count(); i++) {
+    let const key = sparse_array_key(name, binding.previous_sparse_indices[i], scratch_allocator());
+    sparse.put_counted(name, key.view(), binding.previous_sparse_values[i].view());
+  }
+
+  clear_associative_array(name);
+  if (binding.was_previously_associative) {
+    let &arrays = variable_store().associative_arrays();
+    arrays.declare(name);
+    for (usize i = 0; i < binding.previous_associative_keys.count(); i++) {
+      let const key = associative_composite_key(name, binding.previous_associative_keys[i].view(), scratch_allocator());
+      arrays.put_ordered(key.view(), binding.previous_associative_values[i].view());
+    }
+  }
+  variable_store().attributes().set_bits(name, binding.previous_attributes);
+}
+
+fn
 EvalContext::capture_variable_binding(StringView name) throws
     -> local_binding
 {
@@ -1152,8 +1184,15 @@ EvalContext::capture_variable_binding(StringView name) throws
   let previous_values = ArrayList<String>{heap_allocator()};
 
   if (was_previously_associative) {
-    previous_keys   = associative_keys(name);
-    previous_values = associative_values(name);
+    let const prefix = associative_composite_key(name, "", scratch_allocator());
+    let const entries = collect_associative_entries(
+        variable_store().associative_arrays(), prefix.view(), scratch_allocator());
+    previous_keys.reserve(entries.count());
+    previous_values.reserve(entries.count());
+    for (let const &entry : entries) {
+      previous_keys.push_managed(entry.key);
+      previous_values.push_managed(entry.value);
+    }
   }
 
   let previous_sparse_indices = ArrayList<usize>{heap_allocator()};
@@ -1251,48 +1290,43 @@ EvalContext::expand_variable(StringView name) const throws -> String
 }
 
 fn
-EvalContext::array_negative_index_base(StringView name) const throws
+EvalContext::resolve_negative_array_index(StringView name, i64 offset) const throws
     -> i64
 {
+  ASSERT(offset < 0);
   if (runtime_state().bash_dynamic_variables_enabled()) rarely {
     if (let const which = DYNAMIC_ARRAYS.find(name); which.has_value())
-      return static_cast<i64>(dynamic_array_element_count(*which));
+      return offset + static_cast<i64>(dynamic_array_element_count(*which));
   }
 
   if (is_bash_directory_stack_special(name))
-    return static_cast<i64>(variable_store().directory_stack().count() + 1);
+    return offset + static_cast<i64>(variable_store().directory_stack().count() + 1);
 
-  i64 base = 0;
+  i64 highest = -1;
 
   if (let const array = variable_store().indexed_arrays().find(name);
       array.has_value())
-    base = static_cast<i64>(array->count());
+    highest = static_cast<i64>(array->count()) - 1;
 
   if (variable_store().sparse_arrays().has(name)) {
     if (let const limit =
             variable_store().sparse_arrays().find_index_limit(name);
         limit.has_value())
     {
-      let const past_index = *limit > static_cast<usize>(INT64_MAX)
-                                 ? INT64_MAX
-                                 : static_cast<i64>(*limit);
-
-      return past_index > base ? past_index : base;
+      if (*limit != 0 && static_cast<i64>(*limit - 1) > highest)
+        highest = static_cast<i64>(*limit - 1);
+      return highest + (offset + 1);
     }
 
     for_each_sparse_index(
         variable_store().sparse_arrays().values(), name, scratch_allocator(),
         [&](usize index, const String &value) throws {
           unused(value);
-          let const past_index = index >= static_cast<usize>(INT64_MAX)
-                                     ? INT64_MAX
-                                     : static_cast<i64>(index) + 1;
-
-          if (past_index > base) base = past_index;
+          if (static_cast<i64>(index) > highest) highest = static_cast<i64>(index);
         });
   }
 
-  return base;
+  return highest + (offset + 1);
 }
 
 fn
@@ -1494,7 +1528,7 @@ EvalContext::apply_array_subscript(
      and array holds the indexed array of name. */
   let const array_count = static_cast<i64>(array->count());
 
-  if (index < 0) index += array_negative_index_base(name);
+  if (index < 0) index = resolve_negative_array_index(name, index);
   if (index < 0 || index >= array_count) {
     if (index >= 0) {
       let const probe = sparse_array_key(name, static_cast<usize>(index),
@@ -1660,7 +1694,7 @@ EvalContext::array_element_is_set(StringView name,
   {
     let const array_count = static_cast<i64>(array->count());
     const i64 resolved =
-        index < 0 ? index + array_negative_index_base(name) : index;
+        index < 0 ? resolve_negative_array_index(name, index) : index;
 
     if (resolved >= 0 && resolved < array_count) {
       return true;

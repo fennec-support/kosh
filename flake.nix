@@ -35,7 +35,7 @@
         (versionValue "KOSH_VER_MAJOR")
         (versionValue "KOSH_VER_MINOR")
         (versionValue "KOSH_VER_PATCH")
-      ] + versionSuffix;
+      ] + builtins.replaceStrings [ "/" ] [ "-" ] versionSuffix;
 
       linkableMoods = [ "bash" "dash" "sh" ];
 
@@ -63,7 +63,7 @@
 
           buildPhase = ''
             runHook preBuild
-            make -C src -j$NIX_BUILD_CORES MODE=${mode} CXX=${pkgs.clang}/bin/clang++
+            make -C src -j$NIX_BUILD_CORES MODE=${mode} OUTPUT_PATH=../kosh CXX=${pkgs.clang}/bin/clang++
             runHook postBuild
           '';
 
@@ -106,8 +106,10 @@
             || lib.hasPrefix "\"" text || lib.hasPrefix "'" text;
           quote = if lib.hasInfix "\"" text then "'" else "\"";
         in
-        assert lib.assertMsg (!lib.hasInfix "\n" text)
-          "programs.kosh.settings.${name} holds a newline";
+        assert lib.assertMsg (!(lib.hasInfix "\n" text || lib.hasInfix "\r" text))
+          "programs.kosh.settings.${name} cannot span lines";
+        assert lib.assertMsg (!needsQuotes || !lib.hasInfix quote text)
+          "programs.kosh.settings.${name} needs quoting but contains both quote characters";
         "${name}=${if needsQuotes then quote + text + quote else text}";
 
       mkSystemModule = { config, lib, pkgs, ... }:

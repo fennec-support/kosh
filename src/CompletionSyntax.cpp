@@ -332,6 +332,35 @@ timeout_command_start(StringView line, usize position) wontthrow -> Maybe<usize>
   }
 }
 
+static pure fn
+skip_completion_substitution(StringView line, usize position, usize limit)
+    wontthrow -> usize
+{
+  if (line[position] == '`') {
+    return lexer::skip_backtick_run(line.substring_of_length(0, limit),
+                                   position + 1);
+  }
+  if (position + 1 >= limit || line[position + 1] != '(' ||
+      (line[position] != '$' && line[position] != '<' && line[position] != '>'))
+  {
+    return position;
+  }
+  usize depth = 1;
+  for (usize i = position + 2; i < limit; i++) {
+    let const byte = line[i];
+    if (byte == '\'' || byte == '"' || byte == '\\') {
+      i = quoted_run_end(line, i);
+    } else if (byte == '`') {
+      i = lexer::skip_backtick_run(line.substring_of_length(0, limit), i + 1) - 1;
+    } else if (byte == '(') {
+      depth++;
+    } else if (byte == ')' && --depth == 0) {
+      return i + 1;
+    }
+  }
+  return limit;
+}
+
 static fn
 command_words_start(StringView line, usize token_start) wontthrow -> usize
 {
@@ -343,6 +372,11 @@ command_words_start(StringView line, usize token_start) wontthrow -> usize
       continue;
     }
 
+    let const end = skip_completion_substitution(line, k, token_start);
+    if (end > k) {
+      k = end - 1;
+      continue;
+    }
     if (line[k] == '(') position = k + 1;
   }
 
@@ -447,6 +481,11 @@ internal::command_segment_start(StringView line, usize cursor)
       continue;
     }
 
+    let const end = skip_completion_substitution(line, k, limit);
+    if (end > k) {
+      k = end - 1;
+      continue;
+    }
     if (c == '(') {
       open_paren_depth++;
     } else if (c == ')') {
@@ -475,24 +514,9 @@ internal::command_segment_end(StringView line, usize position)
       continue;
     }
 
-    /* a backtick or $( substitution inside the segment is skipped whole. */
-    if (c == '`') {
-      for (k++; k < line.length && line[k] != '`'; k++) {}
-
-      continue;
-    }
-
-    if (c == '$' && k + 1 < line.length && line[k + 1] == '(') {
-      usize depth = 0;
-
-      for (k++; k < line.length; k++) {
-        if (line[k] == '(') {
-          depth++;
-        } else if (line[k] == ')' && --depth == 0) {
-          break;
-        }
-      }
-
+    let const end = skip_completion_substitution(line, k, line.length);
+    if (end > k) {
+      k = end - 1;
       continue;
     }
 
@@ -542,33 +566,6 @@ internal::resolve_completion_alias(StringView   command,
   return name;
 }
 
-fn
-internal::resolve_completion_command(StringView   command,
-                                     EvalContext &context) throws
-    -> String
-{
-  let       name    = resolve_completion_alias(command, context);
-  let const located = context.program_resolver().search(
-      name.view(), ProgramResolver::SearchMode::First,
-      ProgramResolver::Requirement::Runnable,
-      ProgramResolver::CachePolicy::Bypass);
-
-  if (!located.is_empty()) {
-    if (let const canonical = os::canonical_path(located.front());
-        canonical.has_value())
-    {
-      /* at this point: located is non-empty, and canonical holds the canonical
-         path of located.front(). */
-      let       resolved_name = String{heap_allocator(), canonical->filename()};
-      let const name_info     = os::normalize_program_name(resolved_name);
-
-      return String{heap_allocator(), resolved_name.substring_of_length(
-                                          0, name_info.stem_length)};
-    }
-  }
-
-  return name;
-}
 
 /* memory: one String per word, allocated in completion_allocator(). the words
            live until COMPLETION_ARENA resets or a mark is released.

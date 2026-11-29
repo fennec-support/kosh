@@ -7,6 +7,30 @@ d=$(mktemp -d) || exit 1
 cd "$d" || exit 1
 
 cat > Makefile <<'EOF'
+spaced:
+# A comment and blank line do not end this rule.
+
+	@echo done > spaced
+lint-only:
+# The analyzer must retain the recipe, too.
+
+	@missing_make_spaced_recipe
+EOF
+"$BIN" -c 'koshkit make spaced' || exit 1
+[ "$(cat spaced)" = done ] || exit 1
+"$BIN" --lint --no-traces Makefile 2>&1 |
+  grep -F "The command 'missing_make_spaced_recipe' was not found" >/dev/null || exit 1
+
+cat > flags-once.mk <<'EOF'
+MAKEFLAGS = $(warning flags-once) -s
+all:
+	echo silent-output
+EOF
+"$BIN" -c 'koshkit make -f flags-once.mk' > flags.out 2> flags.err || exit 1
+[ "$(grep -cF 'warning: flags-once' flags.err)" -eq 1 ] || exit 1
+[ "$(cat flags.out)" = silent-output ] || exit 1
+
+cat > Makefile <<'EOF'
 CC = echo
 GREETING = hello
 
@@ -442,12 +466,23 @@ cat > Makefile <<'EOF'
 interrupted:
 	@: > interrupted
 	@kill -INT $$$$
+untouched:
+	@kill -INT $$$$
+modified:
+	@echo replacement > modified
+	@kill -INT $$$$
 EOF
 if [ "${OS-}" != Windows_NT ]; then
   "$BIN" -c 'koshkit make interrupted' 2> /dev/null
   interrupt_status=$?
   [ "$interrupt_status" -eq 130 ] || echo "interrupt=$interrupt_status"
   [ -e interrupted ] && echo interrupt-cleanup=no
+  echo sentinel > untouched
+  "$BIN" -c 'koshkit make -B untouched' 2> /dev/null
+  [ "$?" -eq 130 ] && [ "$(cat untouched)" = sentinel ] || exit 1
+  echo previous > modified
+  "$BIN" -c 'koshkit make -B modified' 2> /dev/null
+  [ "$?" -eq 130 ] && [ ! -e modified ] || exit 1
 fi
 
 echo "--- special targets and suffix inference ---"
@@ -668,13 +703,18 @@ EXPORTED = frommake
 UNEXPORTED = frommake
 export EXPORTED
 export ASSIGNED := assigned-value
+export SIMPLE_LITERAL := $$HOME
+export RECURSIVE_LITERAL = $(SIMPLE_LITERAL)
 export UNEXPORTED
 unexport UNEXPORTED
 
 all:
 	@echo "exported=$$EXPORTED assigned=$$ASSIGNED unexported=$${UNEXPORTED-unset}"
+	@printf '%s\n' "$$SIMPLE_LITERAL" "$$RECURSIVE_LITERAL" > export-values
 EOF
 UNEXPORTED=fromenvironment "$BIN" -c 'koshkit make -f export.mk'
+printf '%s\n' '$HOME' '$HOME' > expected-export-values
+cmp expected-export-values export-values || exit 1
 cat > default-shell.mk <<'EOF'
 all:
 	@shell_value=$$(printf '%s' '$(SHELL)' | koshkit tr '\\' '/'); bin_value=$$(printf '%s' '$(BIN)' | koshkit tr '\\' '/'); if [ "$$shell_value" = "$$bin_value" ]; then echo default-shell=self; else echo default-shell=other; fi
@@ -823,6 +863,37 @@ EOF
 [ -e chained.mid ] && [ -e chained.out ] && echo chained-pattern=yes || echo chained-pattern=no
 [ -e pair.right ] && [ -e pair.bundle ] && echo multiple-pattern-prerequisites=yes || echo multiple-pattern-prerequisites=no
 
+cat > ordered-pattern.mk <<'EOF'
+%.final: %.intermediate
+	@echo final > $@
+%.intermediate: %.source | stamp
+	@echo "$|" >> $@
+stamp:
+	@: > $@
+EOF
+: > ordered.source
+"$BIN" -c 'koshkit make -f ordered-pattern.mk ordered.final' || exit 1
+[ -f stamp ] && [ -f ordered.final ] &&
+  [ "$(cat ordered.intermediate)" = stamp ] || exit 1
+touch -t 202001010000 ordered.source ordered.intermediate
+touch -t 202101010000 stamp
+"$BIN" -c 'koshkit make -f ordered-pattern.mk ordered.intermediate' || exit 1
+[ "$(cat ordered.intermediate)" = stamp ] || exit 1
+
+cat > scoped-pattern.mk <<'EOF'
+MODE = global
+%.scoped: %.base
+	@echo $(MODE) > $@
+scoped.scoped: MODE = local
+scoped.base:
+	@echo $(MODE) > $@
+other-goal:
+	@echo $(MODE) > $@
+EOF
+"$BIN" -c 'koshkit make -f scoped-pattern.mk scoped.scoped other-goal' || exit 1
+[ "$(cat scoped.scoped)" = local ] && [ "$(cat scoped.base)" = local ] &&
+  [ "$(cat other-goal)" = global ] || exit 1
+
 echo "--- POSIX macro and built-in database ---"
 cat > Makefile <<'EOF'
 A = first
@@ -950,9 +1021,14 @@ cat > Makefile <<'EOF'
 failed.a(member.o):
 	@: > failed.a
 	@false
+timed.a(missing.o):
+	@false
 EOF
 "$BIN" -c 'koshkit make "failed.a(member.o)"' 2> /dev/null
 [ -e failed.a ] && echo archive-cleanup=no || echo archive-cleanup=yes
+cp timed.a original.a || exit 1
+"$BIN" -c 'koshkit make "timed.a(missing.o)"' 2> /dev/null && exit 1
+cmp original.a timed.a || exit 1
 
 echo "--- POSIX suffix precedence ---"
 cat > Makefile <<'EOF'

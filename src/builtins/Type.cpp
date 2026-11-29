@@ -124,35 +124,11 @@ Type::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
       continue;
     }
 
-    StringView           word{};
+    let const should_print_all = FLAG_TYPE_ALL.is_enabled();
+    bool has_any = false;
     Maybe<String>        alias_value;
     Maybe<builtin::Kind> builtin_kind;
     bool                 is_bundled_utility = false;
-
-    if (name_is_keyword_in_mood(name.view(), cxt.runtime_state().get_mood())) {
-      word = "keyword";
-    } else if (let const alias = cxt.scope_store().get_alias(name.view());
-               alias.has_value())
-    {
-      word        = "alias";
-      alias_value = alias;
-    } else if (cxt.function_store().has_functions() &&
-               cxt.function_store().find_function(name).has_value())
-    {
-      word = "function";
-    } else if (let const kind = cxt.find_enabled_builtin(name.view());
-               kind.has_value())
-    {
-      word         = "builtin";
-      builtin_kind = kind;
-    } else if (cxt.is_koshkit_utility_reachable(name.view()) &&
-               cxt.program_resolver().get_status(
-                   name, ProgramResolver::StatusLookup::Authoritative) ==
-                   ProgramResolver::Status::Missing)
-    {
-      word               = "builtin";
-      is_bundled_utility = true;
-    }
 
     let const do_describe_resolution = [&](StringView type_word) throws {
       let const is_function = type_word == "function";
@@ -229,6 +205,43 @@ Type::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
       }
     };
 
+    let const do_print_shell_match = [&](StringView word) throws {
+      has_any = true;
+      if (should_print_word) {
+        out += word;
+        out += '\n';
+      } else if (!should_print_path) {
+        do_describe_resolution(word);
+      }
+    };
+
+    if (name_is_keyword_in_mood(name.view(), cxt.runtime_state().get_mood())) {
+      do_print_shell_match("keyword");
+      if (!should_print_all) continue;
+    }
+    alias_value = cxt.scope_store().get_alias(name.view());
+    if (alias_value.has_value()) {
+      do_print_shell_match("alias");
+      if (!should_print_all) continue;
+    }
+    if (cxt.function_store().has_functions() &&
+        cxt.function_store().find_function(name).has_value()) {
+      do_print_shell_match("function");
+      if (!should_print_all) continue;
+    }
+    builtin_kind = cxt.find_enabled_builtin(name.view());
+    if (builtin_kind.has_value()) {
+      do_print_shell_match("builtin");
+      if (!should_print_all) continue;
+    } else if (cxt.is_koshkit_utility_reachable(name.view()) &&
+               (should_print_all || cxt.program_resolver().get_status(
+                   name, ProgramResolver::StatusLookup::Authoritative) ==
+                   ProgramResolver::Status::Missing)) {
+      is_bundled_utility = true;
+      do_print_shell_match("builtin");
+      if (!should_print_all) continue;
+    }
+
     let const do_print_path = [&](const Path &path) throws {
       if (should_print_word) {
         out += "file\n";
@@ -243,19 +256,7 @@ Type::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
       }
     };
 
-    if (FLAG_TYPE_ALL.is_enabled()) {
-      bool has_any = false;
-
-      if (!word.is_empty()) {
-        has_any = true;
-        if (should_print_word) {
-          out += word;
-          out += "\n";
-        } else if (!should_print_path) {
-          do_describe_resolution(word);
-        }
-      }
-
+    if (should_print_all) {
       for (let const &path :
            cxt.program_resolver().search(name, ProgramResolver::SearchMode::All,
                                          ProgramResolver::Requirement::Runnable,
@@ -272,16 +273,6 @@ Type::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
         did_find_all = false;
       }
 
-      continue;
-    }
-
-    if (!word.is_empty()) {
-      if (should_print_word) {
-        out += word;
-        out += "\n";
-      } else if (!should_print_path) {
-        do_describe_resolution(word);
-      }
       continue;
     }
 

@@ -29,7 +29,7 @@ echo "== invalid values carry granular carets:"
 echo "== counter capability keeps one complete sample:"
 counter_output=$("$BIN" -c \
     'bench --runs 1 --no-shell --show-output "$BENCH_ECHO counter-run"' 2>&1)
-test "$(printf '%s\n' "$counter_output" | grep -c '^counter-run$')" -eq 1
+test "$(printf '%s\n' "$counter_output" | grep -c '^counter-run$')" -eq 1 || exit 1
 counter_row_count=$(printf '%s\n' "$counter_output" | grep -Ec '^  (cpu cycles|instructions|cache refs|cache misses|branch misses)')
 case "$counter_row_count" in
     0) ;;
@@ -44,7 +44,7 @@ esac
 if [ "$(uname -s)" = Linux ] && command -v perf >/dev/null 2>&1 &&
     perf stat -e cycles,instructions,cache-references,cache-misses,branch-misses \
         -- /bin/true >/dev/null 2>&1; then
-    test "$counter_row_count" -eq 5
+    test "$counter_row_count" -eq 5 || exit 1
 fi
 case "$counter_output" in
     *"Benchmark: \`$BENCH_ECHO counter-run\` (1 run)"*) ;;
@@ -58,8 +58,8 @@ if [ "$(uname -s)" = Linux ]; then
             'ulimit -n 8; bench --runs 1 --no-shell --show-output "$BENCH_ECHO fallback-run"' \
             2>&1
     )
-    test "$(printf '%s\n' "$fallback_output" | grep -c '^fallback-run$')" -eq 1
-    test "$(printf '%s\n' "$fallback_output" | grep -Ec '^  (cpu cycles|instructions|cache refs|cache misses|branch misses)')" -eq 0
+    test "$(printf '%s\n' "$fallback_output" | grep -c '^fallback-run$')" -eq 1 || exit 1
+    test "$(printf '%s\n' "$fallback_output" | grep -Ec '^  (cpu cycles|instructions|cache refs|cache misses|branch misses)')" -eq 0 || exit 1
     case "$fallback_output" in
         *"Benchmark: \`$BENCH_ECHO fallback-run\` (1 run)"*) ;;
         *) exit 1 ;;

@@ -22,7 +22,8 @@ partial() {
   else
     echo "second=$second"
   fi
-  if [[ $rest == *0123456789 ]]; then
+  if [[ ${OS-} == Windows_NT && $rest == *0123456789 ]] ||
+     [[ ${OS-} != Windows_NT && $rest == tuvwxyz0123456789 ]]; then
     echo "the last reader sees the end of the stream"
   else
     echo "rest=$rest"

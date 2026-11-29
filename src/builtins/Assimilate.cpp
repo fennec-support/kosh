@@ -187,7 +187,8 @@ transaction_command(StringView   upload_name,
   do_append_argument("-c");
   do_append_argument(ASSIMILATE_TRANSACTION_LOCK);
   do_append_argument("kosh");
-  do_append_argument(".");
+  do_append_argument(get_side_word(side));
+  do_append_argument(install_directory);
   do_append_argument(upload_path.view());
   do_append_argument("-p");
   do_append_argument("--mood");
@@ -581,19 +582,37 @@ install_natively(const ExecContext &ec,
     /* each link is made beside the old one and renamed over it, so a failure
        keeps the old link. */
     for (let const &link : stale_links) {
-      let const fresh = Path{(link.text() + ".kosh-assimilate").view()};
+      let staging_name = link.text() + ".kosh-assimilate";
+      let const prefix_length = staging_name.count();
 
-      unused(os::remove_file(fresh.view()));
-      if (!os::create_hard_link(target.view(), fresh.view()) ||
-          !os::rename_path(fresh.view(), link.view()))
-      {
-        let const reason = os::last_system_error_message();
+      for (u64 attempt = 0;; attempt++) {
+        if (attempt != 0) {
+          staging_name.truncate(prefix_length);
+          staging_name += String::from(attempt, cxt.scratch_allocator()).view();
+        }
 
-        unused(os::remove_file(fresh.view()));
+        let const did_create =
+            os::create_hard_link(target.view(), staging_name.view());
+        if (did_create && os::rename_path(staging_name.view(), link.view())) {
+          break;
+        }
+
+        let const error_number = os::get_last_system_error_number();
+        if (did_create) {
+          unused(os::remove_file(staging_name.view()));
+        } else {
+          os::file_status entry{};
+
+          if (os::stat_path(staging_name.view(), entry)) continue;
+        }
+
+        os::set_last_system_error(error_number);
         report_soft_builtin_error(ec, cxt,
                                   "Cannot link '" + link.text() +
-                                      "' to the new kosh: " + reason);
+                                      "' to the new kosh: " +
+                                      os::last_system_error_message());
         status = 1;
+        break;
       }
     }
   }

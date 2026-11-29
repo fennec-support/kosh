@@ -354,13 +354,16 @@ resolve_koshconf_target(const Path &path) throws -> Path
 
   let target = Path{path.view()};
 
-  for (usize depth = 0;
-       depth < KOSHCONF_LINK_LIMIT && os::path_is_symbolic_link(target.view());
-       depth++)
-  {
+  for (usize depth = 0; os::path_is_symbolic_link(target.view()); depth++) {
+    if (depth == KOSHCONF_LINK_LIMIT) {
+      throw Error{"Too many symbolic links while resolving '" + path.text() + "'"};
+    }
     let const link = os::read_symlink(target.view(), heap_allocator());
 
-    if (!link.has_value()) break;
+    if (!link.has_value()) {
+      throw Error{"Unable to read the symbolic link '" + target.text() +
+                  "': " + os::last_system_error_message()};
+    }
 
     let next = Path{link->view()};
 
@@ -421,30 +424,39 @@ reject_special_koshconf_target(const Path &target) throws -> void
   }
 }
 
-/* memory: the existing contents of the target, M bytes in a heap string freed
-           on return, and two temporary path strings.
-   time:   O(N + M) bytes for N new bytes and M existing bytes. filesystem work
-           includes a status check, an existence check, and
-   replace_file_beside() for the target. replacement writes, sets mode, syncs,
-   renames, and syncs the directory. an existing target is read and backed up
-   through another replace_file_beside() call first. */
 fn
-replace_koshconf_target(const Path &target, StringView contents) throws
-    -> void
+read_existing_koshconf(const Path &target, bool is_before_replacement = false)
+    throws -> Maybe<String>
+{
+  let existing = target.read_entire_file();
+  if (!existing.has_value() && !os::last_system_error_is_missing_file()) {
+    if (is_before_replacement) {
+      throw Error{"Unable to read the configuration '" + target.text() +
+                  "' before replacing it: " + os::last_system_error_message()};
+    }
+    throw Error{"Unable to read '" + target.text() +
+                "': " + os::last_system_error_message()};
+  }
+  return existing;
+}
+
+pure fn
+koshconf_line_end(StringView text) wontthrow -> StringView
+{
+  let const end = text.find_character('\n');
+  return end.has_value() && *end > 0 && text[*end - 1] == '\r' ? "\r\n" : "\n";
+}
+
+fn
+replace_koshconf_target(const Path &target, StringView contents,
+                        const Maybe<String> &existing) throws -> void
 {
   let       status = os::file_status{};
   let const mode   = os::stat_path_following(target.view(), status)
                          ? status.mode & KOSHCONF_PERMISSION_BITS
                          : KOSHCONF_FILE_MODE & ~os::get_file_creation_mask();
 
-  if (os::path_exists(target.view())) {
-    let const existing = target.read_entire_file();
-
-    if (!existing.has_value()) {
-      throw Error{"Unable to read the configuration '" + target.text() +
-                  "' before replacing it: " + os::last_system_error_message()};
-    }
-
+  if (existing.has_value()) {
     os::replace_file_beside(Path{String{target.text()} + ".bak"},
                             ".kosh.conf.bak", existing->view(), mode);
   }
@@ -1358,7 +1370,7 @@ write_koshconf_file(const Path &path, StringView contents) throws
   defer { os::release_process_lock(lock); };
 
   reject_special_koshconf_target(target);
-  replace_koshconf_target(target, contents);
+  replace_koshconf_target(target, contents, read_existing_koshconf(target, true));
 }
 
 /* memory: the snapshot text from make_koshconf_snapshot(), the existing file
@@ -1378,19 +1390,19 @@ persist_koshconf_snapshot(const Path        &path,
   reject_special_koshconf_target(target);
 
   let contents = make_koshconf_snapshot(cxt);
-  let existing = target.read_entire_file();
-
-  if (!existing.has_value()) {
-    if (!os::last_system_error_is_missing_file()) {
-      throw Error{"Unable to read '" + target.text() +
-                  "': " + os::last_system_error_message()};
-    }
-
-    existing = String{heap_allocator()};
-  }
-
+  let const existing = read_existing_koshconf(target);
   let kept = String{heap_allocator()};
-  let text = existing->view();
+  let text = existing.has_value() ? existing->view() : StringView{};
+  let const line_end = koshconf_line_end(text);
+
+  if (line_end.count() == 2) {
+    let snapshot = steal(contents);
+    contents = String{heap_allocator()};
+    for (usize position = 0; position < snapshot.count();) {
+      contents += snapshot.view().next_line(position);
+      contents += line_end;
+    }
+  }
 
   if (text.starts_with(UTF8_BYTE_ORDER_MARK)) {
     text = text.substring(UTF8_BYTE_ORDER_MARK.count());
@@ -1403,17 +1415,20 @@ persist_koshconf_snapshot(const Path        &path,
     if (name.has_value() && find_option_by_koshconf_name(*name) == nullptr) {
       LOG(Info, "koshconf save keeps the unknown setting '%.*s'",
           static_cast<int>(name->length), name->data);
-      kept += line;
-      kept += '\n';
+      kept += !line.is_empty() && line[line.count() - 1] == '\r'
+                  ? line.substring_of_length(0, line.count() - 1)
+                  : line;
+      kept += line_end;
     }
   }
 
   if (!kept.is_empty()) {
-    contents += "# Settings this version of Koshka does not recognize.\n";
+    contents += "# Settings this version of Koshka does not recognize.";
+    contents += line_end;
     contents += kept;
   }
 
-  replace_koshconf_target(target, contents.view());
+  replace_koshconf_target(target, contents.view(), existing);
 }
 
 /* memory: heap strings for the existing file contents, the replacement line,
@@ -1435,32 +1450,16 @@ persist_koshconf_setting(const Path             &path,
 
   reject_special_koshconf_target(target);
 
-  let existing = target.read_entire_file();
-
-  if (!existing.has_value()) {
-    if (!os::last_system_error_is_missing_file()) {
-      throw Error{"Unable to read '" + target.text() +
-                  "': " + os::last_system_error_message()};
-    }
-
-    existing = String{heap_allocator()};
-  }
-  /* at this point: existing holds the bytes of the file, or is empty when the
-     file is missing, and the directory lock is held. */
-
+  let const existing = read_existing_koshconf(target);
   let contents = String{heap_allocator()};
-  let text     = existing->view();
+  let text = existing.has_value() ? existing->view() : StringView{};
 
   if (text.starts_with(UTF8_BYTE_ORDER_MARK)) {
     contents += UTF8_BYTE_ORDER_MARK;
     text = text.substring(UTF8_BYTE_ORDER_MARK.count());
   }
 
-  let const first_line_end = text.find_character('\n');
-  let const line_end = first_line_end.has_value() && *first_line_end > 0 &&
-                               text[*first_line_end - 1] == '\r'
-                           ? StringView{"\r\n"}
-                           : StringView{"\n"};
+  let const line_end = koshconf_line_end(text);
 
   let const do_find_name = [](StringView line, bool is_commented) {
     if (!is_commented) return declared_name(line);
@@ -1534,7 +1533,7 @@ persist_koshconf_setting(const Path             &path,
     contents += line_end;
   }
 
-  replace_koshconf_target(target, contents.view());
+  replace_koshconf_target(target, contents.view(), existing);
 }
 
 } /* namespace koshka */

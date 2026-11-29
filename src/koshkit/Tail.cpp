@@ -587,8 +587,8 @@ Tail::execute(const ExecContext               &ec,
       return;
     }
 
-    let const descriptor = os::open_file_descriptor(sources[source_index],
-                                                    os::file_open_mode::Read);
+    let const descriptor = os::open_file_descriptor(
+        sources[source_index], os::file_open_mode::ReadNonblocking);
 
     if (!descriptor.has_value()) return;
 
@@ -846,9 +846,10 @@ Tail::execute(const ExecContext               &ec,
       continue;
     }
 
-    if (entry.descriptor == KOSH_INVALID_FD) {
-      let const descriptor = os::open_file_descriptor(sources[source_index],
-                                                      os::file_open_mode::Read);
+    let const should_seek = entry.descriptor == KOSH_INVALID_FD;
+    if (should_seek) {
+      let const descriptor = os::open_file_descriptor(
+          sources[source_index], os::file_open_mode::ReadNonblocking);
 
       if (!descriptor.has_value()) {
         if (options.should_retry) {
@@ -861,19 +862,14 @@ Tail::execute(const ExecContext               &ec,
         continue;
       }
 
-      if (!os::seek_descriptor_from_start(*descriptor,
-                                          buffered_byte_counts[source_index]))
-      {
-        unused(os::close_fd(*descriptor));
-        continue;
-      }
-
       entry.descriptor = *descriptor;
       entry.offset     = buffered_byte_counts[source_index];
     }
 
     if (!os::stat_descriptor(entry.descriptor, entry.identity) ||
-        os::file_type_letter(entry.identity.mode) != '-')
+        os::file_type_letter(entry.identity.mode) != '-' ||
+        (should_seek && !os::seek_descriptor_from_start(entry.descriptor,
+                                                        entry.offset)))
     {
       unused(os::close_fd(entry.descriptor));
       entry.descriptor = KOSH_INVALID_FD;
@@ -1012,14 +1008,21 @@ Tail::execute(const ExecContext               &ec,
     }
   };
 
-  let const do_reopen_followed = [&](usize                  source_index,
-                                     const os::file_status &named_status,
-                                     StringView             reason) throws -> void {
-    let      &entry      = follow_entries[source_index];
-    let const descriptor = os::open_file_descriptor(sources[source_index],
-                                                    os::file_open_mode::Read);
+  let const do_reopen_followed = [&](usize source_index,
+                                     StringView reason) throws -> void {
+    let &entry = follow_entries[source_index];
+    let const descriptor = os::open_file_descriptor(
+        sources[source_index], os::file_open_mode::ReadNonblocking);
 
     if (!descriptor.has_value()) return;
+
+    os::file_status opened_status{};
+    if (!os::stat_descriptor(*descriptor, opened_status) ||
+        os::file_type_letter(opened_status.mode) != '-')
+    {
+      unused(os::close_fd(*descriptor));
+      return;
+    }
 
     if (entry.descriptor != KOSH_INVALID_FD) {
       do_read_followed(source_index);
@@ -1033,7 +1036,7 @@ Tail::execute(const ExecContext               &ec,
     }
 
     entry.descriptor = *descriptor;
-    entry.identity   = named_status;
+    entry.identity   = opened_status;
     entry.offset     = 0;
     do_report_follow_message(do_quote_source(source_index) + " has " + reason +
                              ";  following new file");
@@ -1117,7 +1120,7 @@ Tail::execute(const ExecContext               &ec,
              named_status.file_id != entry.identity.file_id);
 
         if (is_waiting || is_replaced) {
-          do_reopen_followed(source_index, named_status,
+          do_reopen_followed(source_index,
                              is_waiting ? "appeared" : "been replaced");
           watcher.watch(sources[source_index]);
           if (entry.descriptor == KOSH_INVALID_FD) continue;

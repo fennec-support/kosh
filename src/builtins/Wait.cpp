@@ -113,6 +113,13 @@ wait_for_operands(ExecContext &ec, EvalContext &cxt) throws -> i32
     }
   };
 
+  if (has_pid_variable && cxt.variable_store().attributes().is_nameref(pid_variable)) {
+    if (cxt.is_readonly(pid_variable))
+      throw Error{"Unable to unset '" + pid_variable + "' because it is read only"};
+    cxt.variable_store().attributes().set(pid_variable, variable_attribute::Nameref, false);
+  }
+  do_store_pid(None);
+
   let const do_was_interrupted = [] wontthrow -> bool {
     return os::peek_pending_signal_besides_child() != 0;
   };
@@ -170,8 +177,6 @@ wait_for_operands(ExecContext &ec, EvalContext &cxt) throws -> i32
     if (outcome.was_interrupted) return outcome.status;
 
     if (!outcome.job_id.has_value()) {
-      do_store_pid(None);
-
       return 127;
     }
 
@@ -189,14 +194,6 @@ wait_for_operands(ExecContext &ec, EvalContext &cxt) throws -> i32
     if (args.count() == 1)
       return do_finish_next_wait(
           table.wait_for_next_job(job_ids, should_wait_for_termination));
-
-    if (has_pid_variable &&
-        cxt.variable_store().attributes().is_nameref(pid_variable))
-    {
-      cxt.variable_store().attributes().set(pid_variable,
-                                            variable_attribute::Nameref, false);
-      cxt.unset_shell_variable(pid_variable);
-    }
 
     let other_pids      = ArrayList<i64>{cxt.scratch_allocator()};
     let unknown_targets = ArrayList<usize>{cxt.scratch_allocator()};
@@ -281,25 +278,11 @@ wait_for_operands(ExecContext &ec, EvalContext &cxt) throws -> i32
       return do_finish_next_wait(
           table.wait_for_next_job(job_ids, should_wait_for_termination));
 
-    for (let const process_id : other_pids) {
-      if (let const status = cxt.wait_for_process_substitution(process_id);
-          status.has_value())
-      {
-        do_store_pid(process_id);
-
-        return *status;
-      }
-    }
-
-    do_store_pid(None);
-
     return 127;
   }
 
   if (args.count() == 1) {
     LOG(Debug, "wait blocking on every job of %zu", table.jobs().count());
-
-    do_store_pid(None);
 
     let finished_before_ids = ArrayList<i32>{heap_allocator()};
 
@@ -364,8 +347,13 @@ wait_for_operands(ExecContext &ec, EvalContext &cxt) throws -> i32
       let const job_id     = matched->id;
       let const process_id = matched->process_id;
 
-      status = table.wait_for_job_processes(*matched, nullptr,
+      bool was_stopped = false;
+      status = table.wait_for_job_processes(*matched, &was_stopped,
                                             should_wait_for_termination);
+      if (matched->state != Job::State::Done && !was_stopped) {
+        do_store_pid(None);
+        return status;
+      }
       do_store_pid(process_id);
       table.mark_job_waited(job_id, should_keep_waited_statuses);
     } else if (let const parsed = args[i].to<i64>();

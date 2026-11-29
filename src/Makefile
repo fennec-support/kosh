@@ -269,18 +269,6 @@ LIBC_INFORMATION := $(LIBC_INFO)
 
 COMMIT_HASH := $(shell git rev-parse HEAD || echo "<no git>")
 
-# Remember CXXFLAGS passed to us from CLI. Make exports an environment
-# variable with its final value, so a nested make receives the user flags
-# through KOSH_USER_CXXFLAGS instead of the complete CXXFLAGS below.
-ifeq ($(KOSH_HAS_USER_CXXFLAGS), 1)
-ENVCXXFLAGS := $(KOSH_USER_CXXFLAGS)
-else
-ENVCXXFLAGS := $(CXXFLAGS)
-endif
-export KOSH_USER_CXXFLAGS := $(ENVCXXFLAGS)
-export KOSH_HAS_USER_CXXFLAGS := 1
-unexport CXXFLAGS
-USER_CXXFLAGS := $(ENVCXXFLAGS)
 # A distribution that sets its own fortify level, as Arch's makepkg does with
 # -Wp,-D_FORTIFY_SOURCE=3, keeps it. Otherwise release builds use level 3
 # against glibc and Darwin and level 2 elsewhere.
@@ -291,7 +279,7 @@ FORTIFY_LEVEL := 3
 else
 FORTIFY_LEVEL := 2
 endif
-FORTIFY_FLAGS := $(if $(findstring _FORTIFY_SOURCE,$(USER_CXXFLAGS)),,-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=$(FORTIFY_LEVEL))
+FORTIFY_FLAGS := $(if $(findstring _FORTIFY_SOURCE,$(CXXFLAGS)),,-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=$(FORTIFY_LEVEL))
 
 # Release hardening: stack protection everywhere, stack clash probes and
 # control-flow protection where the target supports them, and a read-only,
@@ -333,8 +321,6 @@ ifneq ($(call WINDOWS_PROBE_LINK,-Wl$(WINDOWS_PROBE_COMMA)--dependent-load-flag=
 HARDENING_LINK_FLAGS += -Wl,--dependent-load-flag=0x800
 endif
 endif
-CXXFLAGS := # nothing
-
 encode_build_metadata = $(1)
 ifneq ($(filter cosmo cosmo_dbg,$(MODE)),)
 EMPTY_STRING :=
@@ -348,13 +334,13 @@ BUILD_DEFINITIONS := \
 	-DKOSH_OS_INFO="\"$(call encode_build_metadata,$(OPERATING_SYSTEM_INFORMATION))\"" \
 	-DKOSH_COMMIT_HASH="\"$(call encode_build_metadata,$(COMMIT_HASH))\"" \
 	-DKOSH_BUILD_MODE="\"$(call encode_build_metadata,$(MODE))\"" \
-	-DKOSH_ENVCXXFLAGS="\"$(call encode_build_metadata,$(USER_CXXFLAGS))\"" \
+	-DKOSH_ENVCXXFLAGS="\"$(call encode_build_metadata,$(CXXFLAGS))\"" \
 	$(if $(filter tinyrel,$(MODE)),-DKOSH_TINYREL,) \
 	$(if $(filter 1,$(NO_TOILETLINE)),-DKOSH_NO_TOILETLINE,) \
 	$(if $(filter 1,$(NO_KOSHKIT)),-DKOSH_NO_KOSHKIT,) \
 	$(if $(REGEX_SOURCES),-DKOSH_VENDORED_REGEX,)
 
-CXXFLAGS := \
+KOSH_CXXFLAGS := \
 	-Wall \
 	-Wextra \
 	-Wdouble-promotion \
@@ -373,9 +359,9 @@ CXXFLAGS := \
 	-Wno-unknown-pragmas \
 	-fno-strict-aliasing \
 	$(BUILD_DEFINITIONS) \
-	$(USER_CXXFLAGS)
+	$(CXXFLAGS)
 ifeq ($(IS_LINUX_CROSS_COMPILATION), 1)
-CXXFLAGS += -Wno-date-time
+KOSH_CXXFLAGS += -Wno-date-time
 endif
 
 LINK_LIBRARIES := # nothing
@@ -440,7 +426,7 @@ LINKER_SELECTION_FLAG := $(USE_LD)
 
 # MODE=rel
 ifeq ($(MODE), rel)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-DNDEBUG \
 	-O3 \
 	-funroll-loops \
@@ -456,33 +442,33 @@ LINK_LIBRARIES += -Wl,--gc-sections
 endif
 ifneq ($(TARGET), Windows_NT)
 ifneq ($(TARGET), Darwin)
-CXXFLAGS += -flto
+KOSH_CXXFLAGS += -flto
 else ifeq ($(HOST_OPERATING_SYSTEM), Darwin)
-CXXFLAGS += -flto
+KOSH_CXXFLAGS += -flto
 endif
 endif
 ifeq ($(TARGET), Linux)
 SHOULD_SPLIT_DEBUG_INFO := 1
 ifeq ($(IS_LINUX_CROSS_COMPILATION), 1)
-CXXFLAGS += $(ZIG_STATIC_PIE_FLAGS)
+KOSH_CXXFLAGS += $(ZIG_STATIC_PIE_FLAGS)
 else ifeq ($(SHOULD_LINK_STATIC_LINUX), 1)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-static-pie \
 	-nostdlib++
 LINK_LIBRARIES += -lsupc++
 endif
 endif
 ifeq ($(PGO), generate)
-CXXFLAGS += -fprofile-generate
+KOSH_CXXFLAGS += -fprofile-generate
 else ifneq ($(PGO_PROFILE),)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	"-fprofile-use=$(abspath $(PGO_PROFILE))" \
 	-DKOSH_PROFILE_USE \
 	-Wno-profile-instr-unprofiled \
 	-Wno-profile-instr-out-of-date \
 	-Wno-backend-plugin
 ifeq ($(PGO), cs-generate)
-CXXFLAGS += -fcs-profile-generate
+KOSH_CXXFLAGS += -fcs-profile-generate
 ifeq ($(TARGET), Darwin)
 # ld64.lld leaves the profile file variable that LTO creates unresolved, so
 # the link takes the runtime definition.
@@ -492,7 +478,7 @@ endif
 endif
 # MODE=tinyrel
 else ifeq ($(MODE), tinyrel)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-DNDEBUG \
 	-Oz \
 	-fno-unroll-loops \
@@ -505,9 +491,9 @@ CXXFLAGS += \
 LINK_LIBRARIES += $(HARDENING_LINK_FLAGS)
 ifneq ($(TARGET), Windows_NT)
 ifneq ($(TARGET), Darwin)
-CXXFLAGS += -flto
+KOSH_CXXFLAGS += -flto
 else ifeq ($(HOST_OPERATING_SYSTEM), Darwin)
-CXXFLAGS += -flto
+KOSH_CXXFLAGS += -flto
 endif
 endif
 ifeq ($(TARGET), Darwin)
@@ -517,9 +503,9 @@ LINK_LIBRARIES += -Wl,--gc-sections -s
 endif
 ifeq ($(TARGET), Linux)
 ifeq ($(IS_LINUX_CROSS_COMPILATION), 1)
-CXXFLAGS += $(ZIG_STATIC_PIE_FLAGS)
+KOSH_CXXFLAGS += $(ZIG_STATIC_PIE_FLAGS)
 else ifeq ($(SHOULD_LINK_STATIC_LINUX), 1)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-static-pie \
 	-nostdlib++
 LINK_LIBRARIES += -lsupc++
@@ -527,21 +513,21 @@ endif
 endif
 # MODE=dbg
 else ifeq ($(MODE), dbg)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-DKOSH_DEBUG_SYSTEM_KOSHCONF_OVERRIDE \
 	-fno-omit-frame-pointer \
 	-g3 \
 	-O0
 ifneq ($(TARGET), Windows_NT)
 ifneq ($(MODE), cosmo)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-fsanitize=address \
 	-fsanitize=undefined
 endif
 endif
 # MODE=cosmo
 else ifeq ($(MODE), cosmo)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-mcosmo \
 	-mtiny \
 	-fexceptions \
@@ -553,7 +539,7 @@ $(error Your CXX is "$(CXX)" instead of "cosmoc++" for MODE=cosmo)
 endif
 # MODE=cosmo_dbg
 else ifeq ($(MODE), cosmo_dbg)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-mcosmo \
 	-mdbg \
 	-fexceptions \
@@ -563,7 +549,7 @@ $(error Your CXX is "$(CXX)" instead of "cosmoc++" for MODE=cosmo_dbg)
 endif
 # MODE=prof
 else ifeq ($(MODE), prof)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-g3 \
 	-DNDEBUG \
 	-fno-omit-frame-pointer \
@@ -572,26 +558,26 @@ CXXFLAGS += \
 	$(HARDENING_FLAGS)
 LINK_LIBRARIES += $(HARDENING_LINK_FLAGS)
 ifneq ($(TARGET), Windows_NT)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-O3 \
 	$(FORTIFY_FLAGS)
 ifeq ($(SHOULD_LINK_STATIC_LINUX), 1)
-CXXFLAGS += -static-pie
+KOSH_CXXFLAGS += -static-pie
 endif
 else
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-O2
 endif
 ifeq ($(TARGET), Linux)
-CXXFLAGS += -finstrument-functions
+KOSH_CXXFLAGS += -finstrument-functions
 ifeq ($(SHOULD_LINK_STATIC_LINUX), 1)
-CXXFLAGS += -nostdlib++
+KOSH_CXXFLAGS += -nostdlib++
 LINK_LIBRARIES += -lsupc++
 endif
 endif
 else ifeq ($(MODE), cov)
 COVERAGE_PROFILE_DIRECTORY := $(abspath ../coverage/profraw)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-g3 \
 	-DNDEBUG \
 	-fno-omit-frame-pointer \
@@ -600,7 +586,7 @@ CXXFLAGS += \
 	-fcoverage-mapping
 ifeq ($(TARGET), Linux)
 ifeq ($(SHOULD_LINK_STATIC_LINUX), 1)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-static-pie \
 	-nostdlib++
 LINK_LIBRARIES += -lsupc++
@@ -608,7 +594,7 @@ endif
 endif
 # MODE=fuzz
 else ifeq ($(MODE), fuzz)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-DKOSH_FUZZ \
 	-fno-omit-frame-pointer \
 	-g \
@@ -619,7 +605,7 @@ $(error Invalid MODE=$(MODE). Available modes are "dbg", "rel", "tinyrel", "prof
 endif
 
 ifneq ($(TARGET), Windows_NT)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-pthread
 ifneq ($(IS_ANDROID_HOST), 1)
 LINK_LIBRARIES += -lpthread
@@ -646,10 +632,10 @@ LINK_LIBRARIES += \
 endif
 
 ifeq ($(TARGET), Windows_NT)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 	-Wno-unknown-pragmas
 ifneq ($(IS_WINDOWS_GNU_ABI),)
-CXXFLAGS += \
+KOSH_CXXFLAGS += \
 		-mconsole \
 		-static \
 		-static-libgcc \
@@ -661,7 +647,7 @@ endif
 endif
 
 REGEX_COMPILER_FLAGS := \
-	$(filter-out -std=c++23 -fno-rtti,$(CXXFLAGS)) -std=c11 -I../vendor/regex \
+	$(filter-out -std=c++23 -fno-rtti,$(KOSH_CXXFLAGS)) -std=c11 -I../vendor/regex \
 	-Wno-sign-compare
 
 .DEFAULT_GOAL := kosh
@@ -709,12 +695,12 @@ COLD_SIZE_OBJECTS := \
 	$(OBJECT_DIRECTORY)/LanguageServer.o \
 	$(OBJECT_DIRECTORY)/DiagnosticsCatalog.o
 ifeq ($(MODE), rel)
-$(COLD_SIZE_OBJECTS): CXXFLAGS += -Os -fno-unroll-loops
+$(COLD_SIZE_OBJECTS): KOSH_CXXFLAGS += -Os -fno-unroll-loops
 endif
 
 $(OBJECT_DIRECTORY)/%.o: %.cpp Makefile
 	printf "\tCompiling %-12s\033[K\r" $@
-	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
+	$(CXX) $(KOSH_CXXFLAGS) -MMD -MP -c $< -o $@
 
 $(OBJECT_DIRECTORY)/vendor/regex/%.o: ../vendor/regex/%.c Makefile
 	printf "\tCompiling %-12s\033[K\r" $@
@@ -724,11 +710,11 @@ $(OBJECT_DIRECTORY)/vendor/regex/%.o: ../vendor/regex/%.c Makefile
 $(LINKED_OUTPUT_PATH): $(OBJECTS)
 	printf "\tLinking $(LINKED_OUTPUT_PATH)... %-64s\033[K\r" ' '
 ifeq ($(TARGET), Windows_NT)
-	cd $(OBJECT_DIRECTORY) && $(CXX) $(CXXFLAGS) $(LINKER_SELECTION_FLAG) \
+	cd $(OBJECT_DIRECTORY) && $(CXX) $(KOSH_CXXFLAGS) $(LINKER_SELECTION_FLAG) \
 		$(patsubst $(OBJECT_DIRECTORY)/%,%,$(OBJECTS)) $(LINK_LIBRARIES) \
 		-o $(abspath $@)
 else
-	$(CXX) $(CXXFLAGS) $(LINKER_SELECTION_FLAG) $(OBJECTS) $(LINK_LIBRARIES) -o $@
+	$(CXX) $(KOSH_CXXFLAGS) $(LINKER_SELECTION_FLAG) $(OBJECTS) $(LINK_LIBRARIES) -o $@
 endif
 ifeq ($(SHOULD_SPLIT_DEBUG_INFO), 1)
 	$(OBJCOPY) --only-keep-debug $@ $@.debug
@@ -767,7 +753,7 @@ FUZZ_OUTPUTS := $(patsubst ../test/fuzz/Fuzz%.cpp,../kosh-fuzz-%,$(FUZZ_HARNESSE
 # the shell objects carry no main in MODE=fuzz.
 ../kosh-fuzz-%: ../test/fuzz/Fuzz%.cpp $(OBJECTS)
 	printf "\tLinking $@... %-64s\033[K\r" ' '
-	$(CXX) $(CXXFLAGS) -fsanitize=fuzzer -I. $< $(OBJECTS) \
+	$(CXX) $(KOSH_CXXFLAGS) -fsanitize=fuzzer -I. $< $(OBJECTS) \
 		$(LINK_LIBRARIES) -o $@
 
 fuzz: dirs
@@ -805,36 +791,32 @@ else
 	install -m 644 $(SWITCHING_MANPAGE) \
 		"$(DESTDIR)$(man5dir)/kosh-switching.5"
 	install -m 644 $(BASH_COMPLETION_FILE) "$(DESTDIR)$(bashcompdir)/kosh"
-	ln -sf kosh "$(DESTDIR)$(bindir)/koshkit"
-	for mood in $(INSTALL_MOOD_SYMLINKS); do \
-		ln -sf kosh "$(DESTDIR)$(bindir)/$$mood"; \
-	done
+	sh ../scripts/link-moods.sh "$(DESTDIR)$(bindir)" kosh koshkit $(INSTALL_MOOD_SYMLINKS)
 	echo "Installed kosh, the koshkit link, its manual pages, and its bash completion under '$(DESTDIR)$(PREFIX)'."
 endif
 
 uninstall:
 	rm -f "$(DESTDIR)$(bindir)/kosh"
-	link="$(DESTDIR)$(bindir)/koshkit"; \
-	case $$(readlink "$$link" 2>/dev/null) in \
-	kosh | "$(bindir)/kosh") rm -f "$$link" ;; \
-	*) if [ -e "$$link" ] || [ -L "$$link" ]; then \
-		echo "Kept '$$link', which is not a link to kosh."; \
-	fi ;; \
-	esac
+	for name in koshkit $(INSTALL_MOOD_SYMLINKS); do \
+		link="$(DESTDIR)$(bindir)/$$name"; \
+		case $$(readlink "$$link" 2>/dev/null) in \
+		kosh | "$(bindir)/kosh") rm -f "$$link" || exit 1 ;; \
+		*) if [ -e "$$link" ] || [ -L "$$link" ]; then \
+			echo "Kept '$$link', which is not a link to kosh."; \
+		fi ;; \
+		esac; \
+	done
 	rm -f "$(DESTDIR)$(mandir)/kosh.1"
 	rm -f "$(DESTDIR)$(man5dir)/kosh.5"
 	rm -f "$(DESTDIR)$(man5dir)/kosh-switching.5"
 	rm -f "$(DESTDIR)$(bashcompdir)/kosh"
-	for mood in $(INSTALL_MOOD_SYMLINKS); do \
-		rm -f "$(DESTDIR)$(bindir)/$$mood"; \
-	done
 	echo "Removed kosh, its manual pages, and its bash completion from '$(DESTDIR)$(PREFIX)'."
 
 CLANG_TIDY ?= clang-tidy
 
 tidy:
 	echo "	CLANG_TIDY $(SOURCES)"
-	$(CLANG_TIDY) $(SOURCES) --header-filter='.*[.](cpp|hpp)$$' -- $(CXXFLAGS)
+	$(CLANG_TIDY) $(SOURCES) --header-filter='.*[.](cpp|hpp)$$' -- $(KOSH_CXXFLAGS)
 
 CLANG_FORMAT ?= clang-format
 

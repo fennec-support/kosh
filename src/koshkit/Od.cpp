@@ -646,8 +646,15 @@ Od::execute(const ExecContext               &ec,
     defer { close_input_descriptor(*input); };
 
     while (do_need_bytes()) {
-      let const read_count =
-          os::read_fd(input->descriptor, chunk, sizeof(chunk));
+      let const skip_remaining = skip_count - skipped_count;
+      let const dump_remaining = byte_limit - dumped_count;
+      usize read_size = sizeof(chunk);
+      if (skip_remaining < read_size &&
+          dump_remaining < read_size - skip_remaining)
+      {
+        read_size = static_cast<usize>(skip_remaining + dump_remaining);
+      }
+      let const read_count = os::read_fd(input->descriptor, chunk, read_size);
 
       if (!read_count.has_value()) {
         if (os::INTERRUPT_REQUESTED) return 130;

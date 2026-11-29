@@ -2229,7 +2229,6 @@ struct ScriptCursor
       if (!was_single_command_script_read) {
         read_next_file(context, chunk);
         single_command_script = steal(chunk.contents);
-        single_command_script.normalize_crlf_line_endings();
         chunk.contents                 = String{heap_allocator()};
         was_single_command_script_read = true;
       }
@@ -2254,8 +2253,8 @@ struct ScriptCursor
         return;
       }
 
+      line.normalize_crlf_line_endings();
       chunk.contents.append(line.view());
-      chunk.contents.normalize_crlf_line_endings();
 
       if (line.is_empty() || line.back() != '\n') return;
 
@@ -2783,7 +2782,6 @@ run_chunk(script_chunk        &chunk,
 {
   if (!chunk.should_analyze) return EXIT_FAILURE;
 
-  chunk.contents.normalize_crlf_line_endings();
   if (FLAG_LINT.is_enabled()) return lint.analyze(chunk, context, ast_arena);
   /* at this point: chunk.should_analyze is true, lint is off, and
      chunk.contents has its CRLF line endings normalized. */
@@ -2832,9 +2830,7 @@ should_exit_after_chunk(EvalContext        &context,
          (chunk.was_rejected && exit_code == SYNTAX_ERROR_STATUS &&
           cursor.is_reading_script_singly()) ||
          context.runtime_state().option_is_enabled(shell_option_id::Onecmd) ||
-         os::is_child_process() ||
-         (!FLAG_LINT.is_enabled() && FLAG_ERROR_EXIT.is_enabled() &&
-          exit_code != 0);
+         os::is_child_process();
 }
 
 wontreturn static fn
@@ -3324,6 +3320,9 @@ kosh_main(int argc, char **argv) -> int
       defer {
         if (should_push_root_frame) context.pop_root_source_frame();
       };
+
+      if (!input.should_read_commands_singly)
+        chunk.contents.normalize_crlf_line_endings();
 
       exit_code = koshka::run_chunk(chunk, context, ast_arena, lint,
                                     inherited.take_evaluation_mode());

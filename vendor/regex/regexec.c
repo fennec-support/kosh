@@ -471,6 +471,7 @@ typedef struct
   const char *str_byte;
   tre_tnfa_transition_t *state;
   int state_id;
+  tre_char_t prev_c;
   int next_c;
   regoff_t *tags;
   int *states_seen;
@@ -530,6 +531,7 @@ typedef struct tre_backtrack_struct
     stack->item.str_byte = (_str_byte);                                        \
     stack->item.state = (_state);                                              \
     stack->item.state_id = (_state_id);                                        \
+    stack->item.prev_c = prev_c;                                               \
     stack->item.next_c = (_next_c);                                            \
     for (i = 0; i < tnfa->num_tags; i++)                                       \
       stack->item.tags[i] = (_tags)[i];                                        \
@@ -545,6 +547,7 @@ typedef struct tre_backtrack_struct
     pos = stack->item.pos;                                                     \
     str_byte = stack->item.str_byte;                                           \
     state = stack->item.state;                                                 \
+    prev_c = stack->item.prev_c;                                               \
     next_c = stack->item.next_c;                                               \
     pos_add_next = str_byte - (const char *) string - pos;                     \
     for (i = 0; i < tnfa->num_tags; i++)                                       \
@@ -558,22 +561,16 @@ typedef struct tre_backtrack_struct
 #undef MIN
 #define MIN(a, b) ((a) <= (b) ? (a) : (b))
 
-/* Returns the byte count of the text at subject that repeats the
-   group_byte_count bytes at group, or -1. Under REG_ICASE a character also
-   matches its lower and upper case forms, as a literal does. */
-static regoff_t tre_match_backref(const tre_tnfa_t *tnfa, const char *group,
-                                  regoff_t group_byte_count,
-                                  const char *subject)
+/* Match a nonempty case-insensitive backreference. The byte length may differ
+   from the capture's, so retain the last character from the subject. */
+static regoff_t tre_match_icase_backref(const char *group,
+                                        regoff_t group_byte_count,
+                                        const char *subject, tre_char_t *last_c)
 {
   const char *group_end = group + group_byte_count;
   const char *cursor = subject;
 
-  if (!(tnfa->cflags & REG_ICASE))
-    return strncmp(group, subject, (size_t) group_byte_count) == 0
-               ? group_byte_count
-               : -1;
-
-  while (group < group_end) {
+  do {
     tre_char_t group_c, subject_c;
     int group_char_byte_count =
         tre_mbrtowc(&group_c, group, (size_t) (group_end - group), NULL);
@@ -584,8 +581,9 @@ static regoff_t tre_match_backref(const tre_tnfa_t *tnfa, const char *group,
         tre_toupper(group_c) != subject_c)
       return -1;
     group += group_char_byte_count;
+    *last_c = subject_c;
     cursor += subject_char_byte_count;
-  }
+  } while (group < group_end);
 
   return cursor - subject;
 }
@@ -751,7 +749,7 @@ retry: {
          of reading the next character, we match the back reference. */
       regoff_t so, eo;
       int bt = trans_i->u.backref;
-      regoff_t bt_len;
+      const char *group;
 
       /* Get the substring we need to match against. */
       {
@@ -764,30 +762,32 @@ retry: {
       }
       /* A group that took no part in the match matches nothing. */
       if (so < 0) goto backtrack;
-      bt_len = tre_match_backref(tnfa, (const char *) string + so, eo - so,
-                                 (const char *) string + pos);
-
-      if (bt_len >= 0) {
-        /* Back reference matched.  The backtracking stack restores
-           states_seen, so it holds one more than the position of the last
-           empty match of each state on the current path, and an empty match
-           that repeats there loops. */
-        if (bt_len == 0) empty_br_match = 1;
-        if (empty_br_match && states_seen[trans_i->state_id] == pos + 1) {
-          goto backtrack;
-        }
-
-        states_seen[trans_i->state_id] = empty_br_match ? (int) pos + 1 : 0;
-
-        /* Advance in input string and resync `prev_c', `next_c'
-           and pos. */
-        pos += bt_len;
+      group = (const char *) string + so;
+      empty_br_match = so == eo;
+      if (empty_br_match) {
+        /* An empty match preserves both characters at the boundary. */
+        if (states_seen[trans_i->state_id] == pos + 1) goto backtrack;
+      } else if (tnfa->cflags & REG_ICASE) {
+        tre_char_t last_c;
+        regoff_t len = tre_match_icase_backref(group, eo - so,
+                                               (const char *) string + pos,
+                                               &last_c);
+        if (len < 0) goto backtrack;
+        pos += len;
         str_byte = (const char *) string + pos;
+        next_c = last_c;
         pos_add_next = 0;
         GET_NEXT_WCHAR();
       } else {
-        goto backtrack;
+        regoff_t len = eo - so;
+        if (strncmp(group, (const char *) string + pos, (size_t) len) != 0)
+          goto backtrack;
+        regoff_t end = pos + len;
+        do {
+          GET_NEXT_WCHAR();
+        } while (pos < end);
       }
+      states_seen[trans_i->state_id] = empty_br_match ? (int) pos + 1 : 0;
     } else {
       /* Check for end of string. */
       if (next_c == L'\0') goto backtrack;

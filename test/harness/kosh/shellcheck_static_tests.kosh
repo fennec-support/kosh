@@ -147,3 +147,11 @@ test_array_element_operands() {
   [[ a[$i] -eq 2 && a[i+1] -gt 2 && h['a b'] -eq 4 && 3 -eq "a[$i]+1" ]]
   [ "a[1]" -eq 2 ]
 }
+
+count_echo_output() {
+  local value
+  for value in '' 'é'; do
+    echo "$value" | wc -c
+    echo "$value" | wc -m
+  done
+}

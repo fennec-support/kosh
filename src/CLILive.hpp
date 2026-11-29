@@ -119,12 +119,12 @@ struct live_view_input
   usize                  key_count{0};
 };
 
-/* ordinary bytes and supported escape-sequence keys are appended to input.
-   unsupported sequences are discarded. an incomplete sequence ends decoding. */
-fn
-decode_live_view_keys(const char      *bytes,
-                      usize            byte_count,
-                      live_view_input &input) wontthrow -> void;
+struct live_key_buffer
+{
+  char  bytes[live_view_input::CAPACITY];
+  usize count{0};
+  u64   deadline_nanoseconds{0};
+};
 
 class LiveView
 {
@@ -181,6 +181,7 @@ private:
   const ExecContext        &m_ec;
   live_view_options         m_options;
   LiveViewScroll            m_scroll;
+  live_key_buffer           m_key_buffer;
   os::descriptor            m_output_fd;
   os::descriptor            m_input_fd;
   u64                       m_sample_interval_nanoseconds{0};

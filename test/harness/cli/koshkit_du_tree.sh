@@ -24,27 +24,27 @@ make_file t/x1 1
 make_file t/x2 1
 
 echo "--- tree ---"
-"$BIN" -c 'koshkit du --tree t' | mask_sizes
+"$BIN" -c 'koshkit du --tree t' >tree.out || exit 1
+mask_sizes <tree.out
 echo "--- tree sizes match the flat listing ---"
 flat_total=$("$BIN" -c 'koshkit du -s t' | cut -f 1 -d ' ')
-tree_total=$("$BIN" -c 'koshkit du --tree t' | head -n 1 | sed 's/^ *//' |
-  cut -f 1 -d ' ')
+tree_total=$(head -n 1 tree.out | sed 's/^ *//' | cut -f 1 -d ' ')
 if [ "$flat_total" = "$tree_total" ]; then
   echo "tree-root-size=matched"
 else
   echo "tree-root-size=wrong"
 fi
 flat_big=$("$BIN" -c 'koshkit du t/a/b/big' | cut -f 1 -d ' ')
-tree_big=$("$BIN" -c 'koshkit du --tree t' | grep ' big$' | sed 's/^ *//' |
-  cut -f 1 -d ' ')
+tree_big=$(grep ' big$' tree.out | sed 's/^ *//' | cut -f 1 -d ' ')
 if [ "$flat_big" = "$tree_big" ]; then
   echo "tree-leaf-size=matched"
 else
   echo "tree-leaf-size=wrong"
 fi
 echo "--- tree human sizes ---"
-"$BIN" -c 'koshkit du -h --tree t' | mask_sizes
-if "$BIN" -c 'koshkit du -h --tree t' | head -n 1 | grep -q '[KMG] '; then
+"$BIN" -c 'koshkit du -h --tree t' >human.out || exit 1
+mask_sizes <human.out
+if head -n 1 human.out | grep -q '[KMG] '; then
   echo "tree-human=yes"
 else
   echo "tree-human=no"
@@ -58,8 +58,9 @@ echo "--- tree operands ---"
 (cd t && "$BIN" -c 'koshkit du --tree .') | mask_sizes
 (cd t && "$BIN" -c 'koshkit du --tree ./a/') | mask_sizes
 echo "--- top-largest ---"
-"$BIN" -c 'koshkit du -T t' | mask_sizes
-if "$BIN" -c 'koshkit du -T t' | head -n 1 | grep -q '[KMG] '; then
+"$BIN" -c 'koshkit du -T t' >top.out || exit 1
+mask_sizes <top.out
+if head -n 1 top.out | grep -q '[KMG] '; then
   echo "top-human=yes"
 else
   echo "top-human=no"
@@ -101,8 +102,9 @@ while [ "$i" -le 25 ]; do
   make_file "ties/$(printf 'n%02d' "$i")" 1
   i=$((i + 1))
 done
-"$BIN" -c 'koshkit du -T ties' | mask_sizes | sed -n '2p;3p;21p'
-printf 'ties-lines=%s\n' "$("$BIN" -c 'koshkit du -T ties' | wc -l | tr -d ' ')"
+"$BIN" -c 'koshkit du -T ties' >ties.out || exit 1
+mask_sizes <ties.out | sed -n '2p;3p;21p'
+printf 'ties-lines=%s\n' "$(wc -l <ties.out | tr -d ' ')"
 echo "--- top-largest operands ---"
 (cd t && "$BIN" -c 'koshkit du -T .') | mask_sizes | head -n 3
 "$BIN" -c 'koshkit du -T t/a t/c' | mask_sizes

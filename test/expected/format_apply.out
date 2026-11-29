@@ -60,7 +60,8 @@ case x in
 esac
 
 [ -n "$x" ] # keep
-[ -f x ] 2>/dev/null
+[ -f x 2>/dev/null ]
+[ -n >out value ]
 2>/dev/null [ -n x ]
 printf err >&2
 exec 3>&1

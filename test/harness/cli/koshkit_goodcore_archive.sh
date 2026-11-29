@@ -42,10 +42,19 @@ debuggers=$work/debuggers
 mkdir -p "$extracted" "$debuggers"
 tar -xf "$uncompressed" -C "$extracted"
 extracted=$(cd "$extracted" && pwd -P)
-for debugger in gdb lldb; do
-  printf '#!/bin/sh\nprintf "%%s\\n" "$@"\n' >"$debuggers/$debugger"
-  chmod +x "$debuggers/$debugger"
-done
+printf '#!/bin/sh\nprintf "%%s\\n" "$@"\n' >"$debuggers/gdb"
+cat >"$debuggers/lldb" <<'EOF'
+#!/bin/sh
+pwd -P
+printf '%s\n' "$@"
+# The archive contains a synthetic core; inspect the pre-target command alone.
+if [ -n "$REAL_LLDB" ]; then
+  status=$("$REAL_LLDB" --no-lldbinit --batch "$1" "$2" -o 'platform status') || exit 1
+  sysroot=$(printf '%s\n' "$status" | sed -n 's/^ *Sysroot: //p' | tail -n 1)
+  [ -n "$sysroot" ] && [ "$(CDPATH= cd -- "$sysroot" && pwd -P)" = "$EXPECTED_SYSROOT" ] || exit 1
+fi
+EOF
+chmod +x "$debuggers/gdb" "$debuggers/lldb"
 PATH="$(cd "$debuggers" && pwd -P):$PATH" \
   "$extracted/debug-gdb.sh" 'argument with spaces' "single'quote" '' \
   >"$work/gdb-arguments"
@@ -55,10 +64,11 @@ printf '%s\n' -ex "set sysroot $extracted/root" \
   'argument with spaces' "single'quote" '' >"$work/expected-gdb"
 cmp "$work/gdb-arguments" "$work/expected-gdb"
 printf 'gdb-launcher-arguments=%s\n' "$?"
+REAL_LLDB=$(command -v lldb) EXPECTED_SYSROOT=$extracted/root \
 PATH="$(cd "$debuggers" && pwd -P):$PATH" \
   "$extracted/debug-lldb.sh" 'argument with spaces' "single'quote" '' \
-  >"$work/lldb-arguments"
-printf '%s\n' -O "platform select host --sysroot '$extracted/root'" \
+  >"$work/lldb-arguments" || exit 1
+printf '%s\n' "$extracted" -O 'platform select host --sysroot ./root' \
   --core "$extracted/dump/core" "$extracted/root/${executable#/}" \
   'argument with spaces' "single'quote" '' >"$work/expected-lldb"
 cmp "$work/lldb-arguments" "$work/expected-lldb"

@@ -139,14 +139,40 @@ Readonly::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
     LOG(All, "readonly marking '%.*s' against later assignment",
         static_cast<int>(parts.get_name().length), parts.get_name().data);
 
-    if (parts.get_value().has_value())
-      cxt.set_shell_variable(parts.get_name(), *parts.get_value());
+    let name = parts.get_name();
+    Maybe<String> resolved;
+    if (cxt.variable_store().attributes().is_nameref(name)) {
+      resolved = cxt.resolve_nameref_base_for_write(name);
+      name = resolved->view();
+    }
 
-    if (cxt.variable_store().attributes().is_nameref(parts.get_name())) rarely {
-      cxt.variable_store().attributes().mark_readonly(
-          cxt.resolve_nameref_base_for_write(parts.get_name()));
-    } else
-      cxt.variable_store().attributes().mark_readonly(parts.get_name());
+    if (FLAG_READONLY_ASSOCIATIVE.is_enabled() || FLAG_READONLY_INDEXED.is_enabled()) {
+      let const is_associative = FLAG_READONLY_ASSOCIATIVE.is_enabled();
+      if (cxt.is_array_variable(name) && is_associative != cxt.is_associative_array(name)) {
+        report_soft_builtin_error(ec, cxt, get_operand_location(ec, operand_locations, i),
+                                  "Unable to change the array type of '" + name + "'");
+        has_error = true;
+        continue;
+      }
+      if (!cxt.is_array_variable(name)) {
+        let const scalar = cxt.get_variable_value(name);
+        if (is_associative) {
+          cxt.declare_associative_array(name);
+        } else {
+          let values = ArrayList<String>{heap_allocator()};
+          if (scalar.has_value()) values.push_managed(scalar->view());
+          cxt.set_indexed_array(name, steal(values));
+        }
+        if (!scalar.has_value() && !parts.get_value().has_value()) {
+          cxt.variable_store().attributes().mark_declared(name);
+        }
+      }
+      if (parts.get_value().has_value())
+        cxt.assign_array_element(name, "0", *parts.get_value(), assignment_update_mode::Replace);
+    } else if (parts.get_value().has_value()) {
+      cxt.set_shell_variable(parts.get_name(), *parts.get_value());
+    }
+    cxt.variable_store().attributes().mark_readonly(name);
   }
 
   return has_error ? 1 : 0;

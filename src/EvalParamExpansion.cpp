@@ -76,6 +76,40 @@ source_location_for_subview(const SourceLocation *source_location,
                                            source_location_offset);
 }
 
+fn
+find_substring_length_separator(StringView body) throws -> usize
+{
+  usize paren_depth    = 0;
+  usize question_depth = 0;
+
+  for (usize i = 0; i < body.length; i++) {
+    let const after = skip_arithmetic_source_group(body, i);
+    if (!after.has_value()) return body.length;
+    if (*after != i) {
+      i = *after - 1;
+      continue;
+    }
+
+    let const character = body[i];
+
+    if (character == '(') {
+      paren_depth++;
+    } else if (character == ')' && paren_depth > 0) {
+      paren_depth--;
+    } else if (character == '?' && paren_depth == 0) {
+      question_depth++;
+    } else if (character == ':' && paren_depth == 0) {
+      if (question_depth > 0) {
+        question_depth--;
+      } else {
+        return i;
+      }
+    }
+  }
+
+  return body.length;
+}
+
 struct substring_operands
 {
   i64        offset;
@@ -799,7 +833,7 @@ private:
   fn
   expand_plain_parameter() throws -> void;
   fn
-  expand_arithmetic(bool is_bracket_form) throws -> void;
+  expand_arithmetic(StringView inner, usize end_position, bool is_bracket_form) throws -> void;
   fn
   expand_command_substitution() throws -> void;
   fn
@@ -1613,16 +1647,14 @@ EvalContext::ModifierWordExpander::scan_arithmetic_body(
 
 fn
 EvalContext::ModifierWordExpander::expand_arithmetic(
-    bool is_bracket_form) throws -> void
+    StringView inner, usize end_position, bool is_bracket_form) throws -> void
 {
   m_context.enter_parameter_expansion();
   defer { m_context.leave_parameter_expansion(); };
 
-  usize     j              = 0;
-  let const inner          = scan_arithmetic_body(is_bracket_form, j);
   let       inner_location = SourceLocation{};
   let const inner_source   = m_word.substring_of_length(
-      m_index + (is_bracket_form ? 2 : 3), inner.count());
+      m_index + (is_bracket_form ? 2 : 3), inner.length);
 
   try {
     emit_run(m_context.evaluate_arithmetic_text(
@@ -1637,7 +1669,7 @@ EvalContext::ModifierWordExpander::expand_arithmetic(
     throw;
   }
 
-  m_index = j - 1;
+  m_index = end_position - 1;
 }
 
 fn
@@ -1750,15 +1782,17 @@ EvalContext::ModifierWordExpander::expand_dollar() throws -> void
     usize j                = 0;
     bool  was_closed_early = false;
 
-    scan_arithmetic_body(false, j, &was_closed_early);
+    let const inner = scan_arithmetic_body(false, j, &was_closed_early);
 
     if (was_closed_early) {
       expand_command_substitution();
     } else {
-      expand_arithmetic(false);
+      expand_arithmetic(inner.view(), j, false);
     }
   } else if (next == '[' && state.bash_additions_enabled()) {
-    expand_arithmetic(true);
+    usize end_position = 0;
+    let const inner = scan_arithmetic_body(true, end_position);
+    expand_arithmetic(inner.view(), end_position, true);
   } else if (next == '(') {
     expand_command_substitution();
   } else if (next == '?' || next == '@' || next == '*' || next == '#' ||
@@ -3544,33 +3578,6 @@ EvalContext::apply_parameter_expansion(
 }
 
 fn
-find_substring_length_separator(StringView body) wontthrow -> usize
-{
-  usize paren_depth    = 0;
-  usize question_depth = 0;
-
-  for (usize i = 0; i < body.length; i++) {
-    let const character = body[i];
-
-    if (character == '(') {
-      paren_depth++;
-    } else if (character == ')' && paren_depth > 0) {
-      paren_depth--;
-    } else if (character == '?' && paren_depth == 0) {
-      question_depth++;
-    } else if (character == ':' && paren_depth == 0) {
-      if (question_depth > 0) {
-        question_depth--;
-      } else {
-        return i;
-      }
-    }
-  }
-
-  return body.length;
-}
-
-fn
 EvalContext::get_variable_value_checked(StringView name) const throws
     -> Maybe<String>
 {
@@ -3613,30 +3620,27 @@ EvalContext::apply_substring_to_value(
       offset >= 0 && (!requested_length.has_value() || *requested_length >= 0);
 
   if (is_forward_window) {
-    let const requested_offset = static_cast<usize>(offset);
-    let const start_limit =
-        requested_offset < value.length ? requested_offset : value.length;
+    let const start_limit = static_cast<u64>(offset) < value.length
+                                ? static_cast<usize>(offset) : value.length;
     let const remaining_length = value.length - start_limit;
     let       window_limit     = start_limit;
 
     if (requested_length.has_value()) {
-      let const window_length = static_cast<usize>(*requested_length);
-
-      window_limit +=
-          window_length < remaining_length ? window_length : remaining_length;
+      window_limit += static_cast<u64>(*requested_length) < remaining_length
+                          ? static_cast<usize>(*requested_length) : remaining_length;
     }
 
     let const window_charset =
         get_glob_charset_for(value.substring_of_length(0, window_limit));
     let const start_position =
         window_charset == glob_charset::Utf8
-            ? get_byte_position_after(value, 0, static_cast<usize>(offset))
+            ? get_byte_position_after(value, 0, start_limit)
             : start_limit;
     let const end_position =
         !requested_length.has_value() ? value.length
         : window_charset == glob_charset::Utf8
             ? get_byte_position_after(value, start_position,
-                                      static_cast<usize>(*requested_length))
+                                      window_limit - start_limit)
             : window_limit;
 
     return String{scratch_allocator(),
@@ -3823,34 +3827,13 @@ EvalContext::join_list_slice(substring_bounds         bounds,
 }
 
 static fn
-find_replacement_separator(StringView body) wontthrow -> usize
+find_replacement_separator(StringView body) throws -> usize
 {
-  char quote = 0;
-
   for (usize i = 0; i < body.length; i++) {
-    let const character = body[i];
-
-    if (quote == '\'') {
-      if (character == '\'') quote = 0;
-      continue;
-    }
-
-    if (character == '\\') {
-      i++;
-      continue;
-    }
-
-    if (quote == '"') {
-      if (character == '"') quote = 0;
-      continue;
-    }
-
-    if (character == '\'' || character == '"') {
-      quote = character;
-      continue;
-    }
-
-    if (character == '/') return i;
+    if (body[i] == '/') return i;
+    let const after = skip_arithmetic_source_group(body, i);
+    if (!after.has_value()) return body.length;
+    if (*after > i) i = *after - 1;
   }
 
   return body.length;
@@ -4941,7 +4924,7 @@ analyze_word_routes(StringView          text,
       routes |= reference_type::ROUTE_POSITIONAL_DECLARE;
 
     let const is_positional_at_op =
-        length > 2 && text[1] == '@' &&
+        length == 3 && text[1] == '@' &&
         (text[2] == 'Q' || text[2] == 'E' || text[2] == 'U' || text[2] == 'L' ||
          text[2] == 'u' || text[2] == 'P' || text[2] == 'K' || text[2] == 'k' ||
          text[2] == 'a');
@@ -4976,8 +4959,8 @@ analyze_word_routes(StringView          text,
     if (name_end + 3 < length && is_list_subscript_at(text, name_end)) {
       let const field_modifier_op = text[name_end + 3];
       let const at_transform_op =
-          field_modifier_op == '@' && name_end + 4 < length ? text[name_end + 4]
-                                                            : '\0';
+          field_modifier_op == '@' && name_end + 5 == length ? text[name_end + 4]
+                                                             : '\0';
       let const is_mapped_at_op =
           at_transform_op == 'Q' || at_transform_op == 'E' ||
           at_transform_op == 'U' || at_transform_op == 'L' ||

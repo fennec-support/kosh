@@ -2045,6 +2045,11 @@ AnalysisContext::note_variable_occurrence(
 
   if (symbol_records == nullptr) return;
 
+  if (has_inherited_function_path) {
+    functions.records[function_definition_index].inherited_reference_indices
+        .push_in_order(occurrence_index);
+  }
+
   symbol_records->variable_occurrences.push(variable_occurrence_record{
       String{heap_allocator(), name},
       location.position, location.length,
@@ -2088,33 +2093,36 @@ AnalysisContext::apply_called_function(
   }
 
   if (symbol_records != nullptr) {
-    for (usize occurrence_index = definition.occurrence_start;
-         occurrence_index < definition.occurrence_end; occurrence_index++)
-    {
+    for (let const occurrence_index : definition.inherited_reference_indices) {
       let &occurrence = symbol_records->variable_occurrences[occurrence_index];
-
-      if (occurrence.kind != variable_occurrence_kind::Reference ||
-          occurrence.function_definition_index !=
-              *selected_definition_index.value() ||
-          !occurrence.has_inherited_function_path)
-      {
-        continue;
-      }
-
-      if (active_function_definition_index != NO_ACTIVE_FUNCTION_DEFINITION) {
-        occurrence.function_definition_index = active_function_definition_index;
-        continue;
-      }
-
       let const *state = occurrences.find(occurrence.name.view());
 
-      if (state != nullptr && state->is_definitely_set) {
-        occurrence.has_resolved_function_path = true;
+      let const should_inherit =
+          active_function_definition_index != NO_ACTIVE_FUNCTION_DEFINITION &&
+          (state == nullptr || state->has_inherited_path);
 
+      if (should_inherit)
+      {
+        let &indices = functions.records[active_function_definition_index]
+                           .inherited_reference_indices;
+        let const position = indices.lower_bound(occurrence_index);
+
+        if (position == indices.count() ||
+            indices[position] != occurrence_index)
+        {
+          indices.insert_at(position, occurrence_index);
+        }
+      }
+
+      if (state != nullptr) {
         for (let const assignment_index : state->assignment_indices)
           symbol_records->variable_occurrences[assignment_index].is_unused =
               false;
-      } else {
+      }
+
+      if (state != nullptr && state->is_definitely_set) {
+        occurrence.has_resolved_function_path = true;
+      } else if (!should_inherit) {
         occurrence.has_unresolved_function_path = true;
       }
     }
@@ -2842,6 +2850,7 @@ expressions::internal::analyze_followed_source(
   child_options.should_silence_unresolved_commands =
       actx.effects.should_silence_unresolved_commands;
   child_options.source_start_position = 0;
+  child_options.display_source        = {};
 
   analyze_ast(ast, contents->view(), actx.functions.defined,
               actx.functions.aliases, actx.eval_context, child_options,

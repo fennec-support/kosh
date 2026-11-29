@@ -327,8 +327,11 @@ unset_spaced_key="a b"
 unset 'unset_spaced[$unset_spaced_key]'
 echo "assoc-unset-spaced=[${unset_spaced["a b"]+set}]"
 declare -A unset_once=([foo]=value)
-unset 'unset_once[$(printf hit >&2; printf foo)]'
-echo "assoc-unset-once=[${unset_once[foo]+set}]"
+unset_markers=$(mktemp) || exit 1
+unset 'unset_once[$(printf x >> "$unset_markers"; printf foo)]'
+markers=$(< "$unset_markers")
+echo "assoc-unset-once=[${unset_once[foo]+set}] expansions=${#markers}"
+rm -f "$unset_markers"
 declare -aA invalid_both 2>/dev/null
 printf 'declare-both=%s\n' "$?"
 declare -ai int_literal=(1+1 "" x)

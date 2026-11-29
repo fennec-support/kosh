@@ -436,7 +436,6 @@ append_core_dump_report(String   &output,
 
 constexpr i64   DEFAULT_LOG_ENTRY_COUNT = 5;
 constexpr usize MAGIC_BYTE_COUNT        = 8;
-constexpr usize FORMAT_BATCH_COUNT      = 64;
 
 constexpr StringView LOG_DIRECTORIES[] = {
     "/var/log",       "/var/log/journal", "/run/log/journal",
@@ -545,35 +544,45 @@ struct format_probe
   char           bytes[MAGIC_BYTE_COUNT]{};
 };
 
-/* memory: an ArrayList of log_entry, one name String, and one Path per child,
-           all in allocator. probes[] lives on the stack. do_flush_probes()
-           closes each descriptor after its read.
-   time:   one list_directory_status() call, O(n) for the n children, one
-           open_file_descriptor() call per file, and one batched read per
-           FORMAT_BATCH_COUNT opened files plus one for the rest. at most
-           FORMAT_BATCH_COUNT descriptors are open at once. make_sorted()
-           adds O(n log n). */
 fn
 collect_log_entries(StringView directory, Allocator allocator) throws
-    -> SortedArrayList<log_entry, NewestNamedEntryComparator>
+    -> ArrayList<log_entry>
 {
   let       entries  = ArrayList<log_entry>{allocator};
   let const children = os::list_directory_status(directory, allocator);
 
-  if (!children.has_value()) {
-    return SortedArrayList<log_entry, NewestNamedEntryComparator>{
-        allocator, NewestNamedEntryComparator{}};
-  }
+  if (!children.has_value()) return entries;
 
   entries.reserve(children->count());
 
-  format_probe probes[FORMAT_BATCH_COUNT]{};
+  for (usize index = 0; index < children->count(); index++) {
+    let const &child_entry = (*children)[index];
+
+    if (!child_entry.has_status) continue;
+
+    let const &child      = child_entry.child;
+    let entry = log_entry{};
+
+    entry.name              = child.name.clone_to(allocator);
+    entry.size              = child_entry.status.size;
+    entry.modification_time = child_entry.status.modification_time;
+
+    let const is_directory =
+        os::file_type_letter(child_entry.status.mode) == 'd';
+
+    entry.format_label =
+        is_directory ? StringView{"directory"} : StringView{"unreadable"};
+    entries.push(steal(entry));
+  }
+
+  entries.sort(NewestNamedEntryComparator{});
+  format_probe probes[DEFAULT_LOG_ENTRY_COUNT]{};
   usize        probe_count = 0;
   let          batch       = os::Batch{allocator};
   let          results     = ArrayList<os::batch_result>{allocator};
 
-  batch.reserve(FORMAT_BATCH_COUNT);
-  results.reserve(FORMAT_BATCH_COUNT);
+  batch.reserve(DEFAULT_LOG_ENTRY_COUNT);
+  results.reserve(DEFAULT_LOG_ENTRY_COUNT);
 
   let const do_flush_probes = [&]() throws -> void {
     batch.clear();
@@ -599,29 +608,12 @@ collect_log_entries(StringView directory, Allocator allocator) throws
     probe_count = 0;
   };
 
-  for (usize index = 0; index < children->count(); index++) {
-    let const &child_entry = (*children)[index];
-
-    if (!child_entry.has_status) continue;
-
-    let const &child      = child_entry.child;
+  for (usize index = 0; index < entries.count() && index < DEFAULT_LOG_ENTRY_COUNT; index++) {
+    if (entries[index].format_label == "directory") continue;
     let        child_path = Path{directory, allocator};
 
-    child_path.append(child.name.view());
+    child_path.append(entries[index].name.view());
 
-    let entry = log_entry{};
-
-    entry.name              = child.name.clone_to(allocator);
-    entry.size              = child_entry.status.size;
-    entry.modification_time = child_entry.status.modification_time;
-
-    let const is_directory =
-        os::file_type_letter(child_entry.status.mode) == 'd';
-
-    entry.format_label =
-        is_directory ? StringView{"directory"} : StringView{"unreadable"};
-    entries.push(steal(entry));
-    if (is_directory) continue;
 
     let const opened = os::open_file_descriptor(
         child_path.text(), os::file_open_mode::ReadNonblocking);
@@ -632,14 +624,13 @@ collect_log_entries(StringView directory, Allocator allocator) throws
        descriptor that probes[probe_count] owns until do_flush_probes() closes
        it. */
     probes[probe_count].descriptor     = *opened;
-    probes[probe_count].entry_position = entries.count() - 1;
+    probes[probe_count].entry_position = index;
     probe_count++;
-    if (probe_count == FORMAT_BATCH_COUNT) do_flush_probes();
   }
 
   if (probe_count != 0) do_flush_probes();
 
-  return steal(entries).make_sorted(NewestNamedEntryComparator{});
+  return entries;
 }
 
 constexpr StringView EVENT_LOG_NAMES[]            = {"System", "Application"};

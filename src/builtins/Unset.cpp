@@ -83,10 +83,11 @@ Unset::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
       do_try_unset(i, [&] {
         let const was_generated = cxt.is_generated_nameref(name.view());
 
-        if (!cxt.is_readonly(name.view())) {
-          cxt.variable_store().attributes().set(
-              name.view(), variable_attribute::Nameref, false);
-        }
+        if (cxt.is_readonly(name.view()))
+          throw Error{"Unable to unset '" + name + "' because it is read only"};
+
+        cxt.variable_store().attributes().set(
+            name.view(), variable_attribute::Nameref, false);
 
         cxt.unset_shell_variable(name);
         if (was_generated) {

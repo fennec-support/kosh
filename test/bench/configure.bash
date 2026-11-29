@@ -549,6 +549,7 @@ main() {
     printf '%s\n' "----------------------------------------------------------------"
     printf 'configure complete: %d passed, %d failed, %d work units\n' \
         "$PASS_COUNT" "$FAIL_COUNT" "$WORK_UNITS"
+    (( FAIL_COUNT == 0 ))
 }
 
 main

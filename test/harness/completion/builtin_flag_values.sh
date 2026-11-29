@@ -48,7 +48,7 @@ echo "== debug logging levels:"
 echo "== debug logging joined form:"
 "$BIN" --debug-complete-at 'kosh --debug-logging=de' </dev/null
 echo "== every signal flag uses the platform table:"
-signal_name=$("$BIN" --debug-complete-at 'kill -s ' </dev/null | tail -n 1 |
+signal_name=$(printf '%s\n' "$signal_names" | tail -n 1 |
   sed -e 's/^(candidate "//' -e 's/")$//')
 signal_prefix=$(printf '%s' "$signal_name" | cut -c1-2)
 agreement=yes

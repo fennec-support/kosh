@@ -28,7 +28,9 @@
 #include <sys/event.h>
 #endif
 
-#if K_PLATFORM_ISNT K_LINUX
+#if K_PLATFORM_IS K_LINUX
+#include <utmp.h>
+#else
 #include <utmpx.h>
 #endif
 
@@ -830,12 +832,6 @@ gid_to_groupname(u32 gid) throws -> Maybe<String>
 fn
 username_to_uid(StringView username) throws -> Maybe<u32>
 {
-  if (let const current = get_current_user();
-      current.has_value() && current->view() == username)
-  {
-    return static_cast<u32>(get_real_user_id());
-  }
-
   let const      name = String{heap_allocator(), username};
   struct passwd  entry{};
   struct passwd *result = nullptr;
@@ -1049,12 +1045,6 @@ gid_to_groupname(u32 gid) throws -> Maybe<String>
 fn
 username_to_uid(StringView username) throws -> Maybe<u32>
 {
-  if (let const current = get_current_user();
-      current.has_value() && current->view() == username)
-  {
-    return static_cast<u32>(get_real_user_id());
-  }
-
   return lookup_id_by_name("/etc/passwd", username, 2);
 }
 
@@ -1158,20 +1148,85 @@ get_user_group_ids(u32 user_id, Allocator allocator) throws
 }
 #endif
 
-#if K_PLATFORM_IS K_LINUX
-fn
-logged_in_users() throws -> ArrayList<user_session>
+static fn
+selected_session_kind(int type, u32 record_mask) wontthrow
+    -> Maybe<session_record_kind>
 {
+  session_record_kind kind;
+
+  switch (type) {
+  case USER_PROCESS: kind = session_record_kind::User; break;
+  case BOOT_TIME: kind = session_record_kind::Boot; break;
+  case DEAD_PROCESS: kind = session_record_kind::Dead; break;
+  case LOGIN_PROCESS: kind = session_record_kind::Login; break;
+  case INIT_PROCESS: kind = session_record_kind::Init; break;
+#ifdef RUN_LVL
+  case RUN_LVL: kind = session_record_kind::RunLevel; break;
+#endif
+  case NEW_TIME: kind = session_record_kind::TimeChange; break;
+  default: return None;
+  }
+
+  if ((record_mask & (1u << static_cast<u8>(kind))) == 0) return None;
+
+  return kind;
+}
+
+static fn
+read_session_terminal_status(user_session &session, time_t now) wontthrow -> void
+{
+  let line = session.terminal.view();
+
+  if (line.starts_with("/dev/")) line = line.substring(5);
+  if (line.is_empty() || line.data[0] == '/') {
+    return;
+  }
+
+  for (usize offset = 0; offset < line.length;) {
+    if (line.next_line(offset, '/') == "..") return;
+  }
+
+  constexpr char prefix[] = "/dev/";
+  char           path[PATH_MAX];
+  if (line.length > sizeof(path) - sizeof(prefix)) return;
+  memcpy(path, prefix, sizeof(prefix) - 1);
+  memcpy(path + sizeof(prefix) - 1, line.data, line.length);
+  path[sizeof(prefix) - 1 + line.length] = '\0';
+
+  struct stat info{};
+  if (::stat(path, &info) != 0 || !S_ISCHR(info.st_mode)) {
+    return;
+  }
+
+  session.message_status = (info.st_mode & S_IWGRP) != 0 ? '+' : '-';
+  if (info.st_atime > 0 && now >= info.st_atime) {
+    session.idle_seconds = static_cast<i64>(now - info.st_atime);
+  }
+}
+
+fn
+logged_in_users(u32 record_mask, bool include_terminal_status) throws
+    -> ArrayList<user_session>
+{
+  let result = ArrayList<user_session>{heap_allocator()};
+  let const now = include_terminal_status ? ::time(nullptr) : time_t{-1};
+
+#if K_PLATFORM_IS K_LINUX
+#if K_ARCH_IS K_ARM64
+  static constexpr usize UTMP_RECORD_BYTE_COUNT = 400;
+  static constexpr usize UTMP_TIME_OFFSET       = 344;
+  using utmp_seconds = i64;
+#else
   static constexpr usize UTMP_RECORD_BYTE_COUNT = 384;
+  static constexpr usize UTMP_TIME_OFFSET       = 340;
+  using utmp_seconds = i32;
+#endif
   static constexpr usize UTMP_PID_OFFSET        = 4;
   static constexpr usize UTMP_LINE_OFFSET       = 8;
   static constexpr usize UTMP_LINE_BYTE_COUNT   = 32;
   static constexpr usize UTMP_USER_OFFSET       = 44;
   static constexpr usize UTMP_USER_BYTE_COUNT   = 32;
-  static constexpr usize UTMP_TIME_OFFSET       = 340;
-  static constexpr i16   UTMP_USER_PROCESS      = 7;
 
-  let result   = ArrayList<user_session>{heap_allocator()};
   let contents = Path{"/run/utmp"}.read_entire_file();
 
   if (!contents.has_value()) {
@@ -1185,11 +1240,14 @@ logged_in_users() throws -> ArrayList<user_session>
   for (usize offset = 0; offset + UTMP_RECORD_BYTE_COUNT <= records.length;
        offset += UTMP_RECORD_BYTE_COUNT)
   {
-    i16 type          = 0;
-    i32 session_pid   = 0;
-    i32 login_seconds = 0;
+    i16          type          = 0;
+    i32          session_pid   = 0;
+    utmp_seconds login_seconds = 0;
 
     memcpy(&type, records.data + offset, sizeof(type));
+    let const kind = selected_session_kind(type, record_mask);
+    if (!kind.has_value()) continue;
+
     memcpy(&session_pid, records.data + offset + UTMP_PID_OFFSET,
            sizeof(session_pid));
     memcpy(&login_seconds, records.data + offset + UTMP_TIME_OFFSET,
@@ -1198,12 +1256,12 @@ logged_in_users() throws -> ArrayList<user_session>
     let const *user = records.data + offset + UTMP_USER_OFFSET;
     let const *line = records.data + offset + UTMP_LINE_OFFSET;
 
-    if (type != UTMP_USER_PROCESS || user[0] == '\0') {
-      continue;
-    }
-    if (session_pid > 0 && ::kill(session_pid, 0) != 0 && errno == ESRCH) {
-      LOG(Debug, "skipping the utmp record of the exited pid %d", session_pid);
-      continue;
+    if (*kind == session_record_kind::User) {
+      if (user[0] == '\0') continue;
+      if (session_pid > 0 && ::kill(session_pid, 0) != 0 && errno == ESRCH) {
+        LOG(Debug, "skipping the utmp record of the exited pid %d", session_pid);
+        continue;
+      }
     }
 
     result.push(user_session{
@@ -1212,24 +1270,22 @@ logged_in_users() throws -> ArrayList<user_session>
         String{heap_allocator(),
                StringView{line, strnlen(line, UTMP_LINE_BYTE_COUNT)}},
         static_cast<i64>(login_seconds),
+        *kind,
+        session_pid,
     });
   }
 
-  return result;
-}
 #else
-fn
-logged_in_users() throws -> ArrayList<user_session>
-{
-  let result = ArrayList<user_session>{heap_allocator()};
-
   setutxent();
   defer { endutxent(); };
 
   const struct utmpx *entry;
 
   while ((entry = getutxent()) != nullptr) {
-    if (entry->ut_type != USER_PROCESS || entry->ut_user[0] == '\0') {
+    let const kind = selected_session_kind(entry->ut_type, record_mask);
+    if (!kind.has_value() ||
+        (*kind == session_record_kind::User && entry->ut_user[0] == '\0'))
+    {
       continue;
     }
     let const user_length = strnlen(entry->ut_user, sizeof(entry->ut_user));
@@ -1239,12 +1295,22 @@ logged_in_users() throws -> ArrayList<user_session>
         String{heap_allocator(), StringView{entry->ut_user, user_length}},
         String{heap_allocator(), StringView{entry->ut_line, line_length}},
         static_cast<i64>(entry->ut_tv.tv_sec),
+        *kind,
+        static_cast<i32>(entry->ut_pid),
     });
+  }
+#endif
+
+  if (include_terminal_status) {
+    for (let &session : result) {
+      if (session.kind == session_record_kind::User) {
+        read_session_terminal_status(session, now);
+      }
+    }
   }
 
   return result;
 }
-#endif
 
 /* memory: one CPU_ALLOC() set per attempt, released with CPU_FREE() before the
            next attempt, so at most one set is live. linux only.
@@ -2437,6 +2503,8 @@ read_system_activity_status(SystemActivityStatus &status) wontthrow -> bool
   host_cpu_load_info_data_t cpu{};
   mach_msg_type_number_t    cpu_count = HOST_CPU_LOAD_INFO_COUNT;
 
+  defer { mach_port_deallocate(mach_task_self(), host_port); };
+
   if (host_statistics(host_port, HOST_CPU_LOAD_INFO,
                       reinterpret_cast<host_info_t>(&cpu),
                       &cpu_count) == KERN_SUCCESS)
@@ -3343,6 +3411,8 @@ read_memory_status(MemoryStatus &status) wontthrow -> bool
   let const host_port       = mach_host_self();
   vm_size_t page_byte_count = 0;
 
+  defer { mach_port_deallocate(mach_task_self(), host_port); };
+
   if (host_page_size(host_port, &page_byte_count) != KERN_SUCCESS ||
       page_byte_count < 1024)
   {
@@ -3477,6 +3547,8 @@ read_swap_status(swap_status &status) wontthrow -> bool
 
   let const host_port       = mach_host_self();
   vm_size_t page_byte_count = 4096;
+
+  defer { mach_port_deallocate(mach_task_self(), host_port); };
 
   unused(host_page_size(host_port, &page_byte_count));
 
@@ -4324,9 +4396,13 @@ FileWatcher::watch(StringView path) wontthrow -> void
       stat(file_path, &watched_status) == 0 && S_ISDIR(watched_status.st_mode);
   let const entry_mask = is_directory ? 0u : IN_MODIFY | IN_ATTRIB;
 
-  inotify_add_watch(m_descriptor, directory_path,
-                    IN_MASK_ADD | entry_mask | IN_CREATE | IN_DELETE |
-                        IN_MOVED_FROM | IN_MOVED_TO);
+  if (inotify_add_watch(m_descriptor, directory_path,
+                        IN_MASK_ADD | entry_mask | IN_CREATE | IN_DELETE |
+                            IN_MOVED_FROM | IN_MOVED_TO) < 0)
+  {
+    m_has_failed_watch = true;
+    LOG(Info, "watching '%s' failed: %s", directory_path, strerror(errno));
+  }
 #else
   usize slot = 0;
 

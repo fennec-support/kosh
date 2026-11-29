@@ -55,7 +55,7 @@ get_no_editor_history_state() -> no_editor_history_state &
   return state;
 }
 
-static bool SHOULD_PERSIST_HISTORY = true;
+static bool SHOULD_PERSIST_HISTORY = false;
 
 static fn
 update_history_file_status(no_editor_history_state &state, const Path &path)
@@ -250,7 +250,7 @@ decode_history_record(String             &decoded,
 
 static fn
 scan_no_editor_history(const Path &path,
-                       StringView  contents,
+                       String    &&owned_contents,
                        bool        should_allow_missing = false)
     -> history_scan_outcome
 {
@@ -258,7 +258,8 @@ scan_no_editor_history(const Path &path,
 
   if (state.loaded_path.view() != path.view())
     state.loaded_path = String{heap_allocator(), path.view()};
-  state.branch_contents = String{heap_allocator(), contents};
+  state.branch_contents = steal(owned_contents);
+  let const contents = state.branch_contents.view();
   state.record_byte_offsets.clear();
   state.durable_record_byte_offsets.clear();
   state.total_count                       = 0;
@@ -313,7 +314,7 @@ load_no_editor_history(const Path &path, bool should_allow_missing)
   for (int attempt_index = 0;
        attempt_index < toiletline::HISTORY_RACE_ATTEMPT_COUNT; attempt_index++)
   {
-    let const read = toiletline::read_history_file(path);
+    let read = toiletline::read_history_file(path);
 
     if (read.is_special_file) return Error{"it is not a regular file"};
     if (read.is_too_large) return Error{"the file is too large"};
@@ -323,7 +324,7 @@ load_no_editor_history(const Path &path, bool should_allow_missing)
         return Error{os::last_system_error_message()};
       }
 
-      if (scan_no_editor_history(path, {}, true) ==
+      if (scan_no_editor_history(path, String{heap_allocator()}, true) ==
           history_scan_outcome::Loaded)
       {
         return Success;
@@ -332,7 +333,7 @@ load_no_editor_history(const Path &path, bool should_allow_missing)
       continue;
     }
 
-    let const outcome = scan_no_editor_history(path, read.contents->view());
+    let const outcome = scan_no_editor_history(path, read.contents.take());
 
     if (outcome == history_scan_outcome::Loaded) return Success;
     if (outcome == history_scan_outcome::Invalid)
@@ -727,8 +728,8 @@ get_history_path() -> koshka::Maybe<koshka::Path>
            loops, plus the whole-file write through
            write_history_file_atomically(). the process lock on the history
            directory is held until return. */
-fn
-write_history() -> koshka::ErrorOr<koshka::ok>
+static fn
+write_history_locked(koshka::Maybe<usize> exit_limit) -> koshka::ErrorOr<koshka::ok>
 {
   let const path = get_history_path();
 
@@ -743,19 +744,26 @@ write_history() -> koshka::ErrorOr<koshka::ok>
 
   let &state = koshka::internal::get_no_editor_history_state();
 
-  TRY(koshka::internal::ensure_no_editor_history_loaded(*path, true));
+  if (exit_limit.has_value()) {
+    set_history_limit(*exit_limit);
+    TRY(koshka::internal::load_no_editor_history(*path, true));
+    if (*exit_limit == 0 || *exit_limit > state.entry_limit ||
+        state.total_count <= *exit_limit) return koshka::Success;
+  } else {
+    TRY(koshka::internal::ensure_no_editor_history_loaded(*path, true));
+  }
 
   /* at this point: the process lock is held and the history is loaded
      from path. */
   let written         = String{koshka::heap_allocator()};
   let durable_offsets = koshka::ArrayList<usize>{koshka::heap_allocator()};
 
-  durable_offsets.reserve(state.record_byte_offsets.count());
+  if (!exit_limit.has_value()) durable_offsets.reserve(state.record_byte_offsets.count());
 
   for (usize index = 0; index < state.record_byte_offsets.count(); index++) {
     let const span = koshka::internal::get_history_record_span(state, index);
 
-    durable_offsets.push(written.count());
+    if (!exit_limit.has_value()) durable_offsets.push(written.count());
     written.append(state.branch_contents.substring_of_length(
         span.start_byte_offset, span.end_byte_offset - span.start_byte_offset));
   }
@@ -765,6 +773,7 @@ write_history() -> koshka::ErrorOr<koshka::ok>
   {
     return koshka::Error{koshka::os::last_system_error_message()};
   }
+  if (exit_limit.has_value()) return koshka::Success;
 
   for (usize index = 0; index < durable_offsets.count(); index++) {
     let const slot = (state.first_record_index + index) %
@@ -780,6 +789,12 @@ write_history() -> koshka::ErrorOr<koshka::ok>
   }
 
   return koshka::Success;
+}
+
+fn
+write_history() -> koshka::ErrorOr<koshka::ok>
+{
+  return write_history_locked(koshka::None);
 }
 
 fn
@@ -844,11 +859,15 @@ import_history(StringView contents) -> koshka::ErrorOr<koshka::ok>
     return koshka::Success;
   }
 
-  let records = String{koshka::heap_allocator(), contents};
-
-  if (contents[contents.length - 1] != '\n') records.push('\n');
-  unused(koshka::internal::append_no_editor_history_records(state,
-                                                            records.view()));
+  let const suffix = history_import_terminator(contents);
+  let records = String{koshka::heap_allocator()};
+  if (!suffix.is_empty()) {
+    records.reserve(contents.length + suffix.length);
+    records.append(contents);
+    records.append(suffix);
+    contents = records.view();
+  }
+  unused(koshka::internal::append_no_editor_history_records(state, contents));
 
   return koshka::Success;
 }
@@ -974,6 +993,12 @@ fn
 set_history_persistent(bool should_persist) -> void
 {
   koshka::internal::SHOULD_PERSIST_HISTORY = should_persist;
+}
+
+fn
+is_history_persistent() -> bool
+{
+  return koshka::internal::SHOULD_PERSIST_HISTORY;
 }
 
 fn
@@ -1257,7 +1282,9 @@ initialize() -> void
 fn
 exit(usize history_size_limit) -> void
 {
-  unused(history_size_limit);
+  if (!is_history_persistent()) return;
+  let result = write_history_locked(history_size_limit);
+  if (result.is_error()) throw result.error();
 }
 
 fn
@@ -1320,53 +1347,6 @@ fn
 emit_newlines(StringView buffer) -> void
 {
   unused(buffer);
-}
-
-fn
-build_prompt(koshka::EvalContext &context) -> String
-{
-  unused(context);
-  throw koshka::Error{"This build has no line editor"};
-}
-
-fn
-build_right_prompt(koshka::EvalContext &context) -> String
-{
-  unused(context);
-
-  return String{koshka::heap_allocator()};
-}
-
-fn
-build_transient_prompt(koshka::EvalContext &context) -> koshka::Maybe<String>
-{
-  unused(context);
-
-  return koshka::None;
-}
-
-fn
-build_transient_right_prompt(koshka::EvalContext &context)
-    -> koshka::Maybe<String>
-{
-  unused(context);
-
-  return koshka::None;
-}
-
-fn
-render_ps0(koshka::EvalContext &context) -> String
-{
-  unused(context);
-
-  return String{koshka::heap_allocator()};
-}
-
-fn
-render_input_prompt(koshka::EvalContext &context, StringView name) -> String
-{
-  return context.get_variable_value(name).value_or(
-      String{koshka::heap_allocator()});
 }
 
 fn

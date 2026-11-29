@@ -10,6 +10,8 @@ touch real_one real_two
 echo "== a matching glob expands to the sorted filenames:"; "$BIN" -c 'echo real_*'
 echo "== the default mood aborts on no match:"; "$BIN" -c 'echo no_match_*'; echo "rc=$?"
 echo "== the bash mood leaves it literal:"; "$BIN" --mood bash -c 'echo no_match_*'
+echo "== nullglob removes the unmatched word:"
+"$BIN" --mood bash -c 'shopt -s nullglob; set -- no_match_*; echo "argc=$#"'
 echo "== the sh mood leaves it literal:"; "$BIN" --mood sh -c 'echo no_match_*'
 echo "== an unclosed bracket stays literal in the bash mood:"
 "$BIN" --mood bash -c 'echo a[b'

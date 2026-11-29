@@ -108,6 +108,7 @@ show_target() {
     fi
   fi
   printf '[%s]\n' "$declaration"
+  return "$1"
 }
 
 reads=('$ref' '${ref}' '${ref[@]}' '${ref[*]}' '${ref[0]}' '${ref[key]}'
@@ -135,10 +136,10 @@ writes=('ref=new' 'ref+=more' 'ref=(x y)' 'ref+=(z)' 'ref[1]=elem'
   'f() { local -n lr=ref; lr=via_local; }; f'
   'f() { local -n lr=target; lr=via_name; }; f')
 write_contexts=(
-  "@E@; show_target"
-  "( @E@; show_target )"
-  "eval '@E@'; show_target"
-  "f2() { @E@; }; f2; show_target"
+  '@E@; show_target "$?"'
+  '( @E@; show_target "$?" )'
+  "eval '@E@'; show_target \"\$?\""
+  'f2() { @E@; }; f2; show_target "$?"'
 )
 
 extra=read

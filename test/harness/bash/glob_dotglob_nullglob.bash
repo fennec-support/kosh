@@ -7,15 +7,16 @@ initial_directory=$PWD
 d=$(mktemp -d)
 touch "$d/.hidden" "$d/visible"
 cd "$d" || exit 1
-echo "plain: "*
+echo "plain:" *
 shopt -s dotglob
-echo "dotglob: "*
+echo "dotglob:" *
 shopt -u dotglob
-echo "nomatch_literal: "nope*
+echo "nomatch_literal:" nope*
 shopt -s nullglob
-echo "nomatch_null: "nope*
-echo "dotglob_null: "*
-shopt -u nullglob
+echo "nomatch_null:" nope*
+shopt -s dotglob
+echo "dotglob_null:" *
+shopt -u dotglob nullglob
 cd "$initial_directory" || exit 1
 rm -rf "$d"
 

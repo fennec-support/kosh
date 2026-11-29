@@ -545,6 +545,41 @@ scan_parameter_expansion(StringView          source,
   return None;
 }
 
+pure fn
+scan_arithmetic_end(StringView source, usize body_position,
+                    char closing_byte) wontthrow -> Maybe<usize>
+{
+  let const opening_byte = closing_byte == ')' ? '(' : '[';
+  usize     depth        = 0;
+
+  for (usize position = body_position; position < source.length; position++) {
+    let const byte = source[position];
+
+    if (byte == opening_byte) {
+      depth++;
+    } else if (byte == closing_byte) {
+      if (depth > 0) {
+        depth--;
+      } else if (closing_byte == ']') {
+        return position + 1;
+      } else if (position + 1 < source.length && source[position + 1] == ')') {
+        return position + 2;
+      } else {
+        return None;
+      }
+    } else if (byte == '`') {
+      position = skip_backtick_run(source, position + 1) - 1;
+    } else {
+      let const end = skip_quoted_run(source, position);
+
+      if (end == position && (byte == '\'' || byte == '"')) return None;
+      position = end;
+    }
+  }
+
+  return None;
+}
+
 fn
 scan_balanced_shell_region(StringView          source,
                            usize               position,
@@ -562,16 +597,34 @@ scan_balanced_shell_region(StringView          source,
     return None;
   }
 
+  let const has_shell_commands =
+      closing_byte == ')' ||
+      (position < source.length && (is_whitespace(source[position]) ||
+                                    source[position] == '\n' ||
+                                    source[position] == '|'));
+  if (closing_byte == ')' && position > 0 && position < source.length &&
+      source[position - 1] == '(' && source[position] == '(' &&
+      (rules.has_ansi_c_quotes ||
+       (position >= 2 && source[position - 2] == '$')))
+  {
+    let const end = scan_arithmetic_end(source, position + 1, ')');
+
+    if (end.has_value()) return end;
+  }
+
   /* at this point: nesting_depth is at most MAX_SUBSTITUTION_NESTING_DEPTH.
      helper calls can add native stack frames within each nesting level. */
   let       pending_heredocs      = ArrayList<PendingHeredoc>{heap_allocator()};
   let       case_pattern_depths   = ArrayList<usize>{heap_allocator()};
   usize     depth                 = 1;
+  usize     pattern_depth         = 0;
+  usize     word_start_position   = position;
   char      quote                 = 0;
   char      previous_byte         = 0;
   bool      has_seen_case_keyword = false;
   bool      is_case_pattern_expected = false;
   bool      is_command_position      = true;
+  bool      is_token_start           = true;
   bool      is_ansi_c_quote          = false;
   let const opening_byte             = closing_byte == ')' ? '(' : '{';
 
@@ -612,10 +665,45 @@ scan_balanced_shell_region(StringView          source,
       continue;
     }
 
-    if (byte >= 'a' && byte <= 'z' &&
-        (previous_byte == 0 || is_whitespace(previous_byte) ||
-         is_shell_sentinel(previous_byte)))
+    if (pattern_depth > 0 && is_shell_sentinel(byte)) {
+      if (byte == '(') pattern_depth++;
+      if (byte == ')') pattern_depth--;
+      previous_byte = byte;
+      continue;
+    }
+
+    if (is_extglob_operator(byte) && position < source.length &&
+        source[position] == '(')
     {
+      pattern_depth++;
+      position++;
+      previous_byte       = '(';
+      is_token_start      = false;
+      is_command_position = false;
+      continue;
+    }
+
+    if (is_token_start) word_start_position = position - 1;
+    if (byte == '[' && position - 1 > word_start_position &&
+        word_is_variable_name(source.substring_of_length(
+            word_start_position, position - 1 - word_start_position)))
+    {
+      let const end = scan_arithmetic_end(source, position, ']');
+
+      if (end.has_value() && *end < source.length &&
+          (source[*end] == '=' || (source[*end] == '+' &&
+                                   *end + 1 < source.length &&
+                                   source[*end + 1] == '=')))
+      {
+        position            = *end;
+        previous_byte       = ']';
+        is_token_start      = false;
+        is_command_position = false;
+        continue;
+      }
+    }
+
+    if (byte >= 'a' && byte <= 'z' && is_token_start) {
       let const word_start = position - 1;
       let const word_end   = balanced_scan_delimiter_end(source, word_start);
       let const word =
@@ -666,6 +754,7 @@ scan_balanced_shell_region(StringView          source,
         position            = word_end;
         previous_byte       = source[word_end - 1];
         is_command_position = is_next_command;
+        is_token_start      = false;
         continue;
       }
     }
@@ -673,24 +762,42 @@ scan_balanced_shell_region(StringView          source,
     switch (byte) {
     case '\\':
       if (position < source.length) {
-        position++;
-        previous_byte = byte;
+        if (source[position++] == '\n') continue;
+        is_token_start      = false;
+        is_command_position = false;
+        previous_byte       = byte;
         continue;
       }
 
       break;
 
     case '$':
-      if (position < source.length && source[position] == '{') {
+      if (position < source.length &&
+          (source[position] == '{' || source[position] == '('))
+      {
         let const nested =
             scan_dollar_group(source, position, false, rules, nesting_depth,
                               was_nesting_too_deep);
 
         if (!nested.has_value()) return None;
         position            = *nested;
-        previous_byte       = '}';
+        previous_byte       = source[position - 1];
+        is_token_start      = false;
         is_command_position = false;
         continue;
+      }
+      if (position < source.length && source[position] == '[' &&
+          rules.has_ansi_c_quotes)
+      {
+        let const end = scan_arithmetic_end(source, position + 1, ']');
+
+        if (end.has_value()) {
+          position            = *end;
+          previous_byte       = ']';
+          is_token_start      = false;
+          is_command_position = false;
+          continue;
+        }
       }
 
       break;
@@ -698,16 +805,15 @@ scan_balanced_shell_region(StringView          source,
     case '\'':
     case '"':
     case '`':
-      quote           = byte;
-      is_ansi_c_quote = byte == '\'' && previous_byte == '$';
-      previous_byte   = byte;
+      quote               = byte;
+      is_ansi_c_quote     = byte == '\'' && previous_byte == '$';
+      previous_byte       = byte;
+      is_token_start      = false;
+      is_command_position = false;
       continue;
 
-    /* in ${ }, # is a parameter operator, as in ${#name}, not a comment. */
     case '#':
-      if (closing_byte != '}' && (previous_byte == 0 || previous_byte == '\n' ||
-                                  is_whitespace(previous_byte)))
-      {
+      if (has_shell_commands && is_token_start && pattern_depth == 0) {
         while (position < source.length && source[position] != '\n') {
           position++;
         }
@@ -725,20 +831,51 @@ scan_balanced_shell_region(StringView          source,
 
       previous_byte       = '\n';
       is_command_position = true;
+      is_token_start      = true;
       continue;
 
+    case '(':
+      if (is_token_start && rules.has_ansi_c_quotes &&
+          position < source.length && source[position] == '(')
+      {
+        let const end = scan_arithmetic_end(source, position + 1, ')');
+
+        if (end.has_value()) {
+          position            = *end;
+          previous_byte       = ')';
+          is_token_start      = true;
+          is_command_position = false;
+          continue;
+        }
+      }
+      break;
+
+    case '>':
     case '<':
+      if (position < source.length && source[position] == '(') {
+        let const end = scan_balanced_shell_region(
+            source, position + 1, ')', nesting_depth + 1, was_nesting_too_deep,
+            rules);
+        if (!end.has_value()) return None;
+        position            = *end;
+        previous_byte       = ')';
+        is_token_start      = false;
+        is_command_position = false;
+        continue;
+      }
+      if (byte == '>') break;
+
       if (position + 1 < source.length && source[position] == '<' &&
           source[position + 1] == '<')
       {
         position += 2;
-        previous_byte = '<';
+        previous_byte  = '<';
+        is_token_start = true;
         continue;
       }
 
-      if (position < source.length && source[position] == '<' &&
-          (previous_byte == 0 || is_whitespace(previous_byte) ||
-           is_shell_sentinel(previous_byte)))
+      if (has_shell_commands && position < source.length &&
+          source[position] == '<')
       {
         let const tail = read_heredoc_operator_tail(source, position + 1);
 
@@ -746,10 +883,10 @@ scan_balanced_shell_region(StringView          source,
 
         let const delimiter_word = source.substring_of_length(
             tail.word_start, tail.word_end - tail.word_start);
-        let delimiter =
-            unquote_heredoc_delimiter(delimiter_word, heap_allocator());
-
-        if (!delimiter.is_empty()) {
+        is_token_start = delimiter_word.is_empty();
+        if (!is_token_start) {
+          let delimiter =
+              unquote_heredoc_delimiter(delimiter_word, heap_allocator());
           pending_heredocs.push(
               PendingHeredoc{steal(delimiter), tail.should_strip_tabs,
                              heredoc_word_joins_lines(delimiter_word)});
@@ -774,6 +911,7 @@ scan_balanced_shell_region(StringView          source,
         is_case_pattern_expected = false;
         is_command_position      = true;
         previous_byte            = byte;
+        is_token_start           = true;
         continue;
       }
 
@@ -798,7 +936,8 @@ scan_balanced_shell_region(StringView          source,
       is_command_position = false;
     }
 
-    previous_byte = byte;
+    previous_byte  = byte;
+    is_token_start = pattern_depth == 0 && !is_part_of_identifier(byte);
   }
 
   return None;

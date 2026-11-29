@@ -175,7 +175,7 @@ endif
 export BIN ?= ../$(BIN_NAME)$(BIN_EXTENSION)
 
 ifeq ($(TARGET),Windows_NT)
-export DIFF_FLAGS := -u -w -a # CRLF on Windows SMH
+export DIFF_FLAGS := -u -a --strip-trailing-cr
 else
 export DIFF_FLAGS := -u
 endif

@@ -4,8 +4,8 @@ unset KOSH_FLAGS
 
 BIN=$(CDPATH= cd -- "$(dirname -- "$BIN")" && pwd)/$(basename -- "$BIN")
 
-d=$(mktemp -d)
-d=$(cd "$d" && pwd -P)
+d=$(mktemp -d) || exit 1
+d=$(cd "$d" && pwd -P) || exit 1
 trap 'test -n "$d" && "$BIN_DIR/invoke-koshkit" rm -rf "$d"' EXIT
 
 probe="$d/stopped.bash"

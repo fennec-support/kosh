@@ -96,9 +96,9 @@ resolve_with_missing_components(StringView          operand,
   let                    resolved =
       Path{absolute_text.substring_of_length(0, root_length), allocator};
   let   remaining  = String{allocator, absolute_text.substring(root_length)};
-  bool  is_missing = false;
-  usize link_count = 0;
-  usize position   = 0;
+  usize missing_depth = 0;
+  usize link_count    = 0;
+  usize position      = 0;
 
   loop {
     let const text = remaining.view();
@@ -120,7 +120,7 @@ resolve_with_missing_components(StringView          operand,
 
     let const component = text.substring_of_length(start, position - start);
 
-    if (is_missing && mode != canonical_path_mode::Missing) {
+    if (missing_depth != 0 && mode != canonical_path_mode::Missing) {
       return None;
     }
 
@@ -128,6 +128,7 @@ resolve_with_missing_components(StringView          operand,
 
     if (component == "..") {
       if (resolved.text().length() > root_length) resolved = resolved.parent();
+      if (missing_depth != 0) missing_depth--;
       continue;
     }
 
@@ -135,7 +136,7 @@ resolve_with_missing_components(StringView          operand,
 
     candidate.append(component);
 
-    if (!is_missing) {
+    if (missing_depth == 0) {
       if (let canonical = os::canonical_path(candidate); canonical.has_value())
       {
         resolved = steal(*canonical);
@@ -182,8 +183,8 @@ resolve_with_missing_components(StringView          operand,
       }
     }
 
-    is_missing = true;
-    resolved   = steal(candidate);
+    missing_depth++;
+    resolved = steal(candidate);
   }
 }
 

@@ -80,11 +80,25 @@ Ln::execute(const ExecContext               &ec,
       link = link_path.text();
     }
 
+    let link_target = target;
+    Maybe<Path> resolved_target;
+    if (!FLAG_LN_SYMBOLIC.is_enabled() &&
+        FLAG_LN_LOGICAL.position() > FLAG_LN_PHYSICAL.position())
+    {
+      resolved_target = os::canonical_path(Path{target});
+      if (!resolved_target.has_value()) {
+        KOSHKIT_REPORT_PATH_ERROR_AT(operand_locations[i], "resolve", operands[i]);
+        status = 1;
+        continue;
+      }
+      link_target = resolved_target->view();
+    }
+
     /* the same-file check runs before -f removes the link, so ln -f a a reports
        an error instead of removing a. */
     let       target_status = os::file_status{};
     let       link_status   = os::file_status{};
-    let const is_same_file  = os::stat_path(target, target_status) &&
+    let const is_same_file  = os::stat_path(link_target, target_status) &&
                              os::stat_path(link.view(), link_status) &&
                              target_status.has_file_identity &&
                              link_status.has_file_identity &&
@@ -100,17 +114,6 @@ Ln::execute(const ExecContext               &ec,
     }
 
     if (FLAG_LN_FORCE.is_enabled()) os::remove_file(link.view());
-
-    let         link_target = target;
-    Maybe<Path> resolved_target;
-
-    if (!FLAG_LN_SYMBOLIC.is_enabled() &&
-        FLAG_LN_LOGICAL.position() > FLAG_LN_PHYSICAL.position())
-    {
-      resolved_target = os::canonical_path(Path{target});
-      if (resolved_target.has_value())
-        link_target = resolved_target->text().view();
-    }
 
     let const did_create = FLAG_LN_SYMBOLIC.is_enabled()
                                ? os::create_symlink(link_target, link.view())

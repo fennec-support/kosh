@@ -140,15 +140,17 @@ Mkdir::execute(const ExecContext               &ec,
         continue;
       }
 
-      for (usize i = 1; i <= text.length; i++) {
-        if (i < text.length && text[i] != '/') {
+      usize end = text.length;
+      while (end > 1 && text[end - 1] == '/') end--;
+
+      for (usize i = 1; i <= end; i++) {
+        if (i < end && (text[i] != '/' || text[i - 1] == '/')) {
           continue;
         }
 
         let const prefix = text.substring_of_length(0, i);
 
-        let const is_named_directory =
-            (i == text.length) || (i + 1 == text.length && text[i] == '/');
+        let const is_named_directory = i == end;
         let const mode = is_named_directory ? named_mode : intermediate_mode;
         let const should_set_exact_mode =
             !is_named_directory || FLAG_MKDIR_MODE.is_set();

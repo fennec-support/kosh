@@ -166,6 +166,16 @@ Cd::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
   let old_directory               = Path{};
   let is_logical_target_available = true;
 
+  let const do_logical_absolute = [&](const Path &path) throws -> Path {
+    if (path.is_absolute() || os::path_is_drive_relative(path.view())) {
+      return path.to_absolute_without_normalizing();
+    }
+    if (old_directory.is_empty()) old_directory = logical_working_directory(cxt);
+    let resolved = old_directory.clone();
+    resolved.append(path.view());
+    return resolved;
+  };
+
   /* e.g. raw_target = /a/b/../c/./d, with /a/b a directory
      -> a: /a, b: /a/b, ..: /a, c: /a/c, .: skipped, d: /a/c/d */
   let const do_resolve_logical_target = [](const Path &raw_target,
@@ -249,7 +259,7 @@ Cd::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
             is_candidate_available = false;
           }
         } else {
-          resolved = resolved.to_absolute_without_normalizing();
+          resolved = do_logical_absolute(resolved);
 
           let did_fail_before_dotdot = false;
 
@@ -313,16 +323,7 @@ Cd::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
       }
     }
   } else {
-    let       raw_logical_target = Path{};
-    let const logical_operand    = target.view();
-
-    if (target.is_absolute() || os::path_is_drive_relative(target.view())) {
-      raw_logical_target = target.to_absolute_without_normalizing();
-    } else {
-      old_directory      = logical_working_directory(cxt);
-      raw_logical_target = Path{old_directory.view()};
-      raw_logical_target.append(logical_operand);
-    }
+    let raw_logical_target = do_logical_absolute(target);
 
     if (!raw_logical_target.is_absolute())
       throw ErrorWithLocation{

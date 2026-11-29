@@ -31,8 +31,7 @@ echo "stty-notty=$?"
 printf 'first\n' >one.txt
 printf 'second\n\n\n\nlast' >two.txt
 koshkit more one.txt two.txt
-echo
-echo "more-files=$?"
+printf '\nmore-files=%s\n' "$?"
 koshkit more -s two.txt
 echo
 koshkit more -n 3 one.txt
@@ -45,8 +44,7 @@ echo
 koshkit more missing.txt one.txt
 echo "more-missing=$?"
 koshkit less one.txt two.txt
-echo
-echo "less-files=$?"
+printf '\nless-files=%s\n' "$?"
 printf 'piped\tline\n' | koshkit less -N -S
 echo "less-flags=$?"
 koshkit less missing.txt one.txt

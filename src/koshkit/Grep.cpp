@@ -209,26 +209,18 @@ is_literal_search_pattern(StringView pattern) wontthrow -> bool
   return true;
 }
 
-/* memory: one decoded pattern per glob, allocated in allocator.
-   time:   one glob match per --include and --exclude pattern. */
 static fn
-is_grep_file_selected(StringView name, Allocator allocator) throws
-    -> bool
+is_grep_file_selected(StringView name, const ArrayList<utils::DecodedShellWord> &excludes,
+                      const ArrayList<utils::DecodedShellWord> &includes) throws -> bool
 {
-  for (usize index = 0; index < FLAG_GREP_EXCLUDE.count(); index++) {
-    let decoded =
-        utils::decode_shell_word(FLAG_GREP_EXCLUDE.get(index), allocator);
-
+  for (let const &decoded : excludes) {
     if (utils::glob_matches(decoded.text.view(), name, decoded.glob_active, 0))
       return false;
   }
 
-  if (FLAG_GREP_INCLUDE.count() == 0) return true;
+  if (includes.is_empty()) return true;
 
-  for (usize index = 0; index < FLAG_GREP_INCLUDE.count(); index++) {
-    let decoded =
-        utils::decode_shell_word(FLAG_GREP_INCLUDE.get(index), allocator);
-
+  for (let const &decoded : includes) {
     if (utils::glob_matches(decoded.text.view(), name, decoded.glob_active, 0))
       return true;
   }
@@ -402,6 +394,8 @@ collect_recursive_sources(const ExecContext &ec,
                           const Path        &path,
                           Path::EntryKind    path_kind,
                           Allocator          allocator,
+                          const ArrayList<utils::DecodedShellWord> &excludes,
+                          const ArrayList<utils::DecodedShellWord> &includes,
                           ArrayList<Path>   &storage,
                           i32               &status,
                           bool               should_report_errors,
@@ -436,7 +430,7 @@ collect_recursive_sources(const ExecContext &ec,
 
   if (path_kind != Path::EntryKind::Directory) {
     if (path_kind == Path::EntryKind::Regular &&
-        is_grep_file_selected(path.filename(), allocator))
+        is_grep_file_selected(path.filename(), excludes, includes))
     {
       storage.push(path.clone());
     }
@@ -569,10 +563,10 @@ collect_recursive_sources(const ExecContext &ec,
 
     if (kind == Path::EntryKind::Directory)
       collect_recursive_sources(ec, cxt, child_paths[index], kind, allocator,
-                                storage, status, should_report_errors,
+                                excludes, includes, storage, status, should_report_errors,
                                 operand_device_id);
     else if (kind == Path::EntryKind::Regular &&
-             is_grep_file_selected(child_paths[index].filename(), allocator))
+             is_grep_file_selected(child_paths[index].filename(), excludes, includes))
     {
       storage.push(steal(child_paths[index]));
     }
@@ -1602,7 +1596,15 @@ public:
     bool has_directory_operand = false;
 
     if (is_recursive) {
-      ArrayList<usize> walked_operand_indices{m_allocator};
+      let const do_decode = [&](const auto &flags) {
+        ArrayList<utils::DecodedShellWord> patterns{m_allocator};
+        patterns.reserve(flags.count());
+        for (usize i = 0; i < flags.count(); i++)
+          patterns.push(utils::decode_shell_word(flags.get(i), m_allocator));
+        return patterns;
+      };
+      let const excludes = do_decode(FLAG_GREP_EXCLUDE);
+      let const includes = do_decode(FLAG_GREP_INCLUDE);
 
       for (usize operand_index = 0; operand_index < operand_sources.count();
            operand_index++)
@@ -1610,7 +1612,6 @@ public:
         let const source = operand_sources[operand_index];
 
         if (source == "-") {
-          m_sources.push(source);
           m_source_operand_indices.push(operand_index);
           continue;
         }
@@ -1619,19 +1620,22 @@ public:
 
         let const source_path = Path{source, m_allocator};
 
+        let const first = m_recursive_storage.count();
         collect_recursive_sources(
             m_ec, m_cxt, source_path, Path::EntryKind::Unknown, m_allocator,
-            m_recursive_storage, m_status, !m_options.should_suppress_messages);
-        while (walked_operand_indices.count() < m_recursive_storage.count())
-          walked_operand_indices.push(operand_index);
+            excludes, includes, m_recursive_storage, m_status, !m_options.should_suppress_messages);
+        for (usize i = first; i < m_recursive_storage.count(); i++)
+          m_source_operand_indices.push(operand_index);
       }
 
-      m_sources.reserve(m_recursive_storage.count() + 1);
-      for (let const operand_index : walked_operand_indices)
-        m_source_operand_indices.push(operand_index);
-
-      for (let const &source : m_recursive_storage) {
-        let const view = source.view();
+      m_sources.reserve(m_source_operand_indices.count());
+      usize walked_index = 0;
+      for (let const operand_index : m_source_operand_indices) {
+        if (operand_sources[operand_index] == "-") {
+          m_sources.push("-");
+          continue;
+        }
+        let const view = m_recursive_storage[walked_index++].view();
 
         if (is_working_directory_implied && view.starts_with("./")) {
           m_sources.push(view.substring(2));

@@ -14,7 +14,7 @@ if [ "${OS-}" = Windows_NT ]; then
 else
     ln -s executable "$dir/symlink-executable"
     ln -s directory "$dir/symlink-directory"
-    ln -s missing "$dir/broken-link"
+    ln -s missing "$dir/symlink-broken"
     symlink_executable=symlink-executable
 fi
 
@@ -59,15 +59,16 @@ if [ "${OS-}" != Windows_NT ]; then
         *) exit 1 ;;
     esac
     case "$symlink_result" in
-        *broken-link*) exit 1 ;;
+        *symlink-broken*) exit 1 ;;
         *) ;;
     esac
     printf 'symlinks=%s\n' "$symlink_result"
 fi
 
 mkdir "$dir/first" "$dir/second"
-printf '#!/bin/sh\n' > "$dir/second/duplicate"
-chmod +x "$dir/second/duplicate"
+for entry in "$dir/first/duplicate" "$dir/second/duplicate"; do
+    printf '#!/bin/sh\n' > "$entry" && chmod +x "$entry" || exit 1
+done
 duplicate_result=$(env PATH="$dir/first$TEST_PATH_SEPARATOR$dir/second$TEST_PATH_SEPARATOR$TEST_SYSTEM_PATH" \
     "$BIN" --debug-complete-at dupl </dev/null)
 case "$duplicate_result" in

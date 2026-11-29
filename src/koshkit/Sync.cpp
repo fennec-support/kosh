@@ -66,8 +66,9 @@ Sync::execute(const ExecContext               &ec,
   /* at this point: operands is not empty, and at most one of -d and -f is
      set. */
   i32       status = 0;
-  let const mode   = FLAG_SYNC_DATA.is_enabled() ? os::sync_mode::DataOnly
-                                                 : os::sync_mode::All;
+  let const mode = FLAG_SYNC_DATA.is_enabled() ? os::sync_mode::DataOnly
+                   : FLAG_SYNC_FILESYSTEM.is_enabled() ? os::sync_mode::Filesystem
+                                                       : os::sync_mode::All;
 
   for (usize operand_index = 0; operand_index < operands.count();
        operand_index++)

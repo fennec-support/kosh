@@ -197,9 +197,7 @@ get_uniq_key(StringView line,
 /* memory: the reader and the output use cxt.scratch_allocator(). previous
            holds one line in heap_allocator(), and its destructor frees it on
            return. output is written once it reaches 64 KiB.
-   time:   O(input bytes) to read. each line comparison calls
-           get_uniq_key() twice, and each call scans the skipped prefix of one
-           line. */
+   time:   O(input bytes). each line's skipped prefix is scanned once. */
 fn
 Uniq::execute(const ExecContext               &ec,
               EvalContext                     &cxt,
@@ -331,40 +329,34 @@ Uniq::execute(const ExecContext               &ec,
   if (operands.count() > 2) return report_usage_error(ec, cxt, args[0].view());
 
   let output_descriptor = Maybe<os::descriptor>{};
+  defer {
+    if (output_descriptor.has_value()) os::close_fd(*output_descriptor);
+  };
 
   if (operands.count() == 2) {
-    /* the output opens truncated, so an output that is the input is refused
-       before anything is lost. */
-    if (let const existing = os::open_file_descriptor(
-            operands[1].view(), os::file_open_mode::ReadNonblocking);
-        existing.has_value())
-    {
-      let const is_input =
-          os::descriptors_refer_to_same_file(*existing, input->descriptor);
-
-      os::close_fd(*existing);
-      if (is_input) {
-        KOSHKIT_REPORT_ERROR_AT(operand_locations[1],
-                                "The output file '" + operands[1] +
-                                    "' is the input file",
-                                "Write the output to another file");
-
-        return 1;
-      }
-    }
-
     output_descriptor = os::open_file_descriptor(operands[1].view(),
-                                                 os::file_open_mode::Truncate);
+                                                 os::file_open_mode::Write);
     if (!output_descriptor.has_value()) {
       KOSHKIT_REPORT_PATH_ERROR_AT(operand_locations[1], "create", operands[1]);
 
       return 1;
     }
-  }
 
-  defer {
-    if (output_descriptor.has_value()) os::close_fd(*output_descriptor);
-  };
+    let const prepared = os::prepare_output_descriptor(input->descriptor,
+                                                       *output_descriptor);
+    if (prepared == os::output_prepare_result::SameFile) {
+      KOSHKIT_REPORT_ERROR_AT(operand_locations[1],
+                              "The output file '" + operands[1] +
+                                  "' is the input file",
+                              "Write the output to another file");
+      return 1;
+    }
+    if (prepared == os::output_prepare_result::Error) {
+      KOSHKIT_REPORT_PATH_ERROR_AT(operand_locations[1], "prepare for writing",
+                                   operands[1]);
+      return 1;
+    }
+  }
 
   let const should_color =
       !output_descriptor.has_value() && koshkit_should_color();
@@ -372,6 +364,8 @@ Uniq::execute(const ExecContext               &ec,
   bool did_write_fail = false;
   bool has_previous   = false;
   let  previous       = String{heap_allocator()};
+  usize previous_key_offset = 0;
+  usize previous_key_length = 0;
 
   let const do_write_output = [&]() throws -> void {
     if (output_descriptor.has_value()) {
@@ -395,15 +389,9 @@ Uniq::execute(const ExecContext               &ec,
     if (output.count() >= OUTPUT_FLUSH_BYTE_COUNT) do_write_output();
   };
 
-  let const do_is_different = [&](StringView line) -> bool {
-    let left =
-        get_uniq_key(previous.view(), skipped_field_count, skipped_char_count);
-    let right = get_uniq_key(line, skipped_field_count, skipped_char_count);
-
-    if (left.length > checked_char_count)
-      left = left.substring_of_length(0, checked_char_count);
-    if (right.length > checked_char_count)
-      right = right.substring_of_length(0, checked_char_count);
+  let const do_is_different = [&](StringView right) -> bool {
+    let const left = previous.view().substring_of_length(previous_key_offset,
+                                                         previous_key_length);
 
     if (left.length != right.length) return true;
 
@@ -473,9 +461,21 @@ Uniq::execute(const ExecContext               &ec,
     if (!*has_line) break;
 
     let const line = reader.get_line();
+    let const suffix = get_uniq_key(line, skipped_field_count, skipped_char_count);
+    let const key_offset = line.length - suffix.length;
+    let const key = suffix.length > checked_char_count
+                        ? suffix.substring_of_length(0, checked_char_count)
+                        : suffix;
+    let const do_save_previous = [&]() throws {
+      previous.clear();
+      previous.append(line);
+      previous_key_offset = key_offset;
+      previous_key_length = key.length;
+      has_previous = true;
+    };
 
     if (is_plain) {
-      let const is_new_group = !has_previous || do_is_different(line);
+      let const is_new_group = !has_previous || do_is_different(key);
       let const should_delimit =
           should_delimit_before_groups ||
           (has_printed_group && should_delimit_between_groups);
@@ -489,20 +489,17 @@ Uniq::execute(const ExecContext               &ec,
       }
 
       do_append(line);
-      previous.clear();
-      previous.append(line);
-      has_previous      = true;
+      do_save_previous();
       has_printed_group = true;
       continue;
     }
 
     if (!has_previous) {
-      previous.append(line);
-      has_previous = true;
+      do_save_previous();
       continue;
     }
 
-    let const is_match = !do_is_different(line);
+    let const is_match = !do_is_different(key);
 
     if (is_match) match_count++;
 
@@ -523,8 +520,7 @@ Uniq::execute(const ExecContext               &ec,
     }
 
     do_write_previous(is_match, match_count);
-    previous.clear();
-    previous.append(line);
+    do_save_previous();
     if (!is_match) match_count = 0;
   }
 

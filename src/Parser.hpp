@@ -200,6 +200,8 @@ private:
   cold fn
   record_caught_error(const ErrorWithLocation &error) throws -> void;
   cold fn
+  reached_error_limit(const SourceLocation &location) throws -> bool;
+  cold fn
   recover_failed_statement(const ErrorWithLocation &error,
                            usize                    statement_depth,
                            u64                      mask,

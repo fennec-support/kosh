@@ -17,7 +17,6 @@
 #include "Parser.hpp"
 #include "base/Arena.hpp"
 #include "base/Debug.hpp"
-#include "base/Path.hpp"
 #include "base/Trace.hpp"
 #include "platform/Platform.hpp"
 #include "util/Utils.hpp"
@@ -355,10 +354,44 @@ drain_command_substitution_pipe(opaque *raw_context) wontthrow -> void
   }
 }
 
+template <typename Consume>
+static fn
+read_substitution_file(EvalContext &cxt, const Word &word,
+                       Consume do_consume) throws -> void
+{
+  let const filename = cxt.expand_word_for_assignment(word);
+  let const file = os::open_file_descriptor(filename.view(),
+                                            os::file_open_mode::Read);
+  let const do_report_error = [&]() {
+    let const reason = os::last_system_error_message();
+    cxt.show_runtime_error_at(cxt.source_store().current_location(),
+                              "Unable to read '" + filename + "': " + reason);
+    cxt.execution_store().set_last_exit_status(1);
+  };
+
+  if (!file.has_value()) {
+    do_report_error();
+    return;
+  }
+  defer { os::close_fd(*file); };
+
+  char buffer[16384];
+  loop {
+    let const count = os::read_fd(*file, buffer, sizeof(buffer));
+    if (!count.has_value()) {
+      do_report_error();
+      return;
+    }
+    if (*count == 0) break;
+    do_consume(StringView{buffer, *count});
+  }
+
+  cxt.execution_store().set_last_exit_status(0);
+}
+
 /* memory: the returned String in heap_allocator() holds the whole file and is
            owned by the caller. the parse arena is released before the return.
-   time:   O(file bytes) for read_entire_file(). the lexer produces at most two
-           tokens from source. */
+   time:   O(file bytes + source bytes). */
 fn
 EvalContext::read_redirect_substitution(StringView source) throws
     -> Maybe<String>
@@ -375,17 +408,22 @@ EvalContext::read_redirect_substitution(StringView source) throws
     return None;
   }
 
-  i++;
-
   if (arena_store().parse_arena() == nullptr) return None;
 
   let const ast_mark = arena_store().parse_arena()->mark();
 
   defer { arena_store().parse_arena()->release(ast_mark); };
 
-  let lexer =
-      Lexer{source.substring_of_length(i, source.length - i),
-            *arena_store().parse_arena(), None, runtime_state().get_mood()};
+  let lexer = Lexer{source, *arena_store().parse_arena(), None,
+                    runtime_state().get_mood()};
+  let const *redirect = lexer.next_shell_token();
+  while (redirect != nullptr && redirect->kind() == Token::Kind::Newline) {
+    redirect = lexer.next_shell_token();
+  }
+  if (redirect == nullptr || redirect->kind() != Token::Kind::Less) {
+    return None;
+  }
+
   Token *name = lexer.next_shell_token();
 
   if (name == nullptr || name->kind() != Token::Kind::Word) {
@@ -394,36 +432,27 @@ EvalContext::read_redirect_substitution(StringView source) throws
 
   Token *after = lexer.next_shell_token();
 
-  if (after != nullptr && after->kind() != Token::Kind::EndOfFile &&
-      after->kind() != Token::Kind::Newline)
-  {
+  while (after != nullptr && after->kind() == Token::Kind::Newline) {
+    after = lexer.next_shell_token();
+  }
+
+  if (after != nullptr && after->kind() != Token::Kind::EndOfFile) {
     return None;
   }
 
-  /* at this point: name holds a word token, and the token after it is
-     absent, end of file, or a newline. */
-  let const filename = expand_word_for_assignment(
-      static_cast<const tokens::WordToken *>(name)->word());
-
-  LOG(Debug, "the substitution is a bare file read of '%s'", filename.c_str());
-
-  let content = Path{filename.view()}.read_entire_file();
-
-  if (!content.has_value()) {
-    let const reason = os::last_system_error_message();
-
-    LOG(Debug, "the file read substitution of '%s' failed, expanding to empty",
-        filename.c_str());
-    show_runtime_error_at(source_store().current_location(),
-                          "Unable to read '" + filename + "': " + reason);
-    execution_store().set_last_exit_status(1);
-
-    return String{heap_allocator()};
+  let const &word = static_cast<const tokens::WordToken *>(name)->word();
+  refuse_command_in_data_expansion("command substitution");
+  if (!word.has_fact(Word::Fact::IsStaticName)) {
+    enter_substitution();
+    defer { leave_substitution(); };
+    let const body = String{heap_allocator(), source};
+    defer { utils::invalidate_line_number_cache_for(body.view()); };
+    return run_captured_substitution(nullptr, body, None, &word);
   }
 
-  let result = steal(*content);
-
-  execution_store().set_last_exit_status(0);
+  let result = String{heap_allocator()};
+  read_substitution_file(*this, word,
+                         [&](StringView bytes) { result.append(bytes); });
   finish_captured_output(result, *this, source_store().current_location());
 
   return result;
@@ -1074,9 +1103,10 @@ fn
 EvalContext::run_captured_substitution(
     const Expression     *ast,
     const String         &source,
-    Maybe<SourceLocation> call_site) throws -> String
+    Maybe<SourceLocation> call_site,
+    const Word           *redirect_word) throws -> String
 {
-  ASSERT(ast != nullptr);
+  ASSERT((ast != nullptr) != (redirect_word != nullptr));
   refuse_command_in_data_expansion("command substitution");
   LOG(Debug, "running a captured substitution body of %zu bytes",
       source.count());
@@ -1105,10 +1135,24 @@ EvalContext::run_captured_substitution(
 
   job_table_store().forget_waited_jobs();
 
+  let const do_evaluate = [&]() throws {
+    if (redirect_word == nullptr) {
+      ast->evaluate(*this);
+      return;
+    }
+
+    let const mark = mark_process_substitutions();
+    defer { cleanup_process_substitutions(mark); };
+    read_substitution_file(*this, *redirect_word, [](StringView bytes) {
+      if (!os::write_all(KOSH_STDOUT, bytes.data, bytes.length))
+        throw Error{"Could not write file substitution output"};
+    });
+  };
+
   Maybe<eval_state_snapshot> in_process_snapshot;
   let                        active_functions = HashSet{scratch_allocator()};
   bool                       should_evaluate_in_process =
-      !execution_store().shell_is_interactive() &&
+      ast != nullptr && !execution_store().shell_is_interactive() &&
       expansion_store().substitution_depth() <= 16 &&
       trap_store().count() == 0 &&
       ast->can_evaluate_in_process_substitution(*this, active_functions);
@@ -1193,7 +1237,7 @@ EvalContext::run_captured_substitution(
         std::exception_ptr error;
 
         try {
-          ast->evaluate(*this);
+          do_evaluate();
         } catch (...) {
           error = std::current_exception();
         }
@@ -1405,7 +1449,7 @@ EvalContext::run_captured_substitution(
     std::exception_ptr error;
 
     try {
-      ast->evaluate(*this);
+      do_evaluate();
     } catch (...) {
       error = std::current_exception();
     }
@@ -1597,6 +1641,7 @@ EvalContext::run_function_substitution(
     let const was_interactive = execution_store().shell_is_interactive();
 
     execution_store().set_shell_is_interactive(false);
+    defer { execution_store().set_shell_is_interactive(was_interactive); };
     source_store().set_function_substitution_depth(
         source_store().function_substitution_depth() + 1);
 
@@ -1611,6 +1656,7 @@ EvalContext::run_function_substitution(
     std::exception_ptr body_error;
 
     try {
+      if (is_value_substitution) declare_local("REPLY", false);
       ast->evaluate(*this);
     } catch (...) {
       body_error = std::current_exception();
@@ -1621,8 +1667,6 @@ EvalContext::run_function_substitution(
     {
       control_flow_store().clear();
     }
-
-    execution_store().set_shell_is_interactive(was_interactive);
 
     if (is_value_substitution) {
       reply = get_variable_value(StringView{"REPLY"})
@@ -1644,17 +1688,7 @@ EvalContext::run_function_substitution(
   };
 
   if (is_value_substitution) {
-    let const outer_reply = get_variable_value(StringView{"REPLY"});
-
-    unset_shell_variable(StringView{"REPLY"});
-
     let const body_error = do_evaluate_body();
-
-    unset_shell_variable(StringView{"REPLY"});
-
-    if (outer_reply.has_value()) {
-      set_shell_variable(StringView{"REPLY"}, outer_reply->view());
-    }
 
     do_contain_error(body_error);
 

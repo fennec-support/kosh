@@ -171,21 +171,39 @@ unset ASSIMILATE_REMOTE_SYSTEM ASSIMILATE_REMOTE_MACHINE
 stale_id=999999-1
 stale_lock=$install/.kosh-assimilate-$stale_id.lock
 physical_install=$(cd "$install" && pwd -P)
+staging=$remote/previous-staging
+/bin/mkdir "$staging" || exit 1
+physical_staging=$(cd "$staging" && pwd -P) || exit 1
 /bin/mkdir "$install/.kosh-assimilate-888888-1.lock"
 /bin/mkdir "$stale_lock"
 printf '999999:%s\n' "${stale_lock##*/}" > "$stale_lock/owner"
-printf '.kosh-assimilate-%s.upload\n' "$stale_id" > "$stale_lock/upload"
+printf '%s/.kosh-assimilate-%s.upload\n' "$physical_staging" "$stale_id" > "$stale_lock/upload"
 printf '%s/.kosh-assimilate-%s.candidate\n' "$physical_install" "$stale_id" \
     > "$stale_lock/candidate"
 printf 'identity-old\n' > "$stale_lock/backup"
 printf 'identity-rejected\n' > "$install/kosh"
 : > "$stale_lock/had-target"
 : > "$stale_lock/rollback"
-: > "$remote/.kosh-assimilate-$stale_id.upload"
+: > "$staging/.kosh-assimilate-$stale_id.upload"
 : > "$install/.kosh-assimilate-$stale_id.candidate"
+
+legacy_id=999998-1
+legacy_lock=$install/.kosh-assimilate-$legacy_id.lock
+legacy_name=.kosh-assimilate-$legacy_id.upload
+/bin/mkdir "$legacy_lock" || exit 1
+printf '999998:%s\n' "${legacy_lock##*/}" > "$legacy_lock/owner"
+printf '%s\n' "$legacy_name" > "$legacy_lock/upload"
+: > "$legacy_lock/committed"
+printf 'legacy staging data\n' > "$remote/$legacy_name"
 export ASSIMILATE_FAILURE=identity
 run_assimilate
 identity_status=$?
+if [ ! -e "$legacy_lock" ] && [ "$(cat "$remote/$legacy_name")" = 'legacy staging data' ]; then
+    echo 'legacy-upload=preserved'
+else
+    echo 'legacy-upload=wrong'
+fi
+rm -f "$remote/$legacy_name" || exit 1
 printf 'identity-status=%s old=%s leftovers=%s\n' "$identity_status" \
     "$(cat "$install/kosh")" "$(leftovers)"
 unset ASSIMILATE_FAILURE

@@ -35,10 +35,16 @@ fetch()
 sha512_of()
 {
     if command -v sha512sum > /dev/null; then
-        sha512sum "$1" | cut -d ' ' -f 1
+        output=$(sha512sum < "$1") || fail "unable to hash $1"
     else
-        shasum -a 512 "$1" | cut -d ' ' -f 1
+        output=$(shasum -a 512 < "$1") || fail "unable to hash $1"
     fi
+    digest=${output%% *}
+    case $digest in
+        *[!0123456789abcdefABCDEF]*) fail "invalid SHA-512 digest for $1" ;;
+    esac
+    [ "${#digest}" -eq 128 ] || fail "invalid SHA-512 digest for $1"
+    printf '%s\n' "$digest"
 }
 
 recipe_value()

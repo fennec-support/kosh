@@ -312,8 +312,6 @@ struct variable_scope_record
 struct function_definition_record
 {
   String name;
-  usize  occurrence_start{0};
-  usize  occurrence_end{0};
 
   HashSet affected_names{heap_allocator(), SMALL_MAP_FIRST_CAPACITY};
   HashSet local_names{heap_allocator(), SMALL_MAP_FIRST_CAPACITY};
@@ -329,6 +327,8 @@ struct function_definition_record
   SourceLocation first_recursive_call_location{};
 
   bool is_analysis_complete{false};
+  SortedArrayList<usize, OrderComparator<usize>> inherited_reference_indices{
+      heap_allocator(), sort_order::ascending};
 };
 
 struct analysis_name_insertion
@@ -1571,6 +1571,19 @@ public:
   SimpleCommand(SourceLocation location, ArrayList<const Token *> &&args);
   ~SimpleCommand() override;
 
+  struct prepared_arguments
+  {
+    ArrayList<String> values;
+    ArrayList<SourceLocation> locations;
+    ArrayList<const tokens::Assignment *> keyword_assignments;
+  };
+
+  fn
+  expand_arguments(EvalContext &cxt) const throws -> prepared_arguments;
+  fn
+  evaluate_with_arguments(EvalContext &cxt, root_evaluation_mode mode,
+                          prepared_arguments *prepared) const throws -> StatusResult;
+
   fn
   record_command_lookup() throws -> void;
 
@@ -2077,7 +2090,7 @@ protected:
   evaluate_impl(EvalContext &cxt, root_evaluation_mode mode) const throws -> StatusResult override;
 
   fn
-  collapsed_body() const wontthrow -> const Expression *;
+  collapsed_body(usize &subshell_count) const wontthrow -> const Expression *;
 
   const Expression                     *m_body;
   SparseList<analysis_scope_definition> m_analysis_scope_definitions{};

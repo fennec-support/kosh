@@ -1144,7 +1144,7 @@ format_word_substitutions(StringView word,
       is_function_substitution = true;
       opener_length            = 2;
       closing                  = '}';
-    } else if (position + 1 < word.length &&
+    } else if (!is_in_double_quotes && position + 1 < word.length &&
                (word[position] == '<' || word[position] == '>') &&
                word[position + 1] == '(')
     {
@@ -1909,10 +1909,6 @@ render_format_pieces(const ArrayList<FormatPiece> &pieces,
           piece.source_position + piece.text.count() ==
               pieces[index + 1].source_position;
 
-      if (is_test_command && !has_closed_test && is_redirection_descriptor) {
-        do_close_test();
-      }
-
       if (should_attach_case_pattern) {
         writer.append_attached(rendered_text);
         should_attach_case_pattern = false;
@@ -2136,10 +2132,6 @@ render_format_pieces(const ArrayList<FormatPiece> &pieces,
 
     let const is_redirection =
         conditional_depth == 0 && is_redirection_operator(text);
-
-    if (is_test_command && !has_closed_test && is_redirection) {
-      do_close_test();
-    }
 
     if (is_redirection && (text == "<<" || text == "<<-")) {
       should_attach_heredoc_delimiter = true;

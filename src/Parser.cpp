@@ -731,6 +731,24 @@ Parser::record_caught_error(const ErrorWithLocation &error) throws
 }
 
 cold fn
+Parser::reached_error_limit(const SourceLocation &location) throws -> bool
+{
+  if (m_recorded_error_count < MAX_RECOVERED_ERROR_COUNT) return false;
+
+  m_is_input_exhausted = true;
+  record_parse_error(
+      ErrorWithLocation{
+          location,
+          "Parsing stopped after " +
+              String::from(static_cast<i64>(MAX_RECOVERED_ERROR_COUNT),
+                           heap_allocator()) +
+              " syntax errors, so the rest of the input is not checked"},
+      *m_collected_errors, m_collected_context, m_collected_sink);
+
+  return true;
+}
+
+cold fn
 Parser::recover_failed_statement(const ErrorWithLocation &error,
                                  usize                    statement_depth,
                                  u64                      mask,
@@ -747,18 +765,7 @@ Parser::recover_failed_statement(const ErrorWithLocation &error,
     open_closers.push(m_open_closers[i]);
   m_open_closers.truncate(statement_depth);
   record_caught_error(error);
-  if (m_recorded_error_count >= MAX_RECOVERED_ERROR_COUNT) {
-    m_is_input_exhausted = true;
-    record_parse_error(
-        ErrorWithLocation{
-            error.location(),
-            "Parsing stopped after " +
-                String::from(static_cast<i64>(MAX_RECOVERED_ERROR_COUNT),
-                             heap_allocator()) +
-                " syntax errors, so the rest of the input is not checked"},
-        *m_collected_errors, m_collected_context, m_collected_sink);
-    throw;
-  }
+  if (reached_error_limit(error.location())) throw;
 
   /* at this point: m_collected_errors is set, the input is not exhausted,
      and m_recorded_error_count is below MAX_RECOVERED_ERROR_COUNT. */
@@ -785,6 +792,7 @@ Parser::report_soft_error(const ErrorWithLocationAndDetails &error)
   m_recorded_error_count++;
   record_detailed_parse_error(error, *m_collected_errors, m_collected_context,
                               m_collected_sink);
+  if (reached_error_limit(error.location())) throw error;
 }
 
 alwaysinline static fn
@@ -1829,38 +1837,27 @@ Parser::try_parse_descriptor_prefixed_redirection(
 
   let const nk = next->kind();
 
-  let const do_is_descriptor_in_range = [&]() throws -> bool {
-    if (word_token->word().fd_allocation_name().has_value()) return true;
-
-    let const parsed = word_token->word().to_literal_string().to<i64>();
-
-    return !parsed.is_error() && parsed.value() <= INT32_MAX;
-  };
-
   if ((nk == Token::Kind::Greater || nk == Token::Kind::DoubleGreater ||
        nk == Token::Kind::Less || nk == Token::Kind::DoubleLess ||
        nk == Token::Kind::TripleLess) &&
       next->source_location().position ==
-          word_location.position + word_location.length &&
-      do_is_descriptor_in_range())
+          word_location.position + word_location.length)
   {
+    let const allocation_token =
+        word_token->word().fd_allocation_name().has_value() ? word_token
+                                                           : nullptr;
+    i32 fd = -1;
+
+    if (allocation_token == nullptr) {
+      let const parsed = word_token->word().to_literal_string().to<i64>();
+
+      if (parsed.is_error() || parsed.value() > INT32_MAX) return false;
+      fd = static_cast<i32>(parsed.value());
+    }
+
     let const op_location = next->source_location();
 
     m_lexer.advance_past_last_peek();
-
-    let const allocation_name = word_token->word().fd_allocation_name();
-    let const allocation_token =
-        allocation_name.has_value() ? word_token : nullptr;
-    i32 fd = -1;
-
-    if (!allocation_name.has_value()) {
-      let const literal           = word_token->word().to_literal_string();
-      let const parsed_descriptor = literal.to<i64>();
-
-      /* at this point: do_is_descriptor_in_range() accepted literal, so
-         parsed_descriptor holds an integer no greater than INT32_MAX. */
-      fd = static_cast<i32>(parsed_descriptor.value());
-    }
 
     if (nk == Token::Kind::DoubleLess) {
       build_heredoc_redirection(fd, op_location, first_location, out);

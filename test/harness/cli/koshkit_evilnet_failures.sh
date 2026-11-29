@@ -2,7 +2,7 @@
 
 report=$($BIN -c 'koshkit --color never evilnet --failures' 2>/dev/null)
 case $report in
-  *'TCP'*'GROUP'*'Opens'*'Failures'*) failure_shape=matched ;;
+  *'TCP'*'GROUP'*'Failures'*) failure_shape=matched ;;
   *) failure_shape=wrong ;;
 esac
 if [ "$(uname -s)" = Linux ]; then
@@ -13,9 +13,12 @@ if [ "$(uname -s)" = Linux ]; then
 fi
 printf 'failure-layout=%s\n' "$failure_shape"
 case $report in
-  *'NAME'*'RX'*'TX'*) scope_shape=extra ;;
+  *'NAME'*'RX'*'TX'*|*'Opens'*) scope_shape=extra ;;
   *) scope_shape=isolated ;;
 esac
+if printf '%s\n' "$report" | grep -Eq '[[:space:]](received|sent)[[:space:]]+[0-9]'; then
+  scope_shape=extra
+fi
 printf 'failure-scope=%s\n' "$scope_shape"
 
 conflict_status=0

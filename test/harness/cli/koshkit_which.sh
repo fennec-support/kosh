@@ -9,13 +9,18 @@ echo "== an alias name:"; "$BIN" -c "alias which_alias='echo'; koshkit which whi
 echo "== a function name:"; "$BIN" -c 'which_function() { echo function; }; koshkit which which_function'
 echo "== an absent name exits 1 with no output:"
 "$BIN" -c 'koshkit which definitely_absent_xyz'; echo "rc=$?"
-d=$(mktemp -d); printf '#!/bin/sh\n' > "$d/mytool"; chmod +x "$d/mytool"
+d=$(mktemp -d) || exit 1
+mkdir "$d/second" || exit 1
+for tool in "$d/mytool" "$d/second/mytool"; do
+    printf '#!/bin/sh\n' > "$tool" && chmod +x "$tool" || exit 1
+done
+tool_path="$d${TEST_PATH_SEPARATOR}$d/second"
 normalized_d=$(printf '%s\n' "$d" | tr '\\' '/')
 echo "== a program resolved in a temp PATH:"
-env -u PATH "$TEST_PATH_ENVIRONMENT_NAME=$d" \
+env -u PATH "$TEST_PATH_ENVIRONMENT_NAME=$tool_path" \
     "$BIN" -c 'koshkit which mytool' | tr '\\' '/' | sed "s#$normalized_d#TMPDIR#"
 echo "== -a lists every match in the temp PATH:"
-env -u PATH "$TEST_PATH_ENVIRONMENT_NAME=$d" \
+env -u PATH "$TEST_PATH_ENVIRONMENT_NAME=$tool_path" \
     "$BIN" -c 'koshkit which -a mytool' | tr '\\' '/' | sed "s#$normalized_d#TMPDIR#"
 rm -rf "$d"
 

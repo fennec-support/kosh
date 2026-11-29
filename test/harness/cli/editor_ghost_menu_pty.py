@@ -619,7 +619,10 @@ class Report:
         self.is_ok = True
 
     def record(self, name, session, is_ready):
-        if session.wait_until(is_ready):
+        return self.check(name, session, session.wait_until(is_ready))
+
+    def check(self, name, session, passed):
+        if passed:
             print("%s PASS" % name)
             return True
         print("%s FAIL" % name)
@@ -2583,12 +2586,7 @@ def run_path_preview_checks(binary, directory, report):
         session.send(b"printf 'preview-done\\n'; exit\r")
         saw_marker = session.wait_until(
             lambda screen: "preview-done" in screen.get_lines())
-        deadline = time.monotonic() + WAIT_SECONDS
-        while time.monotonic() < deadline and session.pump(0.02):
-            pass
-        if (not saw_marker or time.monotonic() >= deadline
-                or re.search(rb"(?:ERROR|SUMMARY): .*Sanitizer|runtime error:",
-                             session.raw)):
+        if not (did_exit_cleanly(session) and saw_marker):
             report.is_ok = False
             sys.stderr.write("preview session did not exit cleanly\n"
                              + repr(bytes(session.raw[-4096:])) + "\n")

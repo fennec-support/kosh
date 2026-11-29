@@ -20,3 +20,11 @@ complete -p missing-command 2>/dev/null
 echo "missing-name=$?"
 complete -p -D 2>/dev/null
 echo "missing-default=$?"
+
+export t__wordlist_fields=original
+compgen -W '"one two"'
+declare -p t__wordlist_fields
+unset t__wordlist_fields
+t__wordlist_fields=([2]=original)
+compgen -W '"three four"'
+declare -p t__wordlist_fields

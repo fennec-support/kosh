@@ -455,6 +455,13 @@ collect_directory(const Path            &directory,
       continue;
     }
 
+    if (options.should_load_type && child.kind == Path::EntryKind::Unknown) {
+      let path = Path{directory_text, allocator};
+      path.append(child.name.view());
+      entries.push(make_entry(path, child.name.view(), options, child.kind, allocator));
+      continue;
+    }
+
     entries.push(make_entry(directory, child.name.view(), options, child.kind,
                             allocator));
   }
@@ -827,9 +834,10 @@ render_directory_block(StringView             directory,
   }
 
   if (should_print_header) {
-    if (run.has_printed_block) run.output += '\n';
+    if (run.has_printed_block) run.output += options.line_terminator;
     run.output += directory;
-    run.output += ":\n";
+    run.output += ':';
+    run.output += options.line_terminator;
   }
 
   run.has_printed_block = true;
@@ -1088,7 +1096,7 @@ LS::execute(const ExecContext               &ec,
       continue;
     }
 
-    if (run.has_printed_block) run.output += '\n';
+    if (run.has_printed_block) run.output += options.line_terminator;
     run.has_printed_block = true;
     run.output += target;
     run.output += options.line_terminator;

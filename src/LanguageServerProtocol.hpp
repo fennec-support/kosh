@@ -598,9 +598,11 @@ public:
       loop {
         header_end = find_header_end();
         if (header_end != static_cast<usize>(-1)) break;
+        if (m_buffer.count() - m_offset >= MAX_HEADER_BYTE_COUNT) return None;
         if (!read_more()) return None;
-        if (m_buffer.count() - m_offset > MAX_HEADER_BYTE_COUNT) return None;
       }
+
+      if (header_end - m_offset + 4 > MAX_HEADER_BYTE_COUNT) return None;
 
       let const headers =
           m_buffer.substring_of_length(m_offset, header_end - m_offset);
@@ -1169,7 +1171,16 @@ decode_file_uri(StringView uri) throws -> Maybe<Path>
     position += 2;
   }
 
-  return Path{decoded.view()};
+  let path = decoded.view();
+#if K_PLATFORM_IS(K_WIN32)
+  if (path.count() >= 4 && path[0] == '/' && path[2] == ':' &&
+      os::is_directory_separator(path[3]))
+  {
+    path = path.substring(1);
+  }
+#endif
+
+  return Path{path};
 }
 
 fn
@@ -1177,6 +1188,12 @@ file_uri_for_path(const Path &path) throws -> String
 {
   static constexpr char HEX[] = "0123456789ABCDEF";
   let                   uri   = String{heap_allocator(), "file://"};
+
+#if K_PLATFORM_IS(K_WIN32)
+  if (path.count() >= 3 && path.text()[1] == ':' && path.is_absolute()) {
+    uri.push('/');
+  }
+#endif
 
   for (usize position = 0; position < path.count(); position++) {
     let const byte = path.text()[position];

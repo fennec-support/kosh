@@ -777,6 +777,8 @@ open_with_flags(StringView     path,
 
   case file_open_mode::ReadNonblocking: flags = O_RDONLY | O_NONBLOCK; break;
 
+  case file_open_mode::Write: flags = O_WRONLY | O_CREAT; break;
+
   case file_open_mode::ReadWrite: flags = O_RDWR | O_CREAT; break;
   }
 
@@ -998,12 +1000,14 @@ write_to_temp_file(StringView content) throws -> Maybe<descriptor>
 
   if (fd < 0) return koshka::None;
 
-  unlink(path_template.begin());
-
-  if (!write_all(fd, content.data, content.count()) ||
+  if (unlink(path_template.begin()) != 0 ||
+      !write_all(fd, content.data, content.count()) ||
       lseek(fd, 0, SEEK_SET) < 0)
   {
+    let const saved_errno = errno;
+
     close(fd);
+    errno = saved_errno;
 
     return koshka::None;
   }
@@ -2180,6 +2184,25 @@ truncate_descriptor(os::descriptor fd, u64 byte_count) wontthrow -> bool
     if (::ftruncate(fd, static_cast<off_t>(byte_count)) == 0) return true;
     if (errno != EINTR) return false;
   }
+}
+
+fn
+prepare_output_descriptor(descriptor input, descriptor output) wontthrow
+    -> output_prepare_result
+{
+  struct stat input_status{}, output_status{};
+  if (::fstat(input, &input_status) != 0 ||
+      ::fstat(output, &output_status) != 0) {
+    return output_prepare_result::Error;
+  }
+  if (input_status.st_dev == output_status.st_dev &&
+      input_status.st_ino == output_status.st_ino) {
+    return output_prepare_result::SameFile;
+  }
+  if (S_ISREG(output_status.st_mode) && !truncate_descriptor(output, 0)) {
+    return output_prepare_result::Error;
+  }
+  return output_prepare_result::Ready;
 }
 
 fn

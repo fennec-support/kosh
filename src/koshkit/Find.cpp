@@ -36,6 +36,7 @@ struct find_options
   const ArrayList<Bitset>     *name_pattern_masks{nullptr};
   glob_charset                 name_charset{glob_charset::Bytes};
   bool                         has_case_insensitive_name_pattern{false};
+  usize                        early_name_count{0};
   char                         type_filter{0};
   i64                          max_depth{-1};
   i64                          min_depth{0};
@@ -48,6 +49,8 @@ enum class find_action_kind : uchar
   PrintNull,
   Execute,
   ExecuteBatch,
+  Name,
+  Type,
 };
 
 struct find_action
@@ -57,6 +60,8 @@ struct find_action
   ArrayList<SourceLocation> command_locations{heap_allocator()};
   ArrayList<String>         batch_paths{heap_allocator()};
   usize                     batch_byte_count{0};
+  usize                     pattern_index{0};
+  char                      type_filter{0};
 };
 
 enum class find_predicate_kind : uchar
@@ -139,7 +144,7 @@ find_entry_matches(char                type_letter,
   }
 
   if (options.name_patterns != nullptr) {
-    for (usize index = 0; index < options.name_patterns->count(); index++) {
+    for (usize index = 0; index < options.early_name_count; index++) {
       let const pattern = (*options.name_patterns)[index];
       let const should_ignore_case =
           options.name_pattern_ignore_case != nullptr &&
@@ -222,7 +227,7 @@ public:
     if (find_entry_matches(type_letter, get_filename(path_text), depth,
                            m_options, m_allocator))
     {
-      report_match(display, StringView{});
+      report_match(display, StringView{}, get_filename(path_text), type_letter);
     }
 
     let const should_descend = m_options.max_depth < 0 ||
@@ -255,7 +260,7 @@ public:
         static_cast<i64>(child_depth) == m_options.max_depth;
 
     if (is_terminal_depth &&
-        (m_options.name_patterns != nullptr || m_options.type_filter != 0 ||
+        (m_options.early_name_count != 0 || m_options.type_filter != 0 ||
          static_cast<i64>(child_depth) < m_options.min_depth))
     {
       discard_nonmatching_children(*children, child_depth);
@@ -302,7 +307,7 @@ public:
         continue;
       }
 
-      report_match(display, child_entry.name.view());
+      report_match(display, child_entry.name.view(), child_entry.name.view(), child_type_letter);
     }
   }
 
@@ -357,7 +362,8 @@ private:
   }
 
   fn
-  report_match(StringView display, StringView child_name) throws -> void
+  report_match(StringView display, StringView child_name, StringView filename,
+               char type_letter) throws -> void
   {
     let const do_append_path = [&](String &target) throws -> void {
       target += display;
@@ -397,8 +403,24 @@ private:
       return;
     }
 
+    String folded{m_allocator};
     for (let &action : *m_actions) {
       switch (action.kind) {
+      case find_action_kind::Type:
+        if (type_letter != action.type_filter) return;
+        break;
+      case find_action_kind::Name: {
+        let const i = action.pattern_index;
+        let candidate = filename;
+        if ((*m_options.name_pattern_ignore_case)[i]) {
+          if (folded.is_empty()) folded.assign_lowercase_ascii(filename);
+          candidate = folded.view();
+        }
+        if (!utils::glob_matches((*m_options.name_patterns)[i], candidate,
+                                 (*m_options.name_pattern_masks)[i], 0,
+                                 extglob_mode::Disabled, m_options.name_charset)) return;
+        break;
+      }
       case find_action_kind::Print: do_print_path(); break;
 
       case find_action_kind::PrintNull:
@@ -797,8 +819,14 @@ Find::execute(const ExecContext               &ec,
           *predicate_kind == find_predicate_kind::Iname;
 
       name_pattern_ignore_case.push(is_case_insensitive);
-      options.has_case_insensitive_name_pattern =
-          options.has_case_insensitive_name_pattern || is_case_insensitive;
+      if (actions.is_empty()) {
+        options.early_name_count++;
+        options.has_case_insensitive_name_pattern |= is_case_insensitive;
+      } else {
+        actions.push(find_action{});
+        actions.back().kind = find_action_kind::Name;
+        actions.back().pattern_index = name_patterns.count() - 1;
+      }
       index++;
       break;
     }
@@ -823,7 +851,15 @@ Find::execute(const ExecContext               &ec,
         return 1;
       }
 
-      options.type_filter = type[0] == 'f' ? '-' : type[0];
+      let const type_letter = type[0] == 'f' ? '-' : type[0];
+      if (actions.is_empty()) {
+        if (options.type_filter == 0) options.type_filter = type_letter;
+        else if (options.type_filter != type_letter) options.type_filter = '!';
+      } else {
+        actions.push(find_action{});
+        actions.back().kind = find_action_kind::Type;
+        actions.back().type_filter = type_letter;
+      }
       index++;
       break;
     }

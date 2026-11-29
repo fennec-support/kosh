@@ -899,7 +899,7 @@ struct glob_ignore_pattern
 };
 
 fn
-parse_glob_ignore_patterns(StringView list,
+parse_glob_ignore_patterns(const EvalContext &context, StringView list,
                            bool       should_fold_case,
                            Allocator  allocator) throws
     -> ArrayList<glob_ignore_pattern>
@@ -926,10 +926,12 @@ parse_glob_ignore_patterns(StringView list,
       let const is_escaped = entry[index] == '\\' && index + 1 < entry.length;
 
       if (is_escaped) index++;
-      pattern.text.push(should_fold_case ? utils::ascii_to_lower(entry[index])
-                                         : entry[index]);
+      pattern.text.push(entry[index]);
       pattern.active.push(!is_escaped);
     }
+    if (should_fold_case)
+      pattern.text = utils::lowercase_for_glob(
+          pattern.text.view(), context.get_glob_charset_for(pattern.text), allocator);
 
     patterns.push(steal(pattern));
   }
@@ -1054,7 +1056,7 @@ EvalContext::expand_path(GlobField             field,
       glob_ignore_value.has_value() && !glob_ignore_value->is_empty();
   let const should_fold_case = is_shopt_enabled(shopt_option_id::Nocaseglob);
   let const ignored_patterns =
-      has_glob_ignore ? parse_glob_ignore_patterns(glob_ignore_value->view(),
+      has_glob_ignore ? parse_glob_ignore_patterns(*this, glob_ignore_value->view(),
                                                    should_fold_case, scratch)
                       : ArrayList<glob_ignore_pattern>{scratch};
   let const extglob = get_extglob_mode();
@@ -1068,10 +1070,10 @@ EvalContext::expand_path(GlobField             field,
       return true;
     }
 
-    let const folded_path =
-        should_fold_case ? path.to_lower_ascii(scratch) : String{scratch};
+    let const charset = get_glob_charset_for(path);
+    let const folded_path = should_fold_case
+        ? utils::lowercase_for_glob(path, charset, scratch) : String{scratch};
     let const subject = should_fold_case ? folded_path.view() : path;
-    let const charset = get_glob_charset_for(subject);
 
     for (let const &pattern : ignored_patterns) {
       if (glob_ignore_pattern_matches(pattern, subject, extglob, charset)) {
@@ -1106,14 +1108,17 @@ EvalContext::expand_path(GlobField             field,
     {
       try {
         warn_or_throw(is_failglob_on, is_failglob_explicit, location,
-                      "The glob pattern '" + pattern +
-                          "' matched no file, it expands to its literal text, "
-                          "which is rarely intended",
+                      "The glob pattern '" + pattern + "' matched no file",
                       "Probe for matches with compgen -G '" + pattern +
                           "' or relax it with shopt -u failglob outside the "
                           "kosh mood");
       } catch (ErrorBase &error) {
-        mark_expansion_error(error, expansion_error_reach::Line);
+        if (runtime_state().get_mood() == mimic_mood::Default &&
+            !execution_store().shell_is_interactive()) {
+          error.set_script_fatal();
+        } else {
+          mark_expansion_error(error, expansion_error_reach::Line);
+        }
         throw;
       }
     }

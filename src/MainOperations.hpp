@@ -1664,17 +1664,17 @@ throw_bad_history_word_specifier(StringView spelling) throws -> void
 }
 
 static fn
-select_history_words(StringView        command,
-                     StringView        designator,
-                     StringView        spelling,
-                     Maybe<StringView> search_word,
-                     String           &selected) throws -> StringView
+select_history_words(StringView           command,
+                     StringView           designator,
+                     StringView           spelling,
+                     const Maybe<String> &search_word,
+                     String              &selected) throws -> StringView
 {
   if (designator.is_empty()) throw_bad_history_word_specifier(spelling);
   if (designator == "%") {
     if (!search_word.has_value()) throw_bad_history_word_specifier(spelling);
 
-    return *search_word;
+    return search_word->view();
   }
 
   usize word_count    = 0;
@@ -1797,6 +1797,7 @@ struct history_substitution
 
 struct history_expansion_state
 {
+  String                      last_search_text{heap_allocator()};
   Maybe<String>               last_search_word{};
   Maybe<history_substitution> last_substitution{};
 };
@@ -2005,9 +2006,8 @@ resolve_history_substitution_old_text(
   if (!old_text.is_empty()) return old_text;
   if (state.last_substitution.has_value())
     return state.last_substitution->old_text.view();
-  if (state.last_search_word.has_value()) return state.last_search_word->view();
 
-  return {};
+  return state.last_search_text.view();
 }
 
 static fn
@@ -2323,11 +2323,6 @@ expand_interactive_history_spans(StringView               source,
           copied_position, position - copied_position));
       replacement = current_line.view();
     } else {
-      let search_word = Maybe<StringView>{};
-
-      if (state.last_search_word.has_value())
-        search_word = state.last_search_word->view();
-
       bool has_implicit_word_designator = false;
 
       if (next_byte == '!' || next_byte == ':' || next_byte == '^' ||
@@ -2358,10 +2353,13 @@ expand_interactive_history_spans(StringView               source,
           let const matched_word =
               find_history_search_word(selected_event->command.view(), needle);
 
+          state.last_search_text.clear();
+          state.last_search_text.append(needle);
           if (matched_word.has_value()) {
             state.last_search_word =
                 String{heap_allocator(), matched_word.value()};
-            search_word = state.last_search_word->view();
+          } else {
+            state.last_search_word = None;
           }
         }
       } else {
@@ -2479,7 +2477,7 @@ expand_interactive_history_spans(StringView               source,
               source.substring_of_length(selector_start_position,
                                          selector_end_position -
                                              selector_start_position),
-              search_word, current_line);
+              state.last_search_word, current_line);
           reference_end_position = selector_end_position;
         } else if (has_implicit_word_designator && next_byte != ':') {
           throw_bad_history_word_specifier(
@@ -2829,11 +2827,7 @@ source_init_moods(EvalContext                 &context,
       if (should_be_interactive && !context.runtime_state().option_is_enabled(
                                        shell_option_id::Privileged))
       {
-        if (Maybe<String> env = context.get_variable_value("ENV");
-            env.has_value() && !env->is_empty())
-        {
-          source_file(Path{env->view()}, context);
-        }
+        source_environment_file("ENV", context);
       }
 
       break;
@@ -3521,12 +3515,8 @@ run_lint_apply_operation(const ArrayList<String>         &file_names,
       record_applied_fix(applied_tallies, applied_id, *severity);
     }
 
-    let analyzed_source = final_source.clone();
-
-    analyzed_source.normalize_crlf_line_endings();
-
     let const final_status = run_lint_document_contents(
-        analyzed_source, context, ast_arena, file_name.view(), &final_totals);
+        validation_source, context, ast_arena, file_name.view(), &final_totals);
 
     if (final_status != EXIT_SUCCESS) did_fail = true;
   }

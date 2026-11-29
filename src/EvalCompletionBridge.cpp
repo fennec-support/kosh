@@ -322,7 +322,9 @@ EvalContext::run_completion_function(
     let const name =
         target.has_value() ? target->view() : StringView{"COMPREPLY"};
 
-    if (let reply = variable_store().indexed_arrays().find(name);
+    if (variable_store().sparse_arrays().has(name)) {
+      result = collect_array_elements(name);
+    } else if (let reply = variable_store().indexed_arrays().find(name);
         reply.has_value())
     {
       result = target.has_value() ? reply->clone_to(heap_allocator())

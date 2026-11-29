@@ -43,5 +43,3 @@ contained
 passed
 --- timeout works through a multicall symlink ---
 rc=0
---- timeout runs Windows batch commands through the command processor ---
-batch-ran

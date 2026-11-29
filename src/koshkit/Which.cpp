@@ -42,6 +42,7 @@ Which::execute(const ExecContext               &ec,
   for (let const &program_name : operands) {
     LOG(Debug, "which resolving '%s' against builtins and PATH",
         program_name.c_str());
+    let const output_start = output.length();
     if (let const alias = cxt.scope_store().get_alias(program_name.view());
         alias.has_value())
     {
@@ -50,20 +51,26 @@ Which::execute(const ExecContext               &ec,
       output += "='";
       output += *alias;
       output += "'\n";
-    } else if (cxt.function_store().has_functions() &&
-               cxt.function_store()
+      if (!FLAG_ALL.is_enabled()) continue;
+    }
+    if (cxt.function_store().has_functions() &&
+        cxt.function_store()
                    .find_function(program_name.view())
                    .has_value())
     {
       output += program_name;
       output += '\n';
-    } else if (cxt.find_enabled_builtin(program_name.view()).has_value()) {
+      if (!FLAG_ALL.is_enabled()) continue;
+    }
+    if (cxt.find_enabled_builtin(program_name.view()).has_value()) {
       output += program_name;
       if (os::is_stdout_a_tty()) {
         output += ": Shell builtin";
       }
       output += '\n';
-    } else if (let const paths = cxt.program_resolver().search(
+      if (!FLAG_ALL.is_enabled()) continue;
+    }
+    if (let const paths = cxt.program_resolver().search(
                    program_name,
                    FLAG_ALL.is_enabled() ? ProgramResolver::SearchMode::All
                                          : ProgramResolver::SearchMode::First,
@@ -75,10 +82,12 @@ Which::execute(const ExecContext               &ec,
         output += path.text();
         output += '\n';
       }
-    } else if (cxt.is_koshkit_utility_reachable(program_name.view())) {
+      if (!FLAG_ALL.is_enabled()) continue;
+    }
+    if (cxt.is_koshkit_utility_reachable(program_name.view())) {
       output += program_name;
       output += '\n';
-    } else {
+    } else if (output.length() == output_start) {
       has_missing_any = true;
     }
   }

@@ -1,4 +1,4 @@
-unset KOSH_FLAGS
+unset KOSH_FLAGS UNSET_TRACE_POLICY X FAST
 d=$(mktemp -d)
 trap '[ -n "$d" ] && rm -rf "$d"' EXIT
 

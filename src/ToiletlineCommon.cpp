@@ -7,6 +7,7 @@
  * History validation agrees with the vendored itl_string_from_bytes rules.
  */
 
+#include "CLI.hpp"
 #include "Eval.hpp"
 #include "Koshkit.hpp"
 #include "Toiletline.hpp"
@@ -217,6 +218,20 @@ is_history_contents_valid(StringView contents) -> bool
   }
 
   return true;
+}
+
+fn
+history_import_terminator(StringView contents) -> StringView
+{
+  if (contents.is_empty()) return {};
+  let const ends_in_newline = contents[contents.length - 1] == '\n';
+  let const end = contents.length - static_cast<usize>(ends_in_newline);
+  usize start = end;
+  while (start > 0 && contents[start - 1] == '\\') start--;
+  let const escape_pending = ((end - start) & 1) != 0;
+  if (ends_in_newline && !escape_pending) return {};
+  if (!ends_in_newline && escape_pending) return "\\\n";
+  return "\n";
 }
 
 fn
@@ -1256,6 +1271,436 @@ expand_prompt_template(StringView prompt, EvalContext &context) throws
 
   return String{koshka::heap_allocator(),
                 context.expand_heredoc_body(decoded.view(), nullptr).view()};
+}
+
+struct prompt_cache_input
+{
+  String        name{koshka::heap_allocator()};
+  Maybe<String> value{};
+};
+
+struct PromptCache
+{
+  String prompt_template{koshka::heap_allocator()};
+  koshka::ArrayList<prompt_cache_input> inputs{koshka::heap_allocator()};
+  String                                expansion{koshka::heap_allocator()};
+  bool                                  is_valid{false};
+
+  fn
+  invalidate() -> void
+  {
+    is_valid = false;
+  }
+
+  fn
+  matches(StringView current_template, EvalContext &context) const -> bool
+  {
+    if (!is_valid || current_template != prompt_template.view()) {
+      return false;
+    }
+
+    for (let const &input : inputs) {
+      let       current = context.get_variable_value(input.name.view());
+      let const is_unset_in_both =
+          !current.has_value() && !input.value.has_value();
+      let const is_equal_in_both = current.has_value() &&
+                                   input.value.has_value() &&
+                                   current->view() == input.value->view();
+      if (!is_unset_in_both && !is_equal_in_both) {
+        return false;
+      }
+    }
+
+    /* at this point: is_valid is true and prompt_template equals
+       current_template, and every input matches its stored value, or is
+       unset in both. */
+    return true;
+  }
+
+  fn
+  store(const String                           &current_template,
+        koshka::ArrayList<prompt_cache_input> &&scanned_inputs,
+        String                                &&rendered_expansion,
+        EvalContext                            &context) -> void
+  {
+    for (let &input : scanned_inputs)
+      input.value = context.get_variable_value(input.name.view());
+
+    prompt_template = current_template;
+    inputs          = steal(scanned_inputs);
+    expansion       = steal(rendered_expansion);
+    is_valid        = true;
+  }
+};
+
+static PromptCache PROMPT_CACHE{};
+
+static fn
+scan_prompt_template_inputs_or_report_impure(
+    StringView                             text,
+    koshka::ArrayList<prompt_cache_input> &names) throws -> bool
+{
+  let const do_is_name_byte = [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_';
+  };
+
+  let const do_add_name = [&](StringView name) throws {
+    for (let const &known : names)
+      if (known.name.view() == name) return;
+
+    let input = prompt_cache_input{};
+
+    input.name = String{koshka::heap_allocator(), name};
+    names.push(steal(input));
+  };
+
+  /* e.g. text = "$a ${b}$a"
+       i = 0, "$a": do_add_name() adds a, so the list is [a]
+       i = 3, "${b}": do_add_name() adds b, so the list is [a, b]
+       i = 7, "$a": do_add_name() finds a, so the list stays [a, b]
+       returns true, so the template is cacheable */
+  for (usize i = 0; i < text.length; i++) {
+    let const byte = text[i];
+    if (byte == '`') return false;
+    if (byte != '$') continue;
+    if (i + 1 >= text.length) continue;
+
+    let const next = text[i + 1];
+    if (next == '(') return false;
+    if (next == '[') return false;
+    if (next == '{') {
+      usize j = i + 2;
+
+      if (j < text.length &&
+          (text[j] == ' ' || text[j] == '\t' || text[j] == '\n' ||
+           text[j] == '|' || text[j] == '!'))
+      {
+        return false;
+      }
+      if (j < text.length && text[j] == '#') {
+        j++;
+      }
+
+      usize name_start = j;
+
+      while (j < text.length && do_is_name_byte(text[j])) {
+        j++;
+      }
+
+      if (j == name_start) return false;
+      do_add_name(text.substring_of_length(name_start, j - name_start));
+      if (j < text.length && (text[j] == '=' || text[j] == '[')) {
+        return false;
+      }
+
+      if (j + 1 < text.length && text[j] == ':' && text[j + 1] == '=') {
+        return false;
+      }
+
+      i = j - 1;
+      continue;
+    }
+
+    usize j = i + 1;
+
+    /* $1x refers to $1 followed by x, so a digit is one parameter. */
+    if (j < text.length && text[j] >= '0' && text[j] <= '9') {
+      j++;
+    } else {
+      while (j < text.length && do_is_name_byte(text[j])) {
+        j++;
+      }
+    }
+
+    if (j > i + 1) {
+      do_add_name(text.substring_of_length(i + 1, j - i - 1));
+      i = j - 1;
+      continue;
+    }
+
+    do_add_name(text.substring_of_length(i + 1, 1));
+    i++;
+  }
+
+  return true;
+}
+
+static fn
+strip_sgr_color_sequences_only(StringView text) throws -> String
+{
+  /* e.g. text = "\x1b[1mhi\x1b[0m!"
+       i = 0: the m at index 3 ends the sequence, so i = 4
+       i = 4, 5: h and i are appended, so out = "hi"
+       i = 6: the m at index 9 ends the sequence, so i = 10
+       i = 10: ! is appended, so out = "hi!" */
+  let   out = String{koshka::heap_allocator()};
+  usize i   = 0;
+
+  while (i < text.length) {
+    if (text[i] == '\x1b' && i + 1 < text.length && text[i + 1] == '[') {
+      usize end = i + 2;
+
+      while (end < text.length && (text[end] < '@' || text[end] > '~')) {
+        end++;
+      }
+
+      if (end < text.length && text[end] == 'm') {
+        i = end + 1;
+        continue;
+      }
+    }
+
+    out.push(text[i]);
+    i++;
+  }
+
+  return out;
+}
+
+static fn
+finish_prompt_dropping_width_markers(StringView expanded) throws
+    -> String
+{
+  let shown = String{koshka::heap_allocator()};
+
+  for (usize i = 0; i < expanded.length; i++) {
+    if (expanded[i] != '\x01' && expanded[i] != '\x02') {
+      shown.push(expanded[i]);
+    }
+  }
+
+  if (!colors::stdout_wants_color())
+    return strip_sgr_color_sequences_only(shown.view());
+
+  return shown;
+}
+
+static fn
+expand_decoded_prompt(EvalContext &context,
+                      StringView   name,
+                      StringView   decoded) throws -> Maybe<String>
+{
+  const i32     saved_status = context.execution_store().last_exit_status();
+  Maybe<String> expanded     = koshka::None;
+
+  try {
+    let source_text = String{koshka::heap_allocator(), "$"};
+
+    source_text.append(name);
+
+    let const source_name = koshka::intern_source_name(source_text.view());
+    let const source_location =
+        koshka::SourceLocation{0, decoded.length, source_name};
+
+    expanded =
+        String{koshka::heap_allocator(),
+               context.expand_heredoc_body(decoded, &source_location).view()};
+  } catch (const koshka::ErrorBase &error) {
+    koshka::show_message(error.to_string(decoded, &context));
+    if (let const definition =
+            context.special_variable_definition_location(name);
+        definition.has_value())
+      context.print_source_backtrace(definition);
+  }
+
+  context.execution_store().set_last_exit_status(saved_status);
+
+  return expanded;
+}
+
+static fn
+expand_prompt_variable(EvalContext &context,
+                       StringView   name,
+                       StringView   template_string,
+                       StringView   decoded) throws -> String
+{
+  if (let expanded = expand_decoded_prompt(context, name, decoded);
+      expanded.has_value())
+    return steal(*expanded);
+
+  return decode_prompt(template_string, context, false);
+}
+
+fn
+build_prompt(EvalContext &context) -> String
+{
+  String ps1_template{koshka::heap_allocator()};
+  if (Maybe<String> ps1 = context.get_variable_value("PS1");
+      ps1.has_value() && !ps1->is_empty())
+  {
+    ps1_template = steal(*ps1);
+  } else {
+    ps1_template = get_default_prompt_template();
+  }
+
+  /* should_quote escapes $, backtick, and backslash in the values, because
+     expand_decoded_prompt() expands the decoded text as a heredoc body. */
+  let const decoded = decode_prompt(ps1_template.view(), context, true);
+  let       scanned_inputs =
+      koshka::ArrayList<prompt_cache_input>{koshka::heap_allocator()};
+  let const is_cacheable = scan_prompt_template_inputs_or_report_impure(
+      decoded.view(), scanned_inputs);
+
+  if (is_cacheable && PROMPT_CACHE.matches(decoded.view(), context)) {
+    return finish_prompt_dropping_width_markers(PROMPT_CACHE.expansion.view());
+  }
+
+  let expanded = expand_decoded_prompt(context, "PS1", decoded.view());
+
+  PROMPT_CACHE.invalidate();
+  if (!expanded.has_value()) {
+    return finish_prompt_dropping_width_markers(
+        decode_prompt(ps1_template.view(), context, false).view());
+  }
+
+  let rendered = finish_prompt_dropping_width_markers(expanded->view());
+
+  if (is_cacheable)
+    PROMPT_CACHE.store(decoded, steal(scanned_inputs), steal(*expanded),
+                       context);
+
+  return rendered;
+}
+
+static fn
+render_prompt_variable(EvalContext &context,
+                       StringView   name,
+                       StringView   template_string) throws -> String
+{
+  let const decoded = decode_prompt(template_string, context, true);
+
+  return finish_prompt_dropping_width_markers(
+      expand_prompt_variable(context, name, template_string, decoded.view())
+          .view());
+}
+
+static fn
+trim_visible_prompt_spaces(StringView rendered) throws -> String
+{
+  let const do_escape_end = [&](usize position) -> usize {
+    return rendered[position] == '\x1b'
+               ? toiletline::get_escape_sequence_end(rendered, position)
+               : position;
+  };
+
+  /* e.g. rendered = "  a b  "
+       first pass: first_text_position = 2 and last_text_position = 4
+       second pass: drops the spaces at 0, 1, 5, and 6, keeps the space at 3
+       -> "a b" */
+  usize first_text_position = rendered.length;
+  usize last_text_position  = 0;
+  usize i                   = 0;
+
+  while (i < rendered.length) {
+    if (let const escape_end = do_escape_end(i); escape_end != i) {
+      i = escape_end;
+      continue;
+    }
+
+    if (rendered[i] != ' ') {
+      if (first_text_position == rendered.length) first_text_position = i;
+      last_text_position = i;
+    }
+
+    i++;
+  }
+
+  let trimmed = String{koshka::heap_allocator()};
+
+  i = 0;
+  while (i < rendered.length) {
+    if (let const escape_end = do_escape_end(i); escape_end != i) {
+      trimmed.append(rendered.substring_of_length(i, escape_end - i));
+      i = escape_end;
+      continue;
+    }
+
+    let const is_outer_space = rendered[i] == ' ' && (i < first_text_position ||
+                                                      i > last_text_position);
+
+    if (!is_outer_space) trimmed.push(rendered[i]);
+    i++;
+  }
+
+  return trimmed;
+}
+
+fn
+build_right_prompt(EvalContext &context) -> String
+{
+  for (let const name : {StringView{"RPS1"}, StringView{"RPROMPT"}}) {
+    Maybe<String> right_template = context.get_variable_value(name);
+
+    if (right_template.has_value() && !right_template->is_empty()) {
+      return trim_visible_prompt_spaces(
+          render_prompt_variable(context, name, right_template->view()).view());
+    }
+  }
+
+  return String{koshka::heap_allocator()};
+}
+
+fn
+build_transient_prompt(EvalContext &context) -> Maybe<String>
+{
+  Maybe<String> transient_template =
+      context.get_variable_value("KOSH_TRANSIENT_PS1");
+
+  if (!transient_template.has_value() || transient_template->is_empty()) {
+    return koshka::None;
+  }
+
+  return render_prompt_variable(context, "KOSH_TRANSIENT_PS1",
+                                transient_template->view());
+}
+
+fn
+build_transient_right_prompt(EvalContext &context) -> Maybe<String>
+{
+  Maybe<String> right_template =
+      context.get_variable_value("KOSH_TRANSIENT_RPS1");
+
+  if (!right_template.has_value() || right_template->is_empty()) {
+    return koshka::None;
+  }
+
+  return trim_visible_prompt_spaces(
+      render_prompt_variable(context, "KOSH_TRANSIENT_RPS1",
+                             right_template->view())
+          .view());
+}
+
+fn
+render_ps0(EvalContext &context) -> String
+{
+  Maybe<String> ps0 = context.get_variable_value("PS0");
+
+  if (!ps0.has_value() || ps0->is_empty()) {
+    return String{koshka::heap_allocator()};
+  }
+
+  let const     decoded = decode_prompt(ps0->view(), context, true);
+  Maybe<String> expanded =
+      expand_decoded_prompt(context, "PS0", decoded.view());
+
+  if (!expanded.has_value()) return String{koshka::heap_allocator()};
+
+  /* at this point: ps0 is a non-empty PS0 template, and expanded holds
+     a value. */
+  return finish_prompt_dropping_width_markers(expanded->view());
+}
+
+fn
+render_input_prompt(EvalContext &context, StringView name) -> String
+{
+  let const value = context.get_variable_value(name);
+
+  if (!value.has_value() || value->is_empty()) {
+    return String{koshka::heap_allocator()};
+  }
+
+  return render_prompt_variable(context, name, value->view());
 }
 
 } /* namespace toiletline */

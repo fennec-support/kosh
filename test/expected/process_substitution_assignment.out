@@ -2,9 +2,9 @@ prefix-read
 prefix-status=0
 eval-read
 concatenated
-next-command-status=1
-argument-reopen-status=1
+next-command-status=2
+argument-reopen-status=2
 looped
-loop-reopen-status=1
+loop-reopen-status=2
 written
 writer-status=0

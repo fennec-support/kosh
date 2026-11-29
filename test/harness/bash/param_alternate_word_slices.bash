@@ -60,8 +60,8 @@ scalar_colon_star() { local IFS=:; local y=${*:2}; show "$y"; }
 scalar_colon_at() { local IFS=:; local y=${@:2}; show "$y"; }
 scalar_colon_array_star() { local IFS=:; local y=${arr[*]:1}; show "$y"; }
 scalar_colon_array_at() { local IFS=:; local y=${arr[@]:1}; show "$y"; }
-scalar_operator_star() { local y=${x-${*:2}}; show "$y"; }
-scalar_operator_array() { local IFS=:; local y=${x-${arr[*]:1}}; show "$y"; }
+scalar_operator_star() { local missing; local y=${missing-${*:2}}; show "$y"; }
+scalar_operator_array() { local missing IFS=:; local y=${missing-${arr[*]:1}}; show "$y"; }
 hash_plus() { show ${#+"$@"}; }
 hash_colon_plus() { show ${#:+"$@"}; }
 hash_outer_quoted() { show "${#+"$@"}"; }

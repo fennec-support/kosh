@@ -16,14 +16,28 @@ REFERENCE="$TEST_TEMP_DIRECTORY/$TEST_NAME.$MOOD"
 REFERENCE_ERROR="$REFERENCE.err"
 CANDIDATE="$REFERENCE.kosh"
 CANDIDATE_ERROR="$CANDIDATE.err"
-mkdir -p "$TEST_TEMP_DIRECTORY"
-"$BIN_DIR/invoke-koshkit" timeout -k 2s "${TEST_TIMEOUT_SECONDS:-60}" \
-  "$REFERENCE_SHELL" "$TEST_FILE" >"$REFERENCE" 2>"$REFERENCE_ERROR"
-REFERENCE_STATUS=$?
+mkdir -p "$TEST_TEMP_DIRECTORY" || exit 1
 
-"$BIN_DIR/invoke-koshkit" timeout -k 2s "${TEST_TIMEOUT_SECONDS:-60}" \
-  "$BIN" --mood "$MOOD" "$TEST_FILE" >"$CANDIDATE" 2>"$CANDIDATE_ERROR"
-KOSH_STATUS=$?
+for OUTPUT in "$REFERENCE" "$CANDIDATE"; do
+  if [ "$OUTPUT" = "$REFERENCE" ]; then
+    command=("$REFERENCE_SHELL" "$TEST_FILE")
+  else
+    command=("$BIN" --mood "$MOOD" "$TEST_FILE")
+  fi
+  if ! "$BIN_DIR/invoke-koshkit" timeout -k 2s "${TEST_TIMEOUT_SECONDS:-60}" \
+    "$BASH" -c 'status_file=$1; shift; "$@"; printf "%d\n" "$?" >"$status_file"' \
+    _ "$OUTPUT.status" "${command[@]}" >"$OUTPUT" 2>"$OUTPUT.err" ||
+    ! read -r STATUS <"$OUTPUT.status"; then
+    printf 'Compatibility run did not finish: %s\n' "${command[*]}" >&2
+    exit 1
+  fi
+  rm -f "$OUTPUT.status"
+  if [ "$OUTPUT" = "$REFERENCE" ]; then
+    REFERENCE_STATUS=$STATUS
+  else
+    KOSH_STATUS=$STATUS
+  fi
+done
 
 STDOUT_MATCH=0
 STDERR_MATCH=0

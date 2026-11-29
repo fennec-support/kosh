@@ -1396,7 +1396,7 @@ File::execute(const ExecContext               &ec,
   let       default_samples       = ArrayList<String>{allocator};
   let       default_sample_errors = Bitset{allocator};
   let const should_batch_default_samples =
-      !FLAG_FILE_REGULAR_ONLY.is_enabled() && magic_rules.is_empty();
+      !FLAG_FILE_REGULAR_ONLY.is_enabled() && magic_rules.is_empty() && should_apply_default_tests;
 
   if (should_batch_default_samples) {
     default_samples.reserve(operands.count());
@@ -1466,11 +1466,21 @@ File::execute(const ExecContext               &ec,
       }
 
       let const descriptor = os::open_file_descriptor(
-          operands[operand_position].view(), os::file_open_mode::Read);
+          operands[operand_position].view(), os::file_open_mode::ReadNonblocking);
 
       if (!descriptor.has_value()) {
         default_samples[operand_position] = os::last_system_error_message();
         default_sample_errors.set(operand_position);
+        continue;
+      }
+
+      os::file_status opened_status{};
+      let const has_status = os::stat_descriptor(*descriptor, opened_status);
+      if (!has_status || os::file_type_letter(opened_status.mode) != '-') {
+        default_samples[operand_position] = has_status
+            ? String{allocator, "Not a regular file"} : os::last_system_error_message();
+        default_sample_errors.set(operand_position);
+        unused(os::close_fd(*descriptor));
         continue;
       }
 
@@ -1490,7 +1500,7 @@ File::execute(const ExecContext               &ec,
   let       custom_sample_open_errors       = Bitset{allocator};
   bool      was_custom_sampling_interrupted = false;
   let const should_batch_custom_samples =
-      !FLAG_FILE_REGULAR_ONLY.is_enabled() && !magic_rules.is_empty();
+      !FLAG_FILE_REGULAR_ONLY.is_enabled() && !should_batch_default_samples;
 
   if (should_batch_custom_samples) {
     custom_sample_descriptions.reserve(operands.count());
@@ -1718,7 +1728,7 @@ File::execute(const ExecContext               &ec,
 
     if (is_regular && FLAG_FILE_REGULAR_ONLY.is_enabled()) {
       description += "regular file";
-    } else if (is_regular && magic_rules.is_empty() &&
+    } else if (is_regular && should_batch_default_samples &&
                !default_samples[operand_position].is_empty())
     {
       if (default_sample_errors[operand_position]) {
@@ -1730,7 +1740,7 @@ File::execute(const ExecContext               &ec,
       }
 
       description += default_samples[operand_position].view();
-    } else if (!is_regular || magic_rules.is_empty()) {
+    } else if (!is_regular || should_batch_default_samples) {
       let const default_description =
           describe_file_type(operand.view(), file_status, allocator);
 

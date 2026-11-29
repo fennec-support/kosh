@@ -76,9 +76,11 @@ printf 'java,kotlin,scala\n' > "$tmp"
 echo "direct: $(< "$tmp")"
 v=$(< "$tmp")
 echo "var: $v"
-IFS=','
-candidates=($(< "$tmp"))
-echo "count: ${#candidates[@]} first: ${candidates[0]}"
+(
+  IFS=','
+  candidates=($(< "$tmp"))
+  echo "count: ${#candidates[@]} first: ${candidates[0]}"
+)
 rm -f "$tmp"
 
 # Bash read -a, checked byte-for-byte against bash. Input arrives by pipe and

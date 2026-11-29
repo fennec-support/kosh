@@ -318,6 +318,10 @@ struct shell_quoting_rules
 pure fn
 skip_backtick_run(StringView source, usize position) wontthrow -> usize;
 
+pure fn
+scan_arithmetic_end(StringView source, usize body_position,
+                    char closing_byte) wontthrow -> Maybe<usize>;
+
 fn
 scan_balanced_shell_region(
     StringView          source,
@@ -378,6 +382,12 @@ find_segment_substitution(StringView         source,
 fn
 unquote_heredoc_delimiter(StringView word, Allocator allocator) throws
     -> String;
+
+fn
+skip_balanced_scan_heredoc_bodies(
+    StringView                       source,
+    usize                            position,
+    const ArrayList<PendingHeredoc> &pending) wontthrow -> usize;
 
 pure fn
 heredoc_line_content(StringView line) wontthrow -> StringView;

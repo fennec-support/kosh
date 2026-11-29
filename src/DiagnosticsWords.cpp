@@ -857,12 +857,10 @@ check_operand_lints_before_scan(AnalysisContext        &actx,
   /* at this point: input is not shadowed and is not a test command. */
   switch (input.command_id()) {
   case command_name_id::Find: {
-    bool                  has_exec_terminator    = false;
     bool                  has_group              = false;
     bool                  has_action             = false;
     bool                  has_path_operand       = false;
     bool                  is_before_path_operand = true;
-    bool                  is_inside_exec_action  = false;
     Maybe<SourceLocation> exec_location{};
     Maybe<SourceLocation> or_location{};
 
@@ -879,14 +877,12 @@ check_operand_lints_before_scan(AnalysisContext        &actx,
       }
 
       if (view == "-exec" || view == "-execdir") {
-        is_inside_exec_action = true;
-        exec_location         = args[i]->source_location();
+        exec_location = args[i]->source_location();
       } else if (exec_location.has_value() && view.length == 1 &&
                  (leading == ';' || leading == '+'))
       {
-        has_exec_terminator   = true;
-        is_inside_exec_action = false;
-      } else if (is_inside_exec_action &&
+        exec_location = None;
+      } else if (exec_location.has_value() &&
                  token_has_command_substitution(args[i]))
       {
         actx.report_diagnostic(diagnostic_id::sc2014,
@@ -900,7 +896,7 @@ check_operand_lints_before_scan(AnalysisContext        &actx,
       if (is_find_action(view)) has_action = true;
     }
 
-    if (!has_exec_terminator && exec_location.has_value()) {
+    if (exec_location.has_value()) {
       actx.report_diagnostic(diagnostic_id::sc2067, *exec_location);
     }
 

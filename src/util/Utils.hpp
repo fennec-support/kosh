@@ -240,7 +240,8 @@ run_command_not_found_handler(EvalContext             &cxt,
 fn
 execute_context(ExecContext  &&ec,
                 EvalContext   &cxt,
-                execution_mode mode) throws -> i32;
+                execution_mode mode,
+                os::process_termination *termination_out = nullptr) throws -> i32;
 
 fn
 execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,

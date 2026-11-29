@@ -388,48 +388,48 @@ colored(colors::ColorStyle code, bool should_color) wontthrow -> StringView
   return should_color ? colors::color_to_sv(code) : StringView{};
 }
 
-/* time: two passes over n samples plus two initial accessor() calls for
-         nonempty input. this function allocates no storage. */
+/* Two passes over the selected observations; no temporary sample array. */
 template <typename Accessor>
 fn
 compute_stats(const ArrayList<bench_sample> &samples,
-              Accessor                       accessor) throws -> metric_stats
+              Accessor                       accessor,
+              usize present_metric = METRIC_COUNT) throws -> metric_stats
 {
   let stats = metric_stats{};
-
-  if (samples.is_empty()) return stats;
 
   /* e.g. samples = [2, 4, 6]: the first loop gives sum = 12, min = 2, and
           max = 6, so mean = 4. the second loop gives deltas -2, 0, 2, so
           variance_sum = 8 and std_dev = sqrt(8 / 2) = 2. */
-  double sum     = 0;
-  double minimum = accessor(samples[0]);
-  double maximum = accessor(samples[0]);
+  double sum   = 0;
+  usize  count = 0;
 
-  for (usize i = 0; i < samples.count(); i++) {
-    let const value = accessor(samples[i]);
+  for (let const &sample : samples) {
+    if (present_metric != METRIC_COUNT && !sample.is_present[present_metric])
+      continue;
 
+    let const value = accessor(sample);
     sum += value;
-    if (value < minimum) minimum = value;
-    if (value > maximum) maximum = value;
+    if (count == 0 || value < stats.min) stats.min = value;
+    if (count == 0 || value > stats.max) stats.max = value;
+    count++;
   }
 
-  let const count = static_cast<double>(samples.count());
-
-  stats.mean = sum / count;
-  stats.min  = minimum;
-  stats.max  = maximum;
+  if (count == 0) return stats;
+  stats.mean = sum / static_cast<double>(count);
+  if (count == 1) return stats;
 
   double variance_sum = 0;
 
-  for (usize i = 0; i < samples.count(); i++) {
-    let const delta = accessor(samples[i]) - stats.mean;
+  for (let const &sample : samples) {
+    if (present_metric != METRIC_COUNT && !sample.is_present[present_metric])
+      continue;
+
+    let const delta = accessor(sample) - stats.mean;
 
     variance_sum += delta * delta;
   }
 
-  stats.std_dev =
-      (samples.count() > 1) ? sqrt(variance_sum / (count - 1)) : 0.0;
+  stats.std_dev = sqrt(variance_sum / static_cast<double>(count - 1));
 
   return stats;
 }
@@ -938,34 +938,11 @@ sample_command(StringView shell_binary,
       if (let const value = METRICS[k].read(*measured)) {
         sample.values[k]     = *value;
         sample.is_present[k] = true;
+        result.has_metric[k] = true;
       }
     }
 
     samples.push(sample);
-  }
-
-  let present = ArrayList<bench_sample>{allocator};
-
-  for (usize k = 0; k < METRIC_COUNT; k++) {
-    /* when the perf counters cover only the measured process, the process
-       cycles and instructions repeat the perf rows, so they are skipped. */
-    let const is_duplicate =
-        result.is_perf_process_only &&
-        (k == PROCESS_CYCLES_METRIC || k == PROCESS_INSTRUCTIONS_METRIC);
-
-    if (is_duplicate) continue;
-
-    present.clear();
-
-    for (usize i = 0; i < samples.count(); i++) {
-      if (samples[i].is_present[k]) present.push(samples[i]);
-    }
-
-    result.has_metric[k] = !present.is_empty();
-    if (result.has_metric[k]) {
-      result.metric[k] = compute_stats(
-          present, [k](const bench_sample &s) { return s.values[k]; });
-    }
   }
 
   if (should_collect_extended && !samples.is_empty() && !was_interrupted &&
@@ -983,32 +960,34 @@ sample_command(StringView shell_binary,
                 1000.0
           : 0.0;
 
-  if (active_task_count > 1.0 && result.has_metric[CPU_USAGE_METRIC]) {
-    let waits = ArrayList<bench_sample>{allocator};
-
-    for (let const &sample : samples) {
+  let const adjust_waits =
+      active_task_count > 1.0 && result.has_metric[CPU_USAGE_METRIC];
+  if (adjust_waits) {
+    for (let &sample : samples) {
       if (!sample.is_present[CPU_USAGE_METRIC]) continue;
 
       let const cpu_nanos = sample.values[CPU_USAGE_METRIC] * sample.wall_nanos;
       let const task_nanos = active_task_count * sample.wall_nanos;
-      let       wait       = sample;
 
-      wait.values[WAITING_TIME_METRIC] =
+      sample.values[WAITING_TIME_METRIC] =
           task_nanos > cpu_nanos ? task_nanos - cpu_nanos : 0.0;
-      wait.values[WAITING_SHARE_METRIC] =
-          task_nanos > 0 ? wait.values[WAITING_TIME_METRIC] / task_nanos : 0.0;
-      waits.push(wait);
+      sample.values[WAITING_SHARE_METRIC] =
+          task_nanos > 0 ? sample.values[WAITING_TIME_METRIC] / task_nanos : 0.0;
     }
+  }
 
-    if (!waits.is_empty()) {
-      result.metric[WAITING_TIME_METRIC] =
-          compute_stats(waits, [](const bench_sample &s) {
-            return s.values[WAITING_TIME_METRIC];
-          });
-      result.metric[WAITING_SHARE_METRIC] =
-          compute_stats(waits, [](const bench_sample &s) {
-            return s.values[WAITING_SHARE_METRIC];
-          });
+  for (usize k = 0; k < METRIC_COUNT; k++) {
+    /* Process-only perf counters already supply these two rows. */
+    if (result.is_perf_process_only &&
+        (k == PROCESS_CYCLES_METRIC || k == PROCESS_INSTRUCTIONS_METRIC))
+      result.has_metric[k] = false;
+
+    if (result.has_metric[k]) {
+      let const is_adjusted_wait =
+          adjust_waits && (k == WAITING_TIME_METRIC || k == WAITING_SHARE_METRIC);
+      result.metric[k] = compute_stats(
+          samples, [k](const bench_sample &s) { return s.values[k]; },
+          is_adjusted_wait ? CPU_USAGE_METRIC : k);
     }
   }
 

@@ -531,16 +531,24 @@ describe_mount_flags(u64 flags) throws -> String
       {MNT_SYNCHRONOUS, "sync"       },
       {MNT_NOEXEC,      "noexec"     },
       {MNT_NOSUID,      "nosuid"     },
+#ifdef MNT_NODEV
       {MNT_NODEV,       "nodev"      },
+#endif
       {MNT_UNION,       "union"      },
       {MNT_ASYNC,       "async"      },
       {MNT_NOATIME,     "noatime"    },
       {MNT_LOCAL,       "local"      },
       {MNT_QUOTA,       "quota"      },
       {MNT_ROOTFS,      "rootfs"     },
+#ifdef MNT_DONTBROWSE
       {MNT_DONTBROWSE,  "nobrowse"   },
+#endif
+#ifdef MNT_AUTOMOUNTED
       {MNT_AUTOMOUNTED, "automounted"},
+#endif
+#ifdef MNT_JOURNALED
       {MNT_JOURNALED,   "journaled"  },
+#endif
   };
 
   let options =
@@ -843,20 +851,22 @@ mounted_filesystems() throws -> ArrayList<mounted_filesystem>
   return result;
 }
 
-maybeunused static fn
+fn
 find_mounted_filesystem(
     StringView                           path,
     const ArrayList<mounted_filesystem> &filesystems) throws
     -> Maybe<usize>
 {
-  let const    absolute_path = Path{path}.to_absolute();
+  let const absolute_path = canonical_path(Path{path});
+  if (!absolute_path.has_value()) return None;
+
   Maybe<usize> selected_index;
 
   for (usize index = 0; index < filesystems.count(); index++) {
     let const &filesystem = filesystems[index];
 
     let const target        = filesystem.target.view();
-    let const subject       = absolute_path.view();
+    let const subject       = absolute_path->view();
     let const is_root       = target == "/";
     let const is_same       = subject == target;
     let const is_descendant = subject.starts_with(target) &&
@@ -1052,8 +1062,13 @@ read_filesystem_integrity_evidence(StringView path) throws
   let const selected_index = find_mounted_filesystem(path, filesystems);
 
   if (!selected_index.has_value()) return None;
-  let const &filesystem = filesystems[*selected_index];
+  return read_filesystem_integrity_evidence(filesystems[*selected_index]);
+}
 
+fn
+read_filesystem_integrity_evidence(const mounted_filesystem &filesystem) throws
+    -> Maybe<filesystem_integrity_evidence>
+{
   if (filesystem.type == "btrfs") {
     filesystem_error_counters counters{};
 
@@ -1089,6 +1104,13 @@ read_filesystem_integrity_evidence(StringView) throws
   return None;
 }
 
+fn
+read_filesystem_integrity_evidence(const mounted_filesystem &) throws
+    -> Maybe<filesystem_integrity_evidence>
+{
+  return None;
+}
+
 #endif
 
 fn
@@ -1100,9 +1122,9 @@ verify_filesystem_integrity(StringView path,
   let const filesystems    = mounted_filesystems();
   let const selected_index = find_mounted_filesystem(path, filesystems);
 
-  if (!selected_index.has_value() ||
-      filesystems[*selected_index].type != "apfs")
-  {
+  if (!selected_index.has_value())
+    return filesystem_verification_result::Unavailable;
+  if (filesystems[*selected_index].type != "apfs") {
     return filesystem_verification_result::Unsupported;
   }
 
@@ -1207,7 +1229,6 @@ verify_filesystem_integrity(StringView path,
 static fn
 sync_native_descriptor(descriptor fd, sync_mode mode) wontthrow -> bool
 {
-  /* macOS has no fdatasync(), so every sync mode calls fsync(). */
   unused(mode);
 
   return ::fsync(fd) == 0;
@@ -1232,6 +1253,15 @@ sync_path(StringView path, sync_mode mode) wontthrow -> bool
 
   if (path_fd < 0) return false;
   defer { ::close(path_fd); };
+
+  if (mode == sync_mode::Filesystem) {
+#if K_PLATFORM_IS K_LINUX && defined SYS_syncfs
+    return ::syscall(SYS_syncfs, path_fd) == 0;
+#else
+    errno = ENOTSUP;
+    return false;
+#endif
+  }
 
   return sync_native_descriptor(path_fd, mode);
 }

@@ -244,6 +244,7 @@ combined-first=explicit.seed combined-all=explicit.extra explicit.seed
 winning-pattern=exactname.chosen
 chained-pattern=yes
 multiple-pattern-prerequisites=yes
+make: No action was needed.
 --- POSIX macro and built-in database ---
 caret=first second
 plus=first second first

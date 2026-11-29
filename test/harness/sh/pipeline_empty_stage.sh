@@ -12,10 +12,12 @@ p=$(echo side >&2; exit 3) | cat
 echo "substitution-first=$?"
 : | p=$(exit 4)
 echo "substitution-last=$? p=${p-unset}"
-made=$(mktemp -u)
+dir=$(mktemp -d) || exit 1
+made=$dir/made
 p=$(touch "$made") | cat
 [ -e "$made" ] && echo made-in-stage
 rm -f "$made"
+rmdir "$dir"
 x=0
 p=$((1/x)) | cat
 echo "arithmetic=$?"

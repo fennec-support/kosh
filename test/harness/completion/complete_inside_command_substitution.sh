@@ -21,7 +21,10 @@ echo "== filesystem still completes inside a substitution:"
 : > "$dir/onlyfile"
 filesystem_result=$("$BIN" \
     --debug-complete-at "echo \$(cat $dir/only" </dev/null)
-test "$filesystem_result" = "(candidate \"$dir/onlyfile\")"
+if [ "$filesystem_result" != "(candidate \"$dir/onlyfile\")" ]; then
+    printf 'unexpected filesystem completion: <%s>\n' "$filesystem_result" >&2
+    exit 1
+fi
 echo onlyfile
 echo "== arithmetic is not a command body:"
 (

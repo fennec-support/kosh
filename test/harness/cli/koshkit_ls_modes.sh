@@ -80,7 +80,7 @@ echo "--- NUL-terminated entries ---"
 echo
 "$BIN" -c 'koshkit ls --zero -R sub' | tr '\n\0' '#|'
 echo
-"$BIN" -c 'koshkit ls --zero --tree sub' | tr '\n\0' '#|'
+"$BIN" -c 'koshkit ls --zero --tree empty sub' | tr '\n\0' '#|'
 echo
 echo "--- recursive reaches an empty directory ---"
 "$BIN" -c 'koshkit ls -R empty'

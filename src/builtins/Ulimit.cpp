@@ -230,7 +230,7 @@ Ulimit::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
     /* the scaled value must stay below os::RESOURCE_UNLIMITED, which is the
        stored value for an unlimited limit. */
     let const is_out_of_range =
-        parsed.value() >= os::RESOURCE_UNLIMITED / units;
+        parsed.value() > (os::RESOURCE_UNLIMITED - 1) / units;
 
     if (is_out_of_range) {
       report_soft_builtin_error(ec, cxt,

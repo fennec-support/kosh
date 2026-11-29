@@ -579,7 +579,7 @@ check_command_value_lints(AnalysisContext        &actx,
       {
         actx.report_diagnostic(diagnostic_id::sc2062,
                                args[i]->source_location());
-      } else if (!view.is_empty() && view[0] == '*') {
+      } else if (!is_fixed_string_mode && !view.is_empty() && view[0] == '*') {
         actx.report_diagnostic(diagnostic_id::sc2063,
                                args[i]->source_location());
       } else if (!is_fixed_string_mode && view_is_glob_shaped_pattern(view)) {

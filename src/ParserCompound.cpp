@@ -194,54 +194,6 @@ static fn
 word_token_from_assignment(BumpArena &arena, const Assignment *a) throws
     -> tokens::WordToken *;
 
-static fn
-double_paren_closes_adjacent(StringView source,
-                             usize      body_start_position) wontthrow -> bool
-{
-  usize depth = 0;
-  char  quote = 0;
-
-  for (usize i = body_start_position; i < source.length; i++) {
-    let const c = source[i];
-
-    if (quote == '\'') {
-      if (c == '\'') quote = 0;
-      continue;
-    }
-
-    if (c == '\\') {
-      i++;
-      continue;
-    }
-
-    if (quote == '"') {
-      if (c == '"') quote = 0;
-      continue;
-    }
-
-    if (c == '\'' || c == '"') {
-      quote = c;
-      continue;
-    }
-
-    if (c == '(') {
-      depth++;
-      continue;
-    }
-
-    if (c == ')') {
-      if (depth > 0) {
-        depth--;
-        continue;
-      }
-
-      return i + 1 < source.length && source[i + 1] == ')';
-    }
-  }
-
-  return false;
-}
-
 fn
 Parser::parse_optional_in_clause_words(ArrayList<const Token *> &words)
     throws -> bool
@@ -347,6 +299,7 @@ Parser::parse_loop_header(
   }
 
   ArrayList<const Token *> words{heap_allocator()};
+  skip_newlines_after_pipe();
   let const has_in_clause = parse_optional_in_clause_words(words);
 
   skip_semicolons_and_newlines();
@@ -930,8 +883,9 @@ Parser::parse_paren_command() throws -> Command *
   if (!m_lexer.is_posix_mode() && next->kind() == Token::Kind::LeftParen &&
       next->source_location().position ==
           open->source_location().position + 1 &&
-      double_paren_closes_adjacent(m_lexer.source(),
-                                   next->source_location().position + 1))
+      lexer::scan_arithmetic_end(m_lexer.source(),
+                                 next->source_location().position + 1, ')')
+          .has_value())
   {
     return parse_arithmetic_command(open);
   }

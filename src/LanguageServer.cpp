@@ -2697,6 +2697,12 @@ append_hover_clipped_text(String    &output,
     return;
   }
 
+  while (length_limit > 0 &&
+         (static_cast<u8>(text[length_limit]) & 0xc0) == 0x80)
+  {
+    length_limit--;
+  }
+
   output.append(text.substring_of_length(0, length_limit));
   output.append("...");
 }
@@ -3115,7 +3121,7 @@ Server::semantic_tokens(const JsonValue *id,
 
   let   response           = String{heap_allocator(), "{\"data\":["};
   usize previous_line      = 0;
-  usize previous_character = 0;
+  usize previous_byte      = 0;
   bool  is_first           = true;
   usize occurrence_index   = 0;
 
@@ -3123,14 +3129,12 @@ Server::semantic_tokens(const JsonValue *id,
       *document,
       [&](usize line, usize line_start,
           const highlight_span &span) throws -> bool {
-        let const absolute_start  = span.start;
-        let const absolute_end    = span.end;
-        let const start_character = document->encoded_length(
-            line_start, absolute_start, m_client.encoding);
-        let const delta_line      = line - previous_line;
-        let const delta_character = delta_line == 0
-                                        ? start_character - previous_character
-                                        : start_character;
+        let const absolute_start = span.start;
+        let const absolute_end   = span.end;
+        let const delta_line     = line - previous_line;
+        let const delta_character = document->encoded_length(
+            delta_line == 0 ? previous_byte : line_start, absolute_start,
+            m_client.encoding);
         let const length          = document->encoded_length(
             absolute_start, absolute_end, m_client.encoding);
 
@@ -3192,8 +3196,8 @@ Server::semantic_tokens(const JsonValue *id,
         append_json_integer(response, static_cast<u64>(type));
         response.push(',');
         append_json_integer(response, static_cast<u64>(modifiers));
-        previous_line      = line;
-        previous_character = start_character;
+        previous_line = line;
+        previous_byte = absolute_start;
 
         return true;
       });

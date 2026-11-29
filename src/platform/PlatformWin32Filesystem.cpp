@@ -326,13 +326,15 @@ canonical_path(const Path &path) wontthrow -> Maybe<Path>
     let const handle = open_path_for_query(wide_candidate->begin(), 0,
                                            FILE_FLAG_BACKUP_SEMANTICS);
 
-    /* a file that cannot be opened even for a query, but whose attributes
-       read, still exists, and its full path stands for its final one. */
     if (handle == INVALID_HANDLE_VALUE) {
-      if (GetFileAttributesW(wide_candidate->begin()) ==
-          INVALID_FILE_ATTRIBUTES)
+      let const open_error = GetLastError();
+      let const attributes = GetFileAttributesW(wide_candidate->begin());
+
+      if (attributes == INVALID_FILE_ATTRIBUTES ||
+          (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
       {
-        if (GetLastError() == ERROR_PATH_NOT_FOUND) {
+        SetLastError(open_error);
+        if (open_error == ERROR_PATH_NOT_FOUND) {
           mark_path_below_file(candidate.view());
         }
 
@@ -1199,6 +1201,8 @@ open_file_descriptor(StringView path, file_open_mode mode) -> Maybe<descriptor>
   case file_open_mode::Read:
   case file_open_mode::ReadNonblocking: access = GENERIC_READ; break;
 
+  case file_open_mode::Write: disposition = OPEN_ALWAYS; break;
+
   case file_open_mode::ReadWrite:
     access      = GENERIC_READ | GENERIC_WRITE;
     disposition = OPEN_ALWAYS;
@@ -2037,7 +2041,7 @@ walk_tree_entry(tree_walk_state &walk,
   defer { arena.release(level_mark); };
 
   let const allocator = bump_allocator(arena);
-  let const children  = list_directory_status(path, allocator);
+  let const children  = list_directory_typed(path, allocator);
 
   if (!children.has_value()) {
     walk.hooks.report_failure(
@@ -2058,7 +2062,7 @@ walk_tree_entry(tree_walk_state &walk,
 
     let child_path = Path{path, allocator};
 
-    child_path.append(child.child.name.view());
+    child_path.append(child.name.view());
     if (!walk_tree_entry(walk, child_path.view(), false)) did_succeed = false;
   }
 
@@ -2569,6 +2573,46 @@ mounted_filesystems() throws -> ArrayList<mounted_filesystem>
 }
 
 fn
+find_mounted_filesystem(StringView path,
+                        const ArrayList<mounted_filesystem> &filesystems) throws
+    -> Maybe<usize>
+{
+  let const subject = canonical_path(Path{path});
+  if (!subject.has_value()) return None;
+  let const wide_path = path_to_wide(subject->view(), heap_allocator());
+  if (!wide_path.has_value()) return None;
+  wchar_t root[MAX_PATH + 1]{};
+  if (!GetVolumePathNameW(wide_path->begin(), root, countof(root))) return None;
+  let const root_text = wide_to_utf8(root, lstrlenW(root), heap_allocator());
+  if (!root_text.has_value()) return None;
+  for (usize index = 0; index < filesystems.count(); ++index) {
+    if (filesystems[index].target == *root_text) return index;
+  }
+
+  wchar_t volume[MAX_PATH + 1]{};
+  if (!GetVolumeNameForVolumeMountPointW(root, volume, countof(volume)))
+    return None;
+  let const first = wcschr(volume, L'{');
+  let const last = wcsrchr(volume, L'}');
+  if (first == nullptr || last == nullptr || last <= first) return None;
+  let const uuid = wide_to_utf8(first + 1, static_cast<usize>(last - first - 1),
+                                heap_allocator());
+  if (!uuid.has_value()) return None;
+  for (usize index = 0; index < filesystems.count(); ++index) {
+    if (filesystems[index].volume_uuid == *uuid) return index;
+  }
+  return None;
+}
+
+fn
+read_filesystem_integrity_evidence(const mounted_filesystem &filesystem) throws
+    -> Maybe<filesystem_integrity_evidence>
+{
+  if (filesystem.type != "NTFS") return None;
+  return read_filesystem_integrity_evidence(filesystem.target.view());
+}
+
+fn
 read_filesystem_integrity_evidence(StringView path) throws
     -> Maybe<filesystem_integrity_evidence>
 {
@@ -2681,7 +2725,10 @@ sync_filesystems() wontthrow -> bool
 fn
 sync_path(StringView path, sync_mode mode) wontthrow -> bool
 {
-  unused(mode);
+  if (mode == sync_mode::Filesystem) {
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return false;
+  }
 
   let const wide_path = path_to_wide(path, heap_allocator());
 
@@ -2796,19 +2843,21 @@ stat_path(StringView path, file_status &status) wontthrow -> bool
   status.device_id         = 0;
   status.file_id           = 0;
   status.has_file_identity = false;
+  status.link_count        = static_cast<u64>(info.st_nlink);
 
   let const handle =
       open_path_for_query(wide_path->begin(), 0, FILE_FLAG_BACKUP_SEMANTICS);
 
   if (handle != INVALID_HANDLE_VALUE) {
     BY_HANDLE_FILE_INFORMATION identity{};
-    if (GetFileInformationByHandle(handle, &identity))
+    if (GetFileInformationByHandle(handle, &identity)) {
       fill_file_identity(identity, status);
+      status.link_count = identity.nNumberOfLinks;
+    }
     CloseHandle(handle);
   }
 
   status.mode              = static_cast<u32>(info.st_mode);
-  status.link_count        = static_cast<u64>(info.st_nlink);
   status.owner_id          = static_cast<u32>(info.st_uid);
   status.group_id          = static_cast<u32>(info.st_gid);
   status.size              = static_cast<u64>(info.st_size);
@@ -2844,6 +2893,39 @@ truncate_descriptor(os::descriptor fd, u64 byte_count) wontthrow -> bool
 
   return SetFilePointerEx(fd, position, nullptr, FILE_BEGIN) != FALSE &&
          SetEndOfFile(fd) != FALSE;
+}
+
+fn
+prepare_output_descriptor(descriptor input, descriptor output) wontthrow
+    -> output_prepare_result
+{
+  if (input == output) return output_prepare_result::SameFile;
+  SetLastError(ERROR_SUCCESS);
+  let const input_type = GetFileType(input);
+  if (input_type == FILE_TYPE_UNKNOWN && GetLastError() != ERROR_SUCCESS) {
+    return output_prepare_result::Error;
+  }
+  SetLastError(ERROR_SUCCESS);
+  let const output_type = GetFileType(output);
+  if (output_type == FILE_TYPE_UNKNOWN && GetLastError() != ERROR_SUCCESS) {
+    return output_prepare_result::Error;
+  }
+  if (input_type == FILE_TYPE_DISK && output_type == FILE_TYPE_DISK) {
+    BY_HANDLE_FILE_INFORMATION source{}, target{};
+    if (!GetFileInformationByHandle(input, &source) ||
+        !GetFileInformationByHandle(output, &target)) {
+      return output_prepare_result::Error;
+    }
+    if (source.dwVolumeSerialNumber == target.dwVolumeSerialNumber &&
+        source.nFileIndexHigh == target.nFileIndexHigh &&
+        source.nFileIndexLow == target.nFileIndexLow) {
+      return output_prepare_result::SameFile;
+    }
+  }
+  if (output_type == FILE_TYPE_DISK && !truncate_descriptor(output, 0)) {
+    return output_prepare_result::Error;
+  }
+  return output_prepare_result::Ready;
 }
 
 fn

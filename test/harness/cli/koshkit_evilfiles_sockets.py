@@ -47,16 +47,16 @@ def describe_descriptors(shell_pid, descriptors, socket_path):
     row_pattern = re.compile(
         r"^\s*\S+\s+\d+\s+\S+\s+(\d+)[a-z]\s+(\S+)\s+(\S+)\s+(\S+)\s+\S+"
         r"\s+\d+\s+\d+\s+(\d+)\s+(.*?)\s*(?:socket|pipe):\[\d+\]$")
-    by_inode = {}
+    by_fd = {}
     for line in output.splitlines():
         match = row_pattern.match(line)
         if match:
-            by_inode[int(match.group(5))] = match
+            by_fd[int(match.group(1))] = match
     lines = []
     for label, descriptor in descriptors:
         inode = os.fstat(descriptor).st_ino
-        match = by_inode.get(inode)
-        if match is None:
+        match = by_fd.get(descriptor)
+        if match is None or int(match.group(5)) != inode:
             lines.append("%s: missing" % label)
             continue
         endpoint = normalize(match.group(6), socket_path)

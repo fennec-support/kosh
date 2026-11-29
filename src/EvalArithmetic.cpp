@@ -282,10 +282,12 @@ struct expanded_subscript_span
   usize close_position{0};
 };
 
+} /* namespace */
+
 /* the position after the quoted run, backquoted command, or $( or ${ group
    that starts at position in arithmetic source, position itself when none
    starts there, or None when that group is not closed. */
-static fn
+fn
 skip_arithmetic_source_group(StringView source, usize position) throws
     -> Maybe<usize>
 {
@@ -330,6 +332,8 @@ skip_arithmetic_source_group(StringView source, usize position) throws
 
   return position;
 }
+
+namespace {
 
 /* the position of the ']' that closes the subscript whose '[' is at
    open_position in arithmetic source. */
@@ -1811,19 +1815,20 @@ public:
 
     ASSERT(context != nullptr);
 
-    check_array_base_set(target);
+    let const array_name = resolve_subscripted_array_name(*context, target.name);
+    if (!context->has_array_base_value(array_name.view()))
+      context->report_unset_reference(target.name);
     target.was_base_checked = true;
 
     if (*target.subscript == "@" || *target.subscript == "*") {
       return;
     }
     if (utils::has_command_substitution(*target.subscript)) return;
-    if (context->is_associative_array(target.name)) return;
-    if (context->variable_store().attributes().is_nameref(target.name)) return;
+    if (context->is_associative_array(array_name.view()) ||
+        array_name.view().find_character('[').has_value()) {
+      return;
+    }
 
-    /* at this point: m_is_skipping is false, the subscript is set and is
-       neither "@" nor "*", it has no command substitution, and target.name
-       is neither an associative array nor a nameref. */
     let const data_scope = DataExpansionScope{*context};
     let const index =
         context->evaluate_arithmetic(*target.subscript, nullptr, true);
@@ -3181,7 +3186,10 @@ public:
     case CalculatorFunction::IsEven:
     case CalculatorFunction::IsOdd:  {
       require_argument_count(name, arguments, 1, 1);
-      require_integer_argument(name, arguments[0]);
+      if (!arguments[0].has_integer_value(arena))
+        fail_span(arguments[0].start, arguments[0].end,
+                  "The argument to '" + name + "' is not an integer",
+                  "This function requires an integer value");
 
       let const remainder = ArithmeticValue::modulo(
           ArithmeticValue::absolute(

@@ -389,4 +389,8 @@ printf 'xééy\n' | LC_ALL=C.UTF-8 koshkit sed -E 's/(é)\1/<\1>/'
 koshkit expr abcabc : '\(abc\)\1'
 koshkit expr aab : 'a*b'
 
+printf 'match-first\n' > grep-first
+printf 'match-last\n' > grep-last
+printf 'match-stdin\n' | koshkit grep -rh match grep-first - grep-last
+
 cd .. || exit 1

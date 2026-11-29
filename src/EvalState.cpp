@@ -1064,7 +1064,7 @@ EvalContext::restore_state(eval_state_snapshot snapshot) throws -> void
 }
 
 static constexpr u32 SUBSHELL_BOOTSTRAP_MAGIC   = 0x4b534842U;
-static constexpr u32 SUBSHELL_BOOTSTRAP_VERSION = 23U;
+static constexpr u32 SUBSHELL_BOOTSTRAP_VERSION = 24U;
 static constexpr u32 NO_BOOTSTRAP_PROCESS       = UINT32_MAX;
 static constexpr u32 NO_BARE_PROGRAM_PATH       = UINT32_MAX;
 
@@ -1400,6 +1400,7 @@ FunctionStore::append_wire(String &output) const throws -> void
           append_subshell_bootstrap_i32(
               records, static_cast<i32>(info->signature_line_offset));
           records.push(static_cast<char>(info->has_signature_location));
+          info->defining_state.append_wire(records);
           record_count++;
         });
 
@@ -2136,7 +2137,7 @@ FunctionStore::from_wire(SubshellBootstrapReader &reader,
   }
 
   let const       record_count = static_cast<usize>(payload.read_u32());
-  constexpr usize MINIMUM_FUNCTION_RECORD_BYTE_COUNT = 12 * sizeof(u32) + 2;
+  constexpr usize MINIMUM_FUNCTION_RECORD_BYTE_COUNT = 12 * sizeof(u32) + 6;
 
   if (!payload.is_valid ||
       record_count >
@@ -2179,6 +2180,7 @@ FunctionStore::from_wire(SubshellBootstrapReader &reader,
     {
       return false;
     }
+    if (!DefinitionState::from_wire(payload, info.defining_state)) return false;
     info.signature_source = String{heap_allocator(), signature_source};
 
     if (!payload.is_valid || name.is_empty() || line_offset > INT32_MAX ||
@@ -2220,7 +2222,6 @@ FunctionStore::apply_wire_definitions(function_wire &wire) throws
         origin.body_start_position = replayed->body_start_position;
         origin.header_length       = replayed->header_length;
         origin.body_name_index     = replayed->body_name_index;
-        origin.defining_state      = replayed->defining_state;
         storage->set_definition(source->view(), steal(origin));
       });
 }
@@ -2998,7 +2999,7 @@ EvalContext::set_child_source_origin(
   let const do_append_line =
       [&](String &output, u32 name_index, isize line_number,
           Maybe<usize> counted_line) throws -> bool {
-    if (line_number < 1 || line_number > static_cast<isize>(UINT32_MAX)) {
+    if (line_number < 1 || static_cast<usize>(line_number) > UINT32_MAX) {
       return false;
     }
 
@@ -3690,10 +3691,11 @@ EvalContext::apply_indirect_or_name_listing(StringView body) throws
                        "' is not a valid variable");
   }
 
-  if (!get_variable_value(target_view).has_value())
-    report_unset_reference(*target);
+  if (let value = get_variable_value(target_view); value.has_value())
+    return value.take();
 
-  return expand_variable(target_view);
+  report_unset_reference(*target);
+  return String{heap_allocator()};
 }
 
 cold fn

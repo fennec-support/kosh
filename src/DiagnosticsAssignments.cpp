@@ -127,8 +127,24 @@ check_redirection_lints(AnalysisContext        &actx,
                         const CommandLintInput &input) throws -> void
 {
   let          has_stderr_to_stdout = false;
-  String       read_target{heap_allocator()};
-  const Token *read_token = nullptr;
+  let read_targets = StringMap<const Token *>{heap_allocator()};
+
+  if (input.redirections.count() > 1) {
+    for (let const &redirection : input.redirections) {
+      if (redirection.kind != Redirection::Kind::ReadInput ||
+          redirection.target == nullptr ||
+          redirection.target->kind() != Token::Kind::Word)
+      {
+        continue;
+      }
+
+      let const &word =
+          static_cast<const tokens::WordToken *>(redirection.target)->word();
+      if (!word_is_fully_literal(word)) continue;
+      let const target = word.to_literal_string();
+      if (!target.is_empty()) read_targets.set(target.view(), redirection.target);
+    }
+  }
   let const    is_test_command =
       input.is_in_group(COMMAND_GROUP_TEST) && !input.is_command_shadowed;
   SourceLocation claimed_fd_locations[10]{};
@@ -260,27 +276,17 @@ check_redirection_lints(AnalysisContext        &actx,
       }
     }
 
-    if (redirection.kind == Redirection::Kind::ReadInput &&
+    if (read_targets.count() != 0 && is_file_output &&
         redirection.target != nullptr &&
         redirection.target->kind() == Token::Kind::Word)
     {
-      read_target = static_cast<const tokens::WordToken *>(redirection.target)
-                        ->word()
-                        .to_literal_string();
-      read_token = redirection.target;
-    }
-
-    if (is_file_output && redirection.target != nullptr &&
-        redirection.target->kind() == Token::Kind::Word &&
-        read_token != nullptr)
-    {
-      let const write_target =
-          static_cast<const tokens::WordToken *>(redirection.target)
-              ->word()
-              .to_literal_string();
+      let const &word =
+          static_cast<const tokens::WordToken *>(redirection.target)->word();
+      if (!word_is_fully_literal(word)) continue;
+      let const write_target = word.to_literal_string();
 
       /* a device or descriptor path such as /dev/null is not checked. */
-      let const target = read_target.view();
+      let const target = write_target.view();
       let const is_device_path =
           target == "/dev/null" || target == "/dev/zero" ||
           target == "/dev/full" || target == "/dev/random" ||
@@ -288,12 +294,12 @@ check_redirection_lints(AnalysisContext        &actx,
           target == "/dev/stdin" || target == "/dev/stdout" ||
           target == "/dev/stderr" || target.starts_with("/dev/fd/");
 
-      if (!read_target.is_empty() && !is_device_path &&
-          write_target.view() == read_target.view())
+      if (let const read_token = read_targets.find(target);
+          !is_device_path && read_token.has_value())
       {
         actx.report_diagnostic(
             diagnostic_id::sc2094, redirection.target->source_location(),
-            {read_target.view()}, read_token->source_location());
+            {target}, (**read_token)->source_location());
       }
     }
   }
@@ -492,9 +498,26 @@ check_test_operand_lints(AnalysisContext        &actx,
       let const before = test_inequality_left_operand(args, i - 2, operand_end);
       let const after  = test_inequality_left_operand(args, i + 2, operand_end);
 
-      if (before.has_value() && after.has_value() && *before == *after) {
-        actx.report_diagnostic(diagnostic_id::sc2056,
-                               args[i]->source_location(), {*before});
+      if (before.has_value() && after.has_value() && *before == *after &&
+          args[i - 1]->kind() == Token::Kind::Word &&
+          args[i + 3]->kind() == Token::Kind::Word)
+      {
+        let const &left =
+            static_cast<const tokens::WordToken *>(args[i - 1])->word();
+        let const &right =
+            static_cast<const tokens::WordToken *>(args[i + 3])->word();
+        let const do_is_literal = [](const Word &word) {
+          return word_is_fully_literal(word) &&
+                 !word.has_fact(Word::Fact::HasUnquotedGlob) &&
+                 !word.has_fact(Word::Fact::HasLeadingTilde) &&
+                 !word.has_fact(Word::Fact::HasBraceCandidate);
+        };
+        if (do_is_literal(left) && do_is_literal(right) &&
+            left.to_literal_string().view() != right.to_literal_string().view())
+        {
+          actx.report_diagnostic(diagnostic_id::sc2056,
+                                 args[i]->source_location(), {*before});
+        }
       }
     }
 

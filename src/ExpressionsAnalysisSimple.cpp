@@ -1194,7 +1194,8 @@ SimpleCommand::analyze(AnalysisContext &actx, bool is_unconditional) const throw
         break;
       case '$':
         if (is_unquoted_byte) has_dollar_byte = true;
-        if (position + 1 < source_text.length &&
+        if (!was_quote_escape_pending && !is_in_single_quote &&
+            !is_in_ansi_c_quote && position + 1 < source_text.length &&
             source_text[position + 1] == '[')
         {
           has_dollar_bracket = true;

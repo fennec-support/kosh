@@ -2908,11 +2908,7 @@ parse_makefile_into(EvalContext                     &cxt,
 
       let const trimmed = trim(line);
 
-      if (trimmed.is_empty()) {
-        current_rule_indices.clear();
-        current_pattern_indices.clear();
-        continue;
-      }
+      if (trimmed.is_empty()) continue;
 
       let const directive = leading_word(trimmed);
 
@@ -3467,16 +3463,15 @@ static fn
 parse_makefile(EvalContext                     &cxt,
                ArrayList<make_source_document> &sources,
                const ArrayList<String>         &command_assignments,
-               bool                             is_environment_overriding,
-               bool                             should_use_builtin_rules,
-               StringView                       initial_makeflags = {},
+               make_runtime_flags              &flags,
+               String                          &makeflags,
                StringView                       command_goals     = {},
                StringView                       make_level = {}) throws -> Makefile
 {
   Makefile mk{cxt.scratch_allocator()};
 
   mk.source_documents          = &sources;
-  mk.is_environment_overriding = is_environment_overriding;
+  mk.is_environment_overriding = flags.is_environment_overriding;
 
   let const do_define_initial_variable = [&](StringView name, StringView value,
                                              make_variable_origin origin,
@@ -3489,8 +3484,8 @@ parse_makefile(EvalContext                     &cxt,
     });
   };
 
-  if (!initial_makeflags.is_empty()) {
-    do_define_initial_variable("MAKEFLAGS", initial_makeflags,
+  if (!makeflags.is_empty()) {
+    do_define_initial_variable("MAKEFLAGS", makeflags.view(),
                                make_variable_origin::Environment,
                                make_variable_flavor::Recursive);
   }
@@ -3507,7 +3502,7 @@ parse_makefile(EvalContext                     &cxt,
                                make_variable_flavor::Simple);
   }
 
-  if (should_use_builtin_rules)
+  if (!flags.should_disable_builtin_rules)
     for (let const *suffix : {".o", ".c", ".y", ".l", ".a", ".sh", ".f", ".c~",
                               ".y~", ".l~", ".sh~", ".f~"})
       mk.suffixes.push_managed(suffix);
@@ -3565,18 +3560,12 @@ parse_makefile(EvalContext                     &cxt,
 
   if (mk.find_variable_record(".DEFAULT_GOAL") != nullptr)
     mk.default_goal = expand_variable(cxt, mk, ".DEFAULT_GOAL", 0);
-  make_runtime_flags makefile_flags;
-  if (const String *makeflags = mk.find_variable("MAKEFLAGS");
-      makeflags != nullptr)
-  {
-    let const expanded_makeflags = expand(
-        cxt, mk, String{cxt.scratch_allocator(), makeflags->view()}.view(), 0);
-    apply_makeflags(expanded_makeflags.view(), makefile_flags,
-                    cxt.scratch_allocator());
+  if (mk.find_variable_record("MAKEFLAGS") != nullptr) {
+    makeflags = expand_variable(cxt, mk, "MAKEFLAGS", 0);
+    apply_makeflags(makeflags.view(), flags, cxt.scratch_allocator());
   }
 
-  if (should_use_builtin_rules && !makefile_flags.should_disable_builtin_rules)
-  {
+  if (!flags.should_disable_builtin_rules) {
     for (let const &entry : BUILTIN_RULE_ENTRIES) {
       if (mk.find_rule(entry.target) != nullptr) {
         continue;
@@ -3696,7 +3685,9 @@ is_make_target_supplyable(EvalContext      &cxt,
 
       for (let const &word : split_make_file_words(expanded.view(), true,
                                                    cxt.scratch_allocator()))
-        if (!is_make_target_supplyable(cxt, mk, word.view(), search)) {
+        if (word.view() != "|" &&
+            !is_make_target_supplyable(cxt, mk, word.view(), search))
+        {
           has_supplyable_prerequisites = false;
           break;
         }
@@ -3891,9 +3882,6 @@ build_target(const ExecContext        &ec,
     do_take_recipe(*explicit_rule);
     target_stem = explicit_rule->static_stem.clone();
 
-    for (let const &assignment : explicit_rule->variable_assignments)
-      target_assignments.push(assignment.clone());
-
     for (let const &prerequisite : explicit_prerequisites) {
       let const expanded = expand(cxt, mk, prerequisite.view(), 0);
 
@@ -3968,7 +3956,9 @@ build_target(const ExecContext        &ec,
         for (let const &word : split_make_file_words(expanded.view(), true,
                                                      cxt.scratch_allocator()))
         {
-          if (!is_make_target_supplyable(cxt, mk, word.view(), supply_search)) {
+          if (word.view() != "|" &&
+              !is_make_target_supplyable(cxt, mk, word.view(), supply_search))
+          {
             is_every_prerequisite_supplyable = false;
             break;
           }
@@ -3983,7 +3973,7 @@ build_target(const ExecContext        &ec,
 
       best_stem_length = stem->length;
       inferred_first_prerequisite.clear();
-      if (!candidate.is_empty()) {
+      if (!candidate.is_empty() && candidate[0].view() != "|") {
         inferred_first_prerequisite = candidate[0].clone();
       }
 
@@ -4135,6 +4125,12 @@ build_target(const ExecContext        &ec,
       restore_make_variable(mk, saved_variables[i], cxt.scratch_allocator());
     }
   };
+
+  if (explicit_rule_index.has_value()) {
+    let const &rule = mk.rules[*explicit_rule_index];
+    for (let const &assignment : rule.variable_assignments)
+      target_assignments.push(assignment.clone());
+  }
 
   for (let const &assignment : target_assignments) {
     let const name = assignment_variable_name(assignment.view());
@@ -4357,6 +4353,12 @@ build_target(const ExecContext        &ec,
   let const should_ignore_target_errors =
       options.should_ignore_errors || mk.ignored_targets.find(goal).has_value();
 
+  os::file_status original_status{};
+  let const was_path_existing =
+      os::stat_path(automatic_target.view(), original_status);
+  let const was_path_missing =
+      !was_path_existing && os::last_system_error_is_missing_file();
+
   for (usize recipe_index = 0; recipe_index < recipe_lines.count();
        recipe_index++)
   {
@@ -4468,10 +4470,15 @@ build_target(const ExecContext        &ec,
         throw interrupt_error;
       }
     } catch (InterruptErrorWithLocation &interrupt_error) {
+      os::file_status current_status{};
       if (!options.is_dry_run && !options.is_print_database &&
-          !options.is_query && target_path.exists() &&
-          !target_path.is_directory() && !mk.is_every_target_precious &&
-          !mk.precious_targets.find(goal).has_value())
+          !options.is_query && !mk.is_every_target_precious &&
+          !mk.precious_targets.find(goal).has_value() &&
+          os::stat_path(automatic_target.view(), current_status) &&
+          os::file_type_letter(current_status.mode) != 'd' &&
+          (was_path_missing ||
+           (was_path_existing && archive_member.is_empty() &&
+            !os::file_status_matches(original_status, current_status))))
       {
         unused(os::remove_file(automatic_target.view()));
       }
@@ -4481,8 +4488,7 @@ build_target(const ExecContext        &ec,
     }
 
     if (status != 0 && !should_ignore_errors && !should_ignore_target_errors) {
-      if (!was_target_existing && target_path.exists() &&
-          !mk.is_every_target_precious &&
+      if (was_path_missing && !mk.is_every_target_precious &&
           !mk.precious_targets.find(goal).has_value())
       {
         unused(os::remove_file(automatic_target.view()));
@@ -4560,10 +4566,7 @@ parse_makefile_shell_sources(StringView source,
     let const uncommented = makefile_without_comment(line, allocator);
     let const statement   = trim(uncommented.view());
 
-    if (statement.is_empty()) {
-      has_current_rule = false;
-      continue;
-    }
+    if (statement.is_empty()) continue;
 
     let const statement_directive = leading_word(statement);
 
@@ -5148,9 +5151,7 @@ Make::execute(const ExecContext               &ec,
 
   try {
     parsed_makefile = parse_makefile(
-        cxt, make_sources, command_assignments,
-        runtime_flags.is_environment_overriding,
-        !runtime_flags.should_disable_builtin_rules, makeflags.view(),
+        cxt, make_sources, command_assignments, runtime_flags, makeflags,
         command_goals.view(), make_level_text.view());
   } catch (const ErrorWithLocation &error) {
     for (let const &document : make_sources) {
@@ -5168,15 +5169,7 @@ Make::execute(const ExecContext               &ec,
 
   let mk = steal(*parsed_makefile);
 
-  if (const String *parsed_makeflags = mk.find_variable("MAKEFLAGS");
-      parsed_makeflags != nullptr)
-  {
-    makeflags = expand(
-        cxt, mk,
-        String{cxt.scratch_allocator(), parsed_makeflags->view()}.view(), 0);
-    apply_makeflags(makeflags.view(), runtime_flags, cxt.scratch_allocator());
-    os::set_environment_variable("MAKEFLAGS", makeflags.view());
-  }
+  os::set_environment_variable("MAKEFLAGS", makeflags.view());
 
   ArrayList<saved_recipe_environment> saved_recipe_environment_values{
       cxt.scratch_allocator()};
@@ -5251,9 +5244,12 @@ Make::execute(const ExecContext               &ec,
                                    ? Maybe<String>{old_value->clone()}
                                    : Maybe<String>{}});
 
-    let const expanded_value = expand(cxt, mk, variable.value.view(), 0);
-
-    os::set_environment_variable(variable.name.view(), expanded_value.view());
+    if (variable.flavor == make_variable_flavor::Simple) {
+      os::set_environment_variable(variable.name.view(), variable.value.view());
+    } else {
+      let const expanded_value = expand(cxt, mk, variable.value.view(), 0);
+      os::set_environment_variable(variable.name.view(), expanded_value.view());
+    }
   }
 
   if (runtime_flags.is_print_database) {
@@ -5390,7 +5386,10 @@ collect_makefile_targets(EvalContext &cxt, const Path &makefile) throws
   sources.push(make_source_document{steal(*source),
                                     intern_source_name(makefile.view())});
 
-  let const mk = parse_makefile(cxt, sources, command_assignments, false, true);
+  make_runtime_flags flags;
+  String             makeflags{cxt.scratch_allocator()};
+  let const mk = parse_makefile(cxt, sources, command_assignments, flags,
+                                makeflags);
 
   for (let const &rule : mk.rules) {
     let const name = rule.target.view();
