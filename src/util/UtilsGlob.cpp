@@ -814,6 +814,33 @@ glob_matches(StringView    glob,
       }
 
       if (g >= glob.count()) return true;
+
+      if (glob[g] != '*' && glob[g] != '?' && glob[g] != '[') {
+        let const suffix_length  = glob.length - g;
+        usize     literal_length = 1;
+
+        for (; literal_length < suffix_length; literal_length++) {
+          let const position = g + literal_length;
+          let const byte     = glob[position];
+          if ((byte == '*' || byte == '?' || byte == '[') &&
+              is_glob_char_active(glob_active, mask_offset + position))
+          {
+            break;
+          }
+        }
+
+        if (literal_length == suffix_length) {
+          if (suffix_length > str.length - s) return false;
+
+          let const suffix_position = str.length - suffix_length;
+          if (!is_utf8 ||
+              (static_cast<u8>(str[suffix_position]) & 0xc0) != 0x80)
+          {
+            return str.substring(suffix_position) == glob.substring(g);
+          }
+        }
+      }
+
       star_glob_position   = g;
       star_string_position = s;
     } break;
