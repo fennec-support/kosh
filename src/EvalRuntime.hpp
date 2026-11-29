@@ -127,6 +127,7 @@ enum class shell_option_id : u8
   DevNullCompatibility,
   SlashTmpCompatibility,
   CdIsZ,
+  PromptInKoshconfEnv,
   Count,
 };
 

@@ -368,6 +368,7 @@ optimizer.analyze_before_running \
 optimizer.show_annoying_tier \
 optimizer.show_source_traces \
 optimizer.warning_level \
+prompt_in_koshconf_env \
 posix.debug.trace_expanded_commands \
 posix.debug.trace_input_lines \
 posix.editor.ctrl_d_does_not_exit \

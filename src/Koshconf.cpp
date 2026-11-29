@@ -947,6 +947,10 @@ encode_koshconf_blob(const EvalContext &cxt) throws -> String
     records += value.view();
   }
 
+  if (!cxt.runtime_state().option_is_enabled(
+          shell_option_id::PromptInKoshconfEnv))
+    return utils::encode_base64(records.view());
+
   for (u32 i = 0; i < 2; ++i) {
     let const name = PROMPT_NAMES[i];
     if (cxt.variable_store().attributes().is_nameref(name)) continue;
@@ -1087,6 +1091,10 @@ apply_koshconf_settings(EvalContext      &cxt,
       reading.warnings.push(Warning{error.message().view()}.to_string());
     }
   }
+
+  if (!cxt.runtime_state().option_is_enabled(
+          shell_option_id::PromptInKoshconfEnv))
+    return;
 
   for (usize i = 0; i < 2; ++i) {
     if (!reading.prompts[i].has_value()) continue;

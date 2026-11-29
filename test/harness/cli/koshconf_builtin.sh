@@ -216,3 +216,14 @@ koshconf set editor.auto_close_brackets_and_quotes on
 "$BIN" -c "koshconf get editor.auto_close_brackets_and_quotes" &
 wait "$!"
 [ "$(printenv KOSHCONF)" = "$KOSHCONF" ] && echo current'
+
+export XDG_CONFIG_HOME="$config/prompt"
+prompt_blob=$("$BIN" -c 'koshconf set prompt_in_koshconf_env on; PS1=left; RPS1=right; printf %s "$KOSHCONF"') || exit 1
+plain_blob=$("$BIN" -c 'PS1=left; RPS1=right; printf %s "$KOSHCONF"') || exit 1
+check_prompts='[[ $PS1 == "$1" && $RPS1 == "$2" ]]'
+PS1=local RPS1=local KOSHCONF=$prompt_blob "$BIN" -c "$check_prompts" shell local local || exit 1
+mkdir -p "$XDG_CONFIG_HOME/kosh" || exit 1
+printf '%s\n' prompt_in_koshconf_env=on > "$XDG_CONFIG_HOME/kosh/kosh.conf" || exit 1
+PS1=local RPS1=local KOSHCONF=$plain_blob "$BIN" -c "$check_prompts" shell local local || exit 1
+PS1=local RPS1=local KOSHCONF=$prompt_blob "$BIN" -c "$check_prompts" shell left right || exit 1
+"$BIN" -c 'PS1=local; RPS1=local; koshconf set prompt_in_koshconf_env off; koshconf load "$1"; [[ $PS1 == local && $RPS1 == local ]]' shell "$prompt_blob" || exit 1

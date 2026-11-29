@@ -1140,6 +1140,12 @@ constexpr OptionDescriptor OPTION_REGISTRY[] = {
              "Let cd at the line editor prompt change to the best z match "
              "when its operand is not a reachable directory."},
          false),
+    flag(190,
+         "prompt_in_koshconf_env",
+         SEMANTIC,
+         shell_option_id::PromptInKoshconfEnv,
+         entry_shape{{}, {}, {}, "Include and accept PS1 and RPS1 in KOSHCONF."},
+         false),
 
     set_only(posix_flag(68,
                         "posix.interpreter.remember_command_paths",

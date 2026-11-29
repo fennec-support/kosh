@@ -186,6 +186,7 @@ Shell settings are inspected and mutated via `set`, `shopt`, and `koshconf`, and
 | 175 | s | `compatibility.slash_tmp` |  | Boolean (`on` or `off`). |
 | 179 | i | `editor.wrap_width` |  | Integer `0` to `65535`, default `80`. |
 | 189 | s | `interpreter.cd_is_z` |  | Boolean (`on` or `off`), default `off`. With `on`, `cd` in an interactive shell that uses the line editor changes to the best `z` match when its operand is not a reachable directory. A script, `-c` string, or `-i` run keeps the failure. |
+| 190 | s | `prompt_in_koshconf_env` | | Boolean, default `off`. Include and accept prompt templates in `KOSHCONF`. |
 
 ### Shared Bash and POSIX settings <a id="bash-and-posix-settings"></a>
 
@@ -360,6 +361,8 @@ fi
 ## Propagate interactive settings with `KOSHCONF` <a id="sharing-settings-with-koshconf"></a>
 
 `KOSHCONF` is a dynamic shell variable that serializes the active `mood` and interactive (`i`) options into a padded standard Base64 string. Direct user assignments to `KOSHCONF` are ignored; reading or exporting `KOSHCONF` dynamically generates the current session payload.
+
+Prompt transfer requires `prompt_in_koshconf_env=on` in both shells. By default, the sender omits prompt records and the receiver ignores them, including during `koshconf load`. The payload cannot enable this setting. Enable it only for trusted senders because rendering a prompt can run command substitutions.
 
 The payload also carries the literal values of `PS1` and `RPS1` when set, including empty strings. Neither prompt needs to be exported. Unset prompts and namerefs are omitted. The wire IDs are 65536 for `PS1` and 65537 for `RPS1`. These records do not add settings to `kosh.conf`.
 
