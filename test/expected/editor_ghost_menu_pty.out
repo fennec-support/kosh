@@ -110,6 +110,7 @@ ctrl-left-highlights-the-directory-it-just-exited PASS
 first-path-tab-advertises-fuzzy-search PASS
 second-path-tab-seeds-fuzzy-search PASS
 fuzzy-path-backspace-finds-descendants-without-escaping PASS
+fuzzy-path-caret-movement-preserves-matches PASS
 fuzzy-ctrl-enter-pastes-and-retains-the-query PASS
 fuzzy-ctrl-enter-pastes-a-second-result PASS
 fuzzy-path-typing-narrows-the-menu PASS

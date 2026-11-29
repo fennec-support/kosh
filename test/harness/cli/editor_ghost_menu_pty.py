@@ -1382,6 +1382,12 @@ def run_fuzzy_path_checks(session, report, directory):
     first = root + "data-done.txt"
     second = root + "data-dusk.txt"
     choices = ["data-done.txt", "data-dusk.txt", "n/data-draft.txt"]
+    session.send(HOME)
+    report.record("fuzzy-path-caret-movement-preserves-matches", session,
+                  lambda screen: has_fuzzy_menu(prefix + "dad", choices)(screen)
+                  and has_caret_at(screen, len(prefix)))
+    session.send(END)
+    session.wait_until(lambda screen: has_caret_at(screen, len(prefix) + 3))
     session.send(CTRL_ENTER_KITTY)
     chained = "cat " + first + " " + query
     report.record("fuzzy-ctrl-enter-pastes-and-retains-the-query", session,

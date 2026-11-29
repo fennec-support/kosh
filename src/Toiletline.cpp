@@ -1508,18 +1508,19 @@ CompletionSession::complete(const char    *buffer,
       let const byte_count = strlen(buffer);
       let const token_byte = toiletline::get_codepoint_byte_offset(
           buffer, byte_count, out->token_start);
-      let const cursor_byte =
-          toiletline::get_codepoint_byte_offset(buffer, byte_count, cursor);
+      let const end_position = out->is_path_search ? out->token_end : cursor;
+      let const end_byte     = toiletline::get_codepoint_byte_offset(
+          buffer, byte_count, end_position);
 
-      if (cursor_byte < token_byte) return 0;
+      if (end_byte < token_byte) return 0;
 
       let const token =
-          koshka::StringView{buffer + token_byte, cursor_byte - token_byte};
+          koshka::StringView{buffer + token_byte, end_byte - token_byte};
       usize query_start = 0;
       if (out->path_query_start != 0) {
         let const query_byte = toiletline::get_codepoint_byte_offset(
             buffer, byte_count, out->path_query_start);
-        if (query_byte < token_byte || query_byte > cursor_byte) return 0;
+        if (query_byte < token_byte || query_byte > end_byte) return 0;
         query_start = query_byte - token_byte;
       }
 
