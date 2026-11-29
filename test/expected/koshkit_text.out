@@ -1516,6 +1516,7 @@ kept
 new
 --- sed -z keeps NUL-terminated lines ---
 a@c@
+1@2@
 --- du -d limits depth and -c adds a total ---
 sizes
 sizes/one

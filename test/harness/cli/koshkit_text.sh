@@ -803,6 +803,8 @@ if [ "$group_before" = "$group_after" ]; then echo kept; fi
 echo "--- sed -z keeps NUL-terminated lines ---"
 printf 'a\0b\0' | "$BIN" -c 'koshkit sed -z s/b/c/' | tr '\0' '@'
 echo
+printf 'a\0b\0' | "$BIN" -c 'koshkit sed -zn "="' | tr '\0' '@'
+echo
 
 echo "--- du -d limits depth and -c adds a total ---"
 mkdir -p sizes/one/two

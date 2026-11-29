@@ -1000,7 +1000,7 @@ Sed::execute(const ExecContext               &ec,
       case sed_command_kind::LineNumber:
         do_close_output_line();
         output += String::from(line_number, heap_allocator());
-        output += '\n';
+        output += line_delimiter;
         break;
 
       case sed_command_kind::Append:
