@@ -4014,9 +4014,16 @@ set_title(StringView title) -> void
   static constexpr usize MAX_TITLE_LENGTH = 4096;
   let                    sequence         = String{koshka::heap_allocator()};
 
-  sequence.reserve(title.count() < MAX_TITLE_LENGTH ? title.count() + 5
-                                                    : MAX_TITLE_LENGTH + 5);
+  let const nesting = os::get_environment_variable("KOSH_SSH_NESTING");
+  let const prefix = nesting.has_value() && !nesting->is_empty()
+                         ? StringView{"ssh: "}
+                         : StringView{};
+  let const title_length = title.count() + prefix.length;
+
+  sequence.reserve(title_length < MAX_TITLE_LENGTH ? title_length + 5
+                                                   : MAX_TITLE_LENGTH + 5);
   sequence += "\x1b]0;";
+  sequence += prefix;
 
   bool was_space_appended = false;
 

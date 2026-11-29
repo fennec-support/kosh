@@ -1174,7 +1174,11 @@ get_default_prompt_template() -> String
     template_string += R"($KOSH_GIT_BEHIND)";
     template_string += colors::color_to_sv(colors::color::Reset);
     template_string += R"(})";
-    template_string += R"(${KOSH_GIT_BRANCH:+ at }\u@\k )";
+    template_string += R"(${KOSH_GIT_BRANCH:+ at }\u@\k${KOSH_SSH_NESTING:+)";
+    template_string += colors::color_to_sv(colors::color::Bold);
+    template_string += "$KOSH_SSH_NESTING";
+    template_string += colors::color_to_sv(colors::color::Reset);
+    template_string += "} ";
     template_string += colors::color_to_sv(colors::ColorStyle{
         colors::color::Green, colors::color_variant::PromptSoft});
     template_string += R"(\P)";
@@ -1187,7 +1191,7 @@ get_default_prompt_template() -> String
     template_string += R"(${KOSH_GIT_BEHIND:+ )";
     template_string += "\xe2\x86\x93";
     template_string += R"($KOSH_GIT_BEHIND})";
-    template_string += R"(${KOSH_GIT_BRANCH:+ at }\u@\h \P)";
+    template_string += R"(${KOSH_GIT_BRANCH:+ at }\u@\h${KOSH_SSH_NESTING-} \P)";
   }
 
   template_string += R"( \. )";

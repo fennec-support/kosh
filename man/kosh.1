@@ -1589,6 +1589,12 @@ The terminal window title displays \f[CR]user \(at directory\f[R] while
 idle and the active command while executing, and output of
 \f[CR]PROMPT_COMMAND\f[R] or \f[CR]PS1\f[R] can replace the idle title.
 .PP
+The default prompt shows one \f[CR]<\f[R] after the hostname for each
+SSH hop.
+The marks are bold when prompt colors are enabled.
+The idle and command titles begin with \f[CR]ssh:\f[R] in an SSH
+session.
+.PP
 .TS
 tab(@);
 l l l.
@@ -1805,6 +1811,18 @@ T}@T{
 Read\-only, exported
 T}@T{
 Lowercase hexadecimal CRC\-32 checksum of the running binary.
+T}
+T{
+\f[CR]KOSH_SSH_NESTING\f[R]
+T}@T{
+Exported in SSH sessions
+T}@T{
+The value contains one \f[CR]<\f[R] per SSH hop.
+With OpenSSH, configure \f[CR]SendEnv KOSH_SSH_NESTING\f[R] on the
+client and \f[CR]AcceptEnv KOSH_SSH_NESTING\f[R] on the server to carry
+the count across hops.
+Without forwarding, the next host starts at one.
+Starting another Koshka shell on the same connection keeps the count.
 T}
 T{
 \f[CR]KOSH_ANSI_*\f[R]

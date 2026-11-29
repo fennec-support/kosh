@@ -1801,6 +1801,34 @@ seed_session_variables(EvalContext                 &context,
       context.unexport_shell_variable(name);
   }
 
+  let const ssh_connection = os::get_environment_variable("SSH_CONNECTION");
+  if (ssh_connection.has_value() && !ssh_connection->is_empty()) {
+    let const previous_connection =
+        os::get_environment_variable("KOSH_SSH_CONNECTION");
+    let nesting = os::get_environment_variable("KOSH_SSH_NESTING")
+                      .value_or(String{heap_allocator()});
+
+    for (usize position = 0; position < nesting.length(); position++) {
+      if (nesting[position] != '<') {
+        nesting.clear();
+        break;
+      }
+    }
+
+    if (nesting.is_empty() || !previous_connection.has_value() ||
+        previous_connection->view() != ssh_connection->view())
+    {
+      nesting.push('<');
+    }
+
+    context.mark_exported("KOSH_SSH_NESTING");
+    context.set_shell_variable("KOSH_SSH_NESTING", nesting.view());
+    context.mark_exported("KOSH_SSH_CONNECTION");
+    context.set_shell_variable("KOSH_SSH_CONNECTION", ssh_connection->view());
+  } else if (os::has_environment_variable("KOSH_SSH_NESTING")) {
+    context.set_shell_variable("KOSH_SSH_NESTING", "");
+  }
+
   if (!context.variable_store()
            .shell_variables()
            .find("KOSH_HISTORY_FILE")
