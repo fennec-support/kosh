@@ -1243,7 +1243,13 @@ parse_calendar_date(StringView text,
 
   let const timestamp = mktime(&value);
 
-  if (timestamp == static_cast<time_t>(-1) && value.tm_wday == -1) {
+  if ((timestamp == static_cast<time_t>(-1) && value.tm_wday == -1) ||
+      value.tm_year != full_year - 1900 || value.tm_mon != month - 1 ||
+      value.tm_mday != day ||
+      (text.length > date_length &&
+       (value.tm_hour != hour || value.tm_min != minute ||
+        value.tm_sec != second)))
+  {
     return None;
   }
 

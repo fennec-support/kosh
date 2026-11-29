@@ -127,7 +127,7 @@ SKIPPED_TESTS += pid_one
 endif
 endif
 ifeq ($(shell command -v python3),)
-SKIPPED_TESTS += koshkit_live_pty koshkit_live_deltas editor_ghost_menu_pty \
+SKIPPED_TESTS += koshkit_man_terminal_controls koshkit_live_pty koshkit_live_deltas editor_ghost_menu_pty \
 	editor_kill_yank_pty editor_prompt_pty editor_pending_tab_pty \
 	shell_integration_marks_pty background_terminal_pty \
 	prompt_hooks_pty startup_chain_pty child_signal_mask \

@@ -196,46 +196,53 @@ link_file(const ExecContext &ec,
   }
 
   let const do_create_link = [&](StringView path) wontthrow -> bool {
-    return is_symbolic ? os::create_symlink(source, path)
+    return is_symbolic ? os::create_symlink(source, path, destination)
                        : os::create_hard_link(link_target, path);
   };
 
   bool did_create = do_create_link(destination);
 
-  /* the link is made beside the destination and renamed over it, so a
-     failure keeps the destination. */
+  /* A private directory keeps the temporary link ours even when rename
+     leaves both names in place because they link to the same inode. */
   if (!did_create && options.should_force &&
       (destination_path.exists() || destination_path.is_symbolic_link()))
   {
-    let const prefix =
-        destination_path.parent_or_current().text() + "/.kosh-cp-";
-    let fresh = String{allocator};
+    let const temporary = os::make_temp_directory(
+        destination_path.parent_or_current(), ".kosh-cp");
 
-    for (usize attempt_count = 0;; attempt_count++) {
-      fresh = prefix + String::from(attempt_count, allocator);
+    if (!temporary.has_value())
+      throw Error{
+          "Unable to create a temporary directory beside '" +
+          String{allocator, destination}
+          +
+          "': " + os::last_system_error_message()
+      };
 
-      let const fresh_path = Path{fresh.view(), allocator};
+    defer { unused(os::remove_directory(temporary->view())); };
+#if K_PLATFORM_IS K_POSIX
+    if (!os::set_file_mode(temporary->view(), 0700))
+      throw Error{"Unable to set the temporary directory permissions: " +
+                  os::last_system_error_message()};
+#endif
 
-      if (!fresh_path.exists() && !fresh_path.is_symbolic_link()) break;
-    }
-
-    did_create = do_create_link(fresh.view()) &&
-                 os::rename_path(fresh.view(), destination);
-
-    /* a rename between two links to one file keeps both. */
-    if (did_create) unused(os::remove_file(fresh.view()));
-
-    if (!did_create) {
-      let const reason = os::last_system_error_message();
-
-      unused(os::remove_file(fresh.view()));
-
+    let fresh = temporary->clone_to(allocator);
+    fresh.append("link");
+    if (!do_create_link(fresh.view()))
       throw Error{
           "Unable to replace '" + String{allocator, destination}
             +
-          "': " + reason
+          "': " + os::last_system_error_message()
       };
-    }
+
+    defer { unused(os::remove_file(fresh.view())); };
+    if (!os::rename_path(fresh.view(), destination))
+      throw Error{
+          "Unable to replace '" + String{allocator, destination}
+            +
+          "': " + os::last_system_error_message()
+      };
+
+    did_create = true;
   }
 
   if (!did_create) {

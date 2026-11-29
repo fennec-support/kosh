@@ -161,9 +161,9 @@ public:
 
 private:
   fn
-  cap_item_length(String &value) const wontthrow -> void
+  append_item_byte(String &value, char byte) const throws -> void
   {
-    if (value.length() > m_item_byte_limit) value.truncate(m_item_byte_limit);
+    if (value.length() < m_item_byte_limit) value += byte;
   }
 
   fn
@@ -249,8 +249,7 @@ private:
           quote = '\0';
         } else {
           if (byte == '\n') throw Error{"Unmatched quote before newline"};
-          value += byte;
-          cap_item_length(value);
+          append_item_byte(value, byte);
         }
 
         continue;
@@ -265,8 +264,7 @@ private:
         let const escaped = take();
 
         if (!escaped.has_value()) throw Error{"Trailing backslash"};
-        value += *escaped;
-        cap_item_length(value);
+        append_item_byte(value, *escaped);
         last_byte = *escaped;
         continue;
       }
@@ -277,8 +275,7 @@ private:
         break;
       }
 
-      value += byte;
-      cap_item_length(value);
+      append_item_byte(value, byte);
     }
 
     if (quote != '\0') throw Error{"Unmatched quote"};
@@ -321,10 +318,7 @@ private:
       }
 
       if (*byte == '\0') has_null = true;
-      if (!has_null) {
-        value += *byte;
-        cap_item_length(value);
-      }
+      if (!has_null) append_item_byte(value, *byte);
     }
 
     return xargs_item{steal(value), 0};
@@ -358,8 +352,7 @@ private:
           if (byte == quote) {
             quote = '\0';
           } else {
-            value += byte;
-            cap_item_length(value);
+            append_item_byte(value, byte);
           }
 
           continue;
@@ -385,13 +378,11 @@ private:
 
           if (!escaped.has_value()) throw Error{"Trailing backslash"};
           if (*escaped == '\n') m_line_number++;
-          value += *escaped;
-          cap_item_length(value);
+          append_item_byte(value, *escaped);
           continue;
         }
 
-        value += byte;
-        cap_item_length(value);
+        append_item_byte(value, byte);
       }
 
       if (quote != '\0') throw Error{"Unmatched quote"};
@@ -451,7 +442,7 @@ xargs_command_size(const ArrayList<String> &command) wontthrow -> usize
   usize size = 0;
 
   for (let const &argument : command) {
-    if (argument.length() > SIZE_MAX - size - 1) return SIZE_MAX;
+    if (argument.length() >= SIZE_MAX - size) return SIZE_MAX;
     size += argument.length() + 1;
   }
 
@@ -651,8 +642,13 @@ Xargs::execute(const ExecContext               &ec,
     return 1;
   }
 
-  /* a capped item is longer than any command, so no truncated value runs. */
-  reader.set_item_byte_limit(maximum_byte_count + 1);
+  /* A command needs a terminator after each argument. An EOF marker needs
+     one more retained byte so a longer item cannot match its prefix. */
+  let item_byte_limit = maximum_byte_count;
+  if (eof_text.has_value() && eof_text->length >= item_byte_limit) {
+    item_byte_limit = eof_text->length + 1;
+  }
+  reader.set_item_byte_limit(item_byte_limit);
 
   /* reader uses the -a descriptor when present, otherwise ec.in_fd or
      KOSH_STDIN. base holds the command and its fixed arguments, and the three
@@ -822,13 +818,8 @@ Xargs::execute(const ExecContext               &ec,
         }
 
         let const argument_byte_count = item->value.length();
-        let const candidate_byte_count =
-            command_byte_count == SIZE_MAX ||
-                    argument_byte_count > SIZE_MAX - command_byte_count - 1
-                       ? SIZE_MAX
-                       : command_byte_count + argument_byte_count + 1;
 
-        if (candidate_byte_count > maximum_byte_count) {
+        if (argument_byte_count >= maximum_byte_count - command_byte_count) {
           if (added_count != 0) {
             do_defer_item(*item);
             break;
@@ -845,7 +836,7 @@ Xargs::execute(const ExecContext               &ec,
 
         command.push(steal(item->value));
         command_locations.push(ec.source_location());
-        command_byte_count = candidate_byte_count;
+        command_byte_count += argument_byte_count + 1;
         added_count++;
       }
 

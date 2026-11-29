@@ -750,7 +750,8 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
                                                  .location = ec.source_location(),
                                                  .diagnostic_source = source_view,
                                                  .process_group_id = process_group_id,
-                                                 .process_group = process_group});
+                                                 .process_group = process_group,
+                                                 .should_defer_interrupt = false});
       let preflight_status   = Maybe<i32>{};
       let preflight_location = SourceLocation{};
       let preflight_message  = String{cxt.scratch_allocator()};

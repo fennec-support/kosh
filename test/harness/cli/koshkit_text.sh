@@ -667,6 +667,10 @@ TZ=UTC0 "$BIN" -c 'koshkit date -u -d 0000-01-01 +%s'
 TZ=UTC0 "$BIN" -c "koshkit date -d '1969-12-31 23:59:59' +%s"
 TZ=UTC0 "$BIN" -c 'koshkit date -d @99999999999999999999' 2>/dev/null
 echo "status $?"
+TZ=Pacific/Apia "$BIN_DIR/invoke-koshkit" date -d '2011-12-30 12:00:00' +%F 2>/dev/null
+echo "skipped-date=$?"
+TZ=XXX-00:00:30 "$BIN_DIR/invoke-koshkit" date -d @0 '+%:z %::z %:::z'
+TZ=XXX00:00:30 "$BIN_DIR/invoke-koshkit" date -d @0 '+%:z %::z %:::z'
 
 echo "--- sed -z reads an escaped newline ---"
 printf 'nan\nb\n' | "$BIN" -c "koshkit sed -z 's/\\n/,/g'"

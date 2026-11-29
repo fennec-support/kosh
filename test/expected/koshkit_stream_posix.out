@@ -24,6 +24,9 @@ a
 a
 a END b
 a
+hello
+a
+marker-prefix=1
 [a]
 [b]
 [a]

@@ -93,8 +93,9 @@ Date::execute(const ExecContext               &ec,
 
   let const time_zone =
       FLAG_DATE_UTC.is_enabled() ? os::time_zone::Utc : os::time_zone::Local;
-  let const zone_text  = os::format_time("%z", displayed_seconds, time_zone);
-  let       local_year = os::format_time("%Y", displayed_seconds, time_zone);
+  i64 offset_seconds = 0;
+  let local_year =
+      os::format_time("%Y", displayed_seconds, time_zone, &offset_seconds);
 
   /* glibc computes %Y in an int, so a later year wraps below zero. */
   if (local_year.has_value() && displayed_seconds > 0 &&
@@ -131,18 +132,27 @@ Date::execute(const ExecContext               &ec,
 
     if (colon_count >= 1 && colon_count <= 3 &&
         position + 1 + colon_count < format.length &&
-        format[position + 1 + colon_count] == 'z' && zone_text.has_value() &&
-        zone_text->count() >= 5)
+        format[position + 1 + colon_count] == 'z')
     {
-      let const zone = zone_text->view();
+      let const magnitude = static_cast<u64>(
+          offset_seconds < 0 ? -offset_seconds : offset_seconds);
+      let const minutes = static_cast<unsigned>(magnitude / 60 % 60);
+      let const seconds = static_cast<unsigned>(magnitude % 60);
+      let const has_seconds =
+          colon_count == 2 || (colon_count == 3 && seconds != 0);
 
-      expanded_format += zone.substring_of_length(0, 3);
-      if (colon_count < 3 || zone.substring(3) != "00") {
-        expanded_format += ':';
-        expanded_format += zone.substring(3);
+      expanded_format += offset_seconds < 0 ? '-' : '+';
+      utils::append_formatted(expanded_format, "%02llu",
+                              static_cast<unsigned long long>(magnitude / 3600),
+                              cxt.scratch_allocator());
+      if (colon_count < 3 || minutes != 0 || has_seconds) {
+        utils::append_formatted(expanded_format, ":%02u", minutes,
+                                cxt.scratch_allocator());
       }
-
-      if (colon_count == 2) expanded_format += ":00";
+      if (has_seconds) {
+        utils::append_formatted(expanded_format, ":%02u", seconds,
+                                cxt.scratch_allocator());
+      }
       position += colon_count + 1;
       continue;
     }

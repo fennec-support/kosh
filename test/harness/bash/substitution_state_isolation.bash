@@ -13,6 +13,15 @@ chmod +x "$dir/a/stateprobe"
 start=$PWD
 sys=$PATH
 
+(
+  trap - EXIT
+  cd "$dir/a" || exit 1
+  prefix_value() { printf '%s' "$probe"; }
+  captured=$(probe=${ cd ../b && printf changed; } prefix_value)
+  printf 'prefix substitution: %s, original directory: ' "$captured"
+  if [ -f stateprobe ]; then echo yes; else echo no; fi
+)
+
 alias keep='echo kept'
 complete -W 'one two' keepcmd
 set -- p1 p2

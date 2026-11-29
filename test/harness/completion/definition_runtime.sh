@@ -25,5 +25,14 @@ echo "== word list keeps registration mood:"
 echo "== callback can replace its spec:"
 "$BIN" -M bash --debug-complete-at 'selfcmd ' -c '_f(){ complete -W replacement selfcmd; COMPREPLY=(stable); }; complete -F _f selfcmd' </dev/null
 
+echo "== callback borrows a named array:"
+"$BIN" -M bash --debug-complete-at 'refcmd ' -c '
+  choices=(first second)
+  _f(){ local -n COMPREPLY=choices; }
+  complete -F _f refcmd
+  show_choices(){ printf "retained: [%s]\n" "${choices[@]}"; }
+  trap show_choices EXIT
+' </dev/null
+
 test -n "$directory" && "$BIN_DIR/invoke-koshkit" rm -rf "$directory"
 directory=

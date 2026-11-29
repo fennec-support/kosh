@@ -176,10 +176,10 @@
             $DIR = Split-Path -Parent $DIR
         }
         if (-not $DIR) { throw "cannot write to $Path" }
-        $PROBE = Join-Path $DIR ".kosh.$PID.probe"
+        $PROBE = Join-Path $DIR ([IO.Path]::GetRandomFileName())
         try {
-            [IO.File]::Create($PROBE).Dispose()
-            Remove-Item -Force -LiteralPath $PROBE
+            [IO.FileStream]::new($PROBE, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write,
+                [IO.FileShare]::None, 4096, [IO.FileOptions]::DeleteOnClose).Dispose()
             return $true
         }
         catch {
@@ -375,9 +375,6 @@
             }
         }
         $IS_EXTRAS_WANTED = $FILES.Count -gt 1
-        if ($IS_EXTRAS_WANTED -and (Get-Command zstd -ErrorAction SilentlyContinue)) {
-            $FILES += "kosh.1.zst", "kosh.5.zst", "kosh-switching.5.zst"
-        }
 
         New-Item -ItemType Directory $WORK | Out-Null
         Set-Location $WORK
@@ -390,10 +387,14 @@
             throw "release $VERSION has no SHA256SUMS file"
         }
         function Find-Sum($File) {
-            return ($SUMS | Where-Object { ($_ -split "\s+\*?", 2)[1] -eq $File } | Select-Object -First 1) -split "\s+" | Select-Object -First 1
+            return ($SUMS | Where-Object { ($_ -split "\s+\*?", 2)[1] -ceq $File } | Select-Object -First 1) -split "\s+" | Select-Object -First 1
         }
         if (-not (Find-Sum $BINARY)) {
             throw "release $VERSION has no build for win32 on $ARCH"
+        }
+        if ($IS_EXTRAS_WANTED -and (Get-Command zstd -ErrorAction SilentlyContinue)) {
+            $FILES += "kosh.1.zst", "kosh.5.zst"
+            if (Find-Sum "kosh-switching.5.zst") { $FILES += "kosh-switching.5.zst" }
         }
         foreach ($FILE in $FILES) {
             if (-not (Find-Sum $FILE)) {

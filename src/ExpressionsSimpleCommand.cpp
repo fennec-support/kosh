@@ -73,6 +73,13 @@ word_is_safe_for_in_process_substitution(const Word &word,
         return false;
     }
 
+    if ((segment.kind == WordSegment::Kind::VariableReference ||
+         segment.kind == WordSegment::Kind::ArithmeticExpansion) &&
+        utils::has_command_substitution(segment.text.view()))
+    {
+      return false;
+    }
+
     if (segment.kind == WordSegment::Kind::ArithmeticExpansion)
       for (usize position = 0; position < segment.text.count(); position++)
         if (is_process_dynamic_name(segment.text.view(), position,
@@ -675,12 +682,26 @@ SimpleCommand::can_evaluate_in_process_substitution(
     return false;
   }
 
-  for (let const argument : m_args) {
-    if (argument->kind() != Token::Kind::Word) continue;
-    let const &word = static_cast<const tokens::WordToken *>(argument)->word();
+  let const is_bash_dynamic =
+      cxt.runtime_state().bash_dynamic_variables_enabled();
 
-    if (!word_is_safe_for_in_process_substitution(
-            word, cxt.runtime_state().bash_dynamic_variables_enabled()))
+  for (let const &assignment : m_local_vars) {
+    if (!word_is_safe_for_in_process_substitution(assignment.get_value(),
+                                                  is_bash_dynamic))
+      return false;
+  }
+
+  for (let const argument : m_args) {
+    const Word *word;
+
+    if (argument->kind() == Token::Kind::Assignment)
+      word = &static_cast<const tokens::Assignment *>(argument)->value_word();
+    else if (argument->kind() == Token::Kind::Word)
+      word = &static_cast<const tokens::WordToken *>(argument)->word();
+    else
+      continue;
+
+    if (!word_is_safe_for_in_process_substitution(*word, is_bash_dynamic))
       return false;
   }
 

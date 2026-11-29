@@ -288,7 +288,8 @@ flags, platform libraries, and generated baked scripts. Linux and macOS CI
 share scripts/verify-test-toolchain.sh. CI regenerates manual pages, baked
 scripts, and utility completions and rejects differences from committed files.
 The Zig adapter rejects architecture selections the Make toolchains cannot
-honor. NO_TOILETLINE=1 make test runs the noninteractive history contract through
+honor. An explicit Windows ABI must match the selected compiler target.
+NO_TOILETLINE=1 make test runs the noninteractive history contract through
 the ordinary failure aggregator; editor-only PTY cases are excluded.
 
 NO_TOILETLINE=1 make and NO_KOSHKIT=1 make use separate object directories.

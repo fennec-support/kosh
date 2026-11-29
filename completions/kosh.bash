@@ -17,140 +17,119 @@ _kosh_compgen ()
 
 _kosh_complete ()
 {
-  local current_word previous_word
-  current_word=${COMP_WORDS[COMP_CWORD]}
-  previous_word=${COMP_WORDS[COMP_CWORD-1]}
+  local current_word=${COMP_WORDS[COMP_CWORD]}
   local mood_values="kosh bash sh bash-posix"
   local tab_selector_values="interactive external plain"
 
-  # Options may stand between -c and its command string. The word after the
-  # string is $0 unless it is another -c, and later words are arguments.
-  local index word letters value_count=0 is_command_pending=0
-  local command_string_index=0 operand_index=0
+  local state=options values= letters letter index word next_word
+  local rest=${COMP_LINE-}
+  rest=${rest#*"${COMP_WORDS[0]}"}
 
-  # e.g. in kosh -c first -c second name <cursor>, first sets
-  # command_string_index=2. the next -c resets it to 0 and sets
-  # is_command_pending=1. second sets command_string_index=4.
-  # name sets operand_index=5 and ends the scan.
-  for ((index = 1; index < COMP_CWORD; index++))
+  for ((index = 1; index <= COMP_CWORD; index++))
   do
     word=${COMP_WORDS[index]}
+    rest=${rest#*"$word"}
 
-    if ((value_count > 0))
+    # Bash splits words at '=' by default. Only rejoin adjacent pieces.
+    while ((index < COMP_CWORD)) && [[ $rest && $rest != [[:space:]]* ]]
+    do
+      next_word=${COMP_WORDS[index+1]}
+      [[ $next_word && $rest == "$next_word"* ]] || break
+      word+=$next_word
+      rest=${rest#"$next_word"}
+      index=$((index + 1))
+    done
+
+    ((index == COMP_CWORD)) && break
+    if [[ $values ]]
     then
-      value_count=$((value_count - 1))
+      values=${values:1}
       continue
     fi
 
-    if ((command_string_index > 0)) && ((index == command_string_index + 1))
-    then
-      case $word in
-        -c | --command)
-          is_command_pending=1
-          command_string_index=0
-          continue
-        ;;
-        --command=*)
-          command_string_index=$index
-          continue
-        ;;
-      esac
-
-      operand_index=$index
-      break
-    fi
+    case $state in
+      literal_command) state=name; continue ;;
+      name) state=arguments; break ;;
+      repeat)
+        case $word in
+          -c | --command | -c=* | --command=*) ;;
+          *) state=arguments; break ;;
+        esac
+      ;;
+    esac
 
     case $word in
       - | --)
-        operand_index=$index
-        break
+        if [[ $state == command ]]
+        then
+          state=literal_command
+        else
+          state=arguments
+          break
+        fi
       ;;
-      --command)
-        is_command_pending=1
-      ;;
-      --command=*)
-        command_string_index=$index
-      ;;
-      --mood | --init-moods | --rcfile | --init-file | --tab-selector | -M | -L)
-        value_count=1
-      ;;
-      --*)
-      ;;
+      --command) state=command ;;
+      --command=*) state=repeat ;;
+      --mood | --init-moods) values=M ;;
+      --tab-selector) values=T ;;
+      --rcfile | --init-file) values=F ;;
+      --*) ;;
       [-+]?*)
         letters=${word:1}
-        letters=${letters//[!oO]/}
-        value_count=${#letters}
-        [[ $word == -*c* ]] && is_command_pending=1
+        while [[ $letters ]]
+        do
+          letter=${letters:0:1}
+          letters=${letters:1}
+          case $letter in
+            o | O) values+=$letter ;;
+            M | L)
+              [[ $letters ]] || values+=M
+              break
+            ;;
+            c)
+              if [[ $letters == =* ]]
+              then
+                state=repeat
+                break
+              fi
+              state=command
+            ;;
+          esac
+        done
       ;;
       *)
-        if ((is_command_pending))
+        if [[ $state == command ]]
         then
-          is_command_pending=0
-          command_string_index=$index
+          state=repeat
         else
-          operand_index=$index
+          state=arguments
           break
         fi
       ;;
     esac
   done
 
-  if ((operand_index > 0))
-  then
-    if ((is_command_pending))
-    then
-      COMPREPLY=()
-    else
-      _kosh_compgen -f -- "$current_word"
-    fi
-
-    return
-  fi
-
-  if ((command_string_index > 0))
-  then
-    COMPREPLY=()
-    if ((COMP_CWORD == command_string_index + 1)) && [[ $current_word == -* ]]
-    then
-      _kosh_compgen -W "-c --command" -- "$current_word"
-    fi
-
-    return
-  fi
-
-  case $previous_word in
-    --tab-selector)
-      _kosh_compgen -W "$tab_selector_values" -- "$current_word"
-      return
-    ;;
-    -M | --mood)
-      _kosh_compgen -W "$mood_values" -- "$current_word"
-      return
-    ;;
-    -L | --init-moods)
-      _kosh_compgen -W "$mood_values" -- "$current_word"
-      return
-    ;;
-    --rcfile | --init-file)
-      _kosh_compgen -f -- "$current_word"
-      return
-    ;;
-    -o | +o)
-      _kosh_compgen -A setopt -- "$current_word"
-      return
-    ;;
-    -O | +O)
-      _kosh_compgen -A shopt -- "$current_word"
-      return
-    ;;
+  COMPREPLY=()
+  case ${values:0:1} in
+    M) _kosh_compgen -W "$mood_values" -- "$current_word"; return ;;
+    T) _kosh_compgen -W "$tab_selector_values" -- "$current_word"; return ;;
+    F) _kosh_compgen -f -- "$current_word"; return ;;
+    o) _kosh_compgen -A setopt -- "$current_word"; return ;;
+    O) _kosh_compgen -A shopt -- "$current_word"; return ;;
   esac
 
-  if ((is_command_pending)) && [[ $current_word != [-+]* ]]
-  then
-    COMPREPLY=()
-
-    return
-  fi
+  case $state in
+    arguments) _kosh_compgen -f -- "$current_word"; return ;;
+    name | literal_command) return ;;
+    repeat)
+      if [[ $word == -* ]]
+      then
+        _kosh_compgen -W '-c --command' -- "$word"
+      fi
+      return
+    ;;
+    command) [[ $word == [-+]* ]] || return 0 ;;
+  esac
 
   local \
     long_flags="--version --short-version --help --interactive --stdin \
@@ -168,15 +147,15 @@ _kosh_complete ()
 -Q -T -A -N -R"
   local plus_flags="+a +C +e +f +n +p +t +u +v +x +o +O"
 
-  if [[ $current_word == --* ]]
+  if [[ $word == --* ]]
   then
-    _kosh_compgen -W "$long_flags" -- "$current_word"
-  elif [[ $current_word == +* ]]
+    _kosh_compgen -W "$long_flags" -- "$word"
+  elif [[ $word == +* ]]
   then
-    _kosh_compgen -W "$plus_flags" -- "$current_word"
-  elif [[ $current_word == -* ]]
+    _kosh_compgen -W "$plus_flags" -- "$word"
+  elif [[ $word == -* ]]
   then
-    _kosh_compgen -W "$short_flags $long_flags" -- "$current_word"
+    _kosh_compgen -W "$short_flags $long_flags" -- "$word"
   else
     _kosh_compgen -f -- "$current_word"
   fi

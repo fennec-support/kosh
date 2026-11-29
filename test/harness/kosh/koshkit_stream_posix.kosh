@@ -19,6 +19,14 @@ printf 'a END b\n' | koshkit xargs -eEND echo
 printf 'a END b\n' | koshkit xargs --eof=END echo
 printf 'a END b\n' | koshkit xargs -E END -e echo
 printf 'a END b\n' | koshkit xargs -e -E END echo
+case $(koshkit uname -m) in
+  i?86|armv[5-8]*) size_max=4294967295 ;;
+  *) size_max=18446744073709551615 ;;
+esac
+printf 'hello\n' | koshkit xargs -s "$size_max" echo
+printf 'a ABC"DEFGHIJ" b\n' | koshkit xargs -s 8 -E ABCDEFGHIJ echo
+printf 'ABCDEFGHIX\n' | koshkit xargs -rs 8 -E ABCDEFGHI echo 2>/dev/null
+echo "marker-prefix=$?"
 printf 'a\nb\n' | koshkit xargs -i echo '[{}]'
 printf 'a\nb\n' | koshkit xargs -iX echo '[X]'
 printf 'a\nb\n' | koshkit xargs --replace=Y echo '[Y]'

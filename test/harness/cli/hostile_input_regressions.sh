@@ -1,6 +1,7 @@
 #!/bin/sh
 # Diagnostics go to /dev/null, so the cases compare statuses and resulting files.
 
+KOSHKIT_BIN=${KOSHKIT_BIN:-$BIN}
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cd "$dir" || exit 1
@@ -9,47 +10,47 @@ echo "--- rm -r with a trailing slash leaves the link target ---"
 mkdir target holder
 echo kept > target/file
 ln -s ../target holder/link
-"$BIN" -c 'koshkit rm -r holder/link/' 2>/dev/null
+"$KOSHKIT_BIN" -c 'koshkit rm -r holder/link/' 2>/dev/null
 echo "status $?"
-"$BIN" -c 'koshkit cat target/file'
+"$KOSHKIT_BIN" -c 'koshkit cat target/file'
 
 echo "--- mv and cp refuse a second source with the same name ---"
 mkdir first second moved copied
 echo 1 > first/x
 echo 2 > second/x
-"$BIN" -c 'koshkit cp first/x second/x copied' 2>/dev/null
+"$KOSHKIT_BIN" -c 'koshkit cp first/x second/x copied' 2>/dev/null
 echo "status $?"
-"$BIN" -c 'koshkit cat copied/x'
-"$BIN" -c 'koshkit mv first/x second/x moved' 2>/dev/null
+"$KOSHKIT_BIN" -c 'koshkit cat copied/x'
+"$KOSHKIT_BIN" -c 'koshkit mv first/x second/x moved' 2>/dev/null
 echo "status $?"
-"$BIN" -c 'koshkit cat moved/x second/x'
+"$KOSHKIT_BIN" -c 'koshkit cat moved/x second/x'
 
 echo "--- a failed source leaves the next one free ---"
 mkdir valid into
 echo 3 > valid/y
-"$BIN" -c 'koshkit mv missing/y valid/y into' 2>/dev/null
+"$KOSHKIT_BIN" -c 'koshkit mv missing/y valid/y into' 2>/dev/null
 echo "status $?"
-"$BIN" -c 'koshkit cat into/y'
+"$KOSHKIT_BIN" -c 'koshkit cat into/y'
 
 echo "--- cp -r merges directories with one final component ---"
 mkdir -p left/same right/same merged
 echo 1 > left/same/one
 echo 2 > right/same/two
-"$BIN" -c 'koshkit cp -r left/same right/same merged'
+"$KOSHKIT_BIN" -c 'koshkit cp -r left/same right/same merged'
 echo "status $?"
-"$BIN" -c 'koshkit cat merged/same/one merged/same/two'
+"$KOSHKIT_BIN" -c 'koshkit cat merged/same/one merged/same/two'
 
 echo "--- cut -d= takes the equals sign ---"
-printf 'a=b\n' | "$BIN" -c 'koshkit cut -d= -f1'
+printf 'a=b\n' | "$KOSHKIT_BIN" -c 'koshkit cut -d= -f1'
 
 echo "--- sed closes an unterminated line before more output ---"
-printf 'a' | "$BIN" -c 'koshkit sed p'
+printf 'a' | "$KOSHKIT_BIN" -c 'koshkit sed p'
 echo
-printf 'a\nb' | "$BIN" -c 'koshkit sed -e p -e "\$a\\
+printf 'a\nb' | "$KOSHKIT_BIN" -c 'koshkit sed -e p -e "\$a\\
 x"'
 printf 'a' > unterminated
-"$BIN" -c 'koshkit sed -i p unterminated'
-"$BIN" -c 'koshkit wc -c unterminated'
+"$KOSHKIT_BIN" -c 'koshkit sed -i p unterminated'
+"$KOSHKIT_BIN" -c 'koshkit wc -c unterminated'
 
 echo "--- nesting ends in a diagnostic ---"
 awk 'BEGIN { for (i = 0; i < 30000; i++) printf "f() "; print "true" }' > functions.sh
@@ -64,12 +65,12 @@ echo "status $?"
 
 echo "--- bc and make stop deep recursion ---"
 echo 'define f(n){if(n==0)return 0; return f(n-1)}; f(20000)' |
-  "$BIN" -c 'koshkit bc' 2>/dev/null
+  "$KOSHKIT_BIN" -c 'koshkit bc' 2>/dev/null
 echo "status $?"
 echo 'define f(n){if(n==0)return 0; return f(n-1)}; f(1000)' |
-  "$BIN" -c 'koshkit bc'
+  "$KOSHKIT_BIN" -c 'koshkit bc'
 awk 'BEGIN { for (i = 1; i <= 10000; i++) print "t" i ": t" i + 1; print "t10001:;@echo end" }' > deep.mk
-"$BIN" -c 'koshkit make -f deep.mk t1' 2>/dev/null
+"$KOSHKIT_BIN" -c 'koshkit make -f deep.mk t1' 2>/dev/null
 echo "status $?"
 
 echo "--- mapfile refuses an origin with no room ---"
@@ -117,7 +118,7 @@ echo "--- loop appends follow the working directory ---"
 mkdir into_a into_b
 "$BIN" --no-diagnostics \
   -c 'for d in into_a into_b; do cd "$d"; echo "$d" >> out; cd ..; done'
-"$BIN" -c 'koshkit cat into_a/out into_b/out'
+"$KOSHKIT_BIN" -c 'koshkit cat into_a/out into_b/out'
 
 echo "--- a loop needs a condition ---"
 timeout 10 "$BIN" --no-diagnostics -c 'while do :; done' 2>/dev/null
@@ -155,50 +156,50 @@ EOF
 echo "status $?"
 
 echo "--- nice and nohup children receive the default SIGPIPE ---"
-timeout 10 "$BIN" -c 'koshkit nice sh -c "while :; do echo x; done" > >(head -1)'
+timeout 10 "$KOSHKIT_BIN" -c 'koshkit nice sh -c "while :; do echo x; done" > >(head -1)'
 echo "status $?"
-timeout 10 "$BIN" -c 'koshkit nohup sh -c "while :; do echo x; done" > >(head -1)' 2>/dev/null
+timeout 10 "$KOSHKIT_BIN" -c 'koshkit nohup sh -c "while :; do echo x; done" > >(head -1)' 2>/dev/null
 echo "status $?"
 
 echo "--- timeout keeps the status of a child that already exited ---"
-"$BIN" -c 'koshkit timeout 1 sh -c "sleep 3 & exit 3"; echo "status $?"'
+"$KOSHKIT_BIN" -c 'koshkit timeout 1 sh -c "sleep 3 & exit 3"; echo "status $?"'
 
 echo "--- xargs stops an item past the size limit ---"
-head -c 3000000 /dev/zero | tr '\0' a | timeout 10 "$BIN" -c 'koshkit xargs -s 100 echo' 2>&1 | grep -c 'exceeds the size limit'
+head -c 3000000 /dev/zero | tr '\0' a | timeout 10 "$KOSHKIT_BIN" -c 'koshkit xargs -s 100 echo' 2>&1 | grep -c 'exceeds the size limit'
 
 echo "--- xargs -I never runs a truncated item ---"
 awk 'BEGIN { for (i = 0; i < 99; i++) printf "a"; print "" }' |
-  "$BIN" -c 'koshkit xargs -s 200 -I {} echo {} | koshkit wc -c' 2>/dev/null
+  "$KOSHKIT_BIN" -c 'koshkit xargs -s 200 -I {} echo {} | koshkit wc -c' 2>/dev/null
 awk 'BEGIN { for (i = 0; i < 200; i++) printf "a"; print "" }' |
-  "$BIN" -c 'koshkit xargs -s 100 -I {} echo {} | koshkit wc -c' 2>/dev/null
+  "$KOSHKIT_BIN" -c 'koshkit xargs -s 100 -I {} echo {} | koshkit wc -c' 2>/dev/null
 
 echo "--- a keyword is a redirection target ---"
-"$BIN" --mood bash --no-diagnostics -c 'echo a >fi; echo b >done; koshkit cat fi done'
+"$BIN" --mood bash --no-diagnostics -c 'echo a >fi; echo b >done; cat fi done'
 
 echo "--- cp -r of a directory with a trailing dot copies its contents ---"
 mkdir -p dotted/inner dotted_into
 echo 1 > dotted/inner/file
-"$BIN" -c 'koshkit cp -r dotted/. dotted_into/'
-"$BIN" -c 'koshkit cat dotted_into/inner/file'
+"$KOSHKIT_BIN" -c 'koshkit cp -r dotted/. dotted_into/'
+"$KOSHKIT_BIN" -c 'koshkit cat dotted_into/inner/file'
 
 echo "--- a long flag accepts an empty value ---"
 printf 'a\nb\n' > comm-left
 printf 'b\nc\n' > comm-right
-"$BIN" -c 'koshkit comm --output-delimiter= comm-left comm-right' | tr '\0' '@'
+"$KOSHKIT_BIN" -c 'koshkit comm --output-delimiter= comm-left comm-right' | tr '\0' '@'
 
 echo "--- ps adds repeated -p and -o values ---"
-"$BIN" -c 'koshkit ps --no-headers -p $$ -p 1 -o pid -o ppid | wc -l | tr -d " "'
-"$BIN" -c 'koshkit ps --no-headers -p $$ -o pid -o ppid | wc -w | tr -d " "'
+"$KOSHKIT_BIN" -c 'koshkit ps --no-headers -p $$ -p 1 -o pid -o ppid | wc -l | tr -d " "'
+"$KOSHKIT_BIN" -c 'koshkit ps --no-headers -p $$ -o pid -o ppid | wc -w | tr -d " "'
 
 echo "--- csplit -k writes the rest after a failing pattern ---"
 printf '1\n2\n3\n4\n' > csplit-input
-"$BIN" -c 'koshkit csplit -k csplit-input 2 "/nomatch/"' >/dev/null 2>&1
+"$KOSHKIT_BIN" -c 'koshkit csplit -k csplit-input 2 "/nomatch/"' >/dev/null 2>&1
 echo "status $?"
 cat xx00 xx01
 
 echo "--- flock -n on a FIFO does not wait for a writer ---"
 mkfifo flock-fifo
-timeout 10 "$BIN" -c 'koshkit flock -n flock-fifo true'
+timeout 10 "$KOSHKIT_BIN" -c 'koshkit flock -n flock-fifo true'
 echo "status $?"
 
 echo "--- compgen -W with a trailing backslash ---"
@@ -209,7 +210,7 @@ unset MAKEFLAGS MFLAGS MAKELEVEL MODE
 mkdir make_cases
 cd make_cases || exit 1
 printf '%%: %%.c\n\t@echo built\nall: foo\n' > Makefile
-"$BIN" -c 'koshkit make all' 2>/dev/null
+"$KOSHKIT_BIN" -c 'koshkit make all' 2>/dev/null
 echo "status $?"
 
 echo "--- make reads quoted conditional operands ---"
@@ -223,7 +224,7 @@ endif
 all:
 	@echo [$(Y)][$(Z)]
 EOF
-"$BIN" -c 'koshkit make'
+"$KOSHKIT_BIN" -c 'koshkit make'
 
 echo "--- make takes references with colons in a rule ---"
 cat > Makefile <<'EOF'
@@ -233,7 +234,7 @@ all: $(X:=.t) $(X:%=%.u)
 a.t b.t a.u b.u:
 	@:
 EOF
-"$BIN" -c 'koshkit make'
+"$KOSHKIT_BIN" -c 'koshkit make'
 
 echo "--- make applies a recipe prefix from a variable ---"
 cat > Makefile <<'EOF'
@@ -244,7 +245,7 @@ all:
 	$(M)false
 	$(Q)$(M)false
 EOF
-"$BIN" -c 'koshkit make'
+"$KOSHKIT_BIN" -c 'koshkit make'
 echo "status $?"
 
 echo "--- make runs static pattern rules ---"
@@ -256,7 +257,7 @@ $(OBJS): %.o: %.c
 a.c b.c:
 	@:
 EOF
-"$BIN" -c 'koshkit make'
+"$KOSHKIT_BIN" -c 'koshkit make'
 
 echo "--- make runs every double-colon rule ---"
 cat > Makefile <<'EOF'
@@ -267,9 +268,9 @@ t:: b
 a b:
 	@:
 EOF
-"$BIN" -c 'koshkit make'
+"$KOSHKIT_BIN" -c 'koshkit make'
 printf 't: a\nt:: b\n' > Makefile
-"$BIN" -c 'koshkit make' 2>/dev/null
+"$KOSHKIT_BIN" -c 'koshkit make' 2>/dev/null
 echo "status $?"
 
 echo "--- make keeps automatic variables of an expanded target ---"
@@ -277,7 +278,7 @@ cat > Makefile <<'EOF'
 T = foo
 $(T): ; @echo [$@]
 EOF
-"$BIN" -c 'koshkit make'
+"$KOSHKIT_BIN" -c 'koshkit make'
 
 echo "--- make override beats the command line ---"
 cat > Makefile <<'EOF'
@@ -286,7 +287,7 @@ override Y += more
 all:
 	@echo [$(X)][$(Y)][$(origin X)]
 EOF
-"$BIN" -c 'koshkit make X=cmd Y=cmd'
+"$KOSHKIT_BIN" -c 'koshkit make X=cmd Y=cmd'
 
 echo "--- make predefines its session variables ---"
 cat > Makefile <<'EOF'
@@ -297,7 +298,7 @@ all: a | b c
 a b c:
 	@:
 EOF
-"$BIN" -c 'koshkit make all'
+"$KOSHKIT_BIN" -c 'koshkit make all'
 
 echo "--- make reads a blank inside a target ---"
 : > 'a b'
@@ -307,93 +308,93 @@ all: a\ b c\ d
 c\ d:
 	@echo [$@]
 EOF
-"$BIN" -c 'koshkit make'
+"$KOSHKIT_BIN" -c 'koshkit make'
 
 echo "--- a later make recipe replaces an earlier one ---"
 printf 'all:\n\t@echo one\nall:\n\t@echo two\n' > Makefile
-"$BIN" -c 'koshkit make' 2>/dev/null
+"$KOSHKIT_BIN" -c 'koshkit make' 2>/dev/null
 cd .. || exit 1
 
 echo "--- nested regex repeats are refused ---"
 for pattern in '(((a{100}){100}){100}){100}' '[[:alpha:]]{1,500}{1,500}'; do
-  "$BIN" -c "koshkit grep -E '$pattern' /dev/null" 2>/dev/null
+  "$KOSHKIT_BIN" -c "koshkit grep -E '$pattern' /dev/null" 2>/dev/null
   echo "status $?"
 done
-"$BIN" -c "echo a | koshkit sed -E 's/((a{100}){100}){100}/x/'" 2>/dev/null
+"$KOSHKIT_BIN" -c "echo a | koshkit sed -E 's/((a{100}){100}){100}/x/'" 2>/dev/null
 echo "status $?"
-"$BIN" -c "koshkit grep -cE '(a{255}){255}' /dev/null"
-"$BIN" -c "echo aaa | koshkit grep -c 'a\{1,3\}'"
+"$KOSHKIT_BIN" -c "koshkit grep -cE '(a{255}){255}' /dev/null"
+"$KOSHKIT_BIN" -c "echo aaa | koshkit grep -c 'a\{1,3\}'"
 
 echo "--- cp refuses a file conflict below an operand ---"
 mkdir -p conflict/a/x conflict/b/x conflict/d
 echo first > conflict/a/x/f
 echo second > conflict/b/x/f
 echo other > conflict/b/x/g
-"$BIN" -c 'koshkit cp -r conflict/a/x conflict/b/x conflict/d' 2>/dev/null
+"$KOSHKIT_BIN" -c 'koshkit cp -r conflict/a/x conflict/b/x conflict/d' 2>/dev/null
 echo "status $?"
-"$BIN" -c 'koshkit cat conflict/d/x/f conflict/d/x/g'
+"$KOSHKIT_BIN" -c 'koshkit cat conflict/d/x/f conflict/d/x/g'
 
 echo "--- mv puts a directory with a slash inside the destination ---"
 mkdir slash_source slash_destination
-"$BIN" -c 'koshkit mv slash_source/ slash_destination'
+"$KOSHKIT_BIN" -c 'koshkit mv slash_source/ slash_destination'
 echo "status $?"
 [ -d slash_destination/slash_source ] && echo moved
 
 echo "--- grep -w takes an empty match ---"
-"$BIN" -c "printf '\n' | koshkit grep -cw '^\$'"
-"$BIN" -c "printf 'abc\n' | koshkit grep -cw 'x*'"
-"$BIN" -c "printf 'a b\n \nab\n' | koshkit grep -cw 'x*'"
+"$KOSHKIT_BIN" -c "printf '\n' | koshkit grep -cw '^\$'"
+"$KOSHKIT_BIN" -c "printf 'abc\n' | koshkit grep -cw 'x*'"
+"$KOSHKIT_BIN" -c "printf 'a b\n \nab\n' | koshkit grep -cw 'x*'"
 
 echo "--- sed opens a line range after its start was skipped ---"
-"$BIN" -c "koshkit seq 1 5 | koshkit sed -n -e 3d -e '3,\$p'"
-"$BIN" -c "koshkit seq 1 5 | koshkit sed -n -e 2,3d -e '3,4p'"
+"$KOSHKIT_BIN" -c "koshkit seq 1 5 | koshkit sed -n -e 3d -e '3,\$p'"
+"$KOSHKIT_BIN" -c "koshkit seq 1 5 | koshkit sed -n -e 2,3d -e '3,4p'"
 
 echo "--- sed replacements change case and read hex ---"
-"$BIN" -c "echo 'hello World' | koshkit sed 's/.*/\\U&/'"
-"$BIN" -c "echo 'HELLO WORLD' | koshkit sed -E 's/(\\w+) (\\w+)/\\l\\1 \\U\\2\\E x/'"
-"$BIN" -c "echo ab | koshkit sed 's/a/\\x41/'"
-"$BIN" -c "printf 'a\tb c\n' | koshkit sed 's/[ \\t]/X/g'"
-"$BIN" -c "echo a | koshkit sed 's/a/\\q/'" 2>/dev/null
+"$KOSHKIT_BIN" -c "echo 'hello World' | koshkit sed 's/.*/\\U&/'"
+"$KOSHKIT_BIN" -c "echo 'HELLO WORLD' | koshkit sed -E 's/(\\w+) (\\w+)/\\l\\1 \\U\\2\\E x/'"
+"$KOSHKIT_BIN" -c "echo ab | koshkit sed 's/a/\\x41/'"
+"$KOSHKIT_BIN" -c "printf 'a\tb c\n' | koshkit sed 's/[ \\t]/X/g'"
+"$KOSHKIT_BIN" -c "echo a | koshkit sed 's/a/\\q/'" 2>/dev/null
 echo "status $?"
 
 echo "--- sort reads an empty general numeric key ---"
 printf 'a b 1\nc d\n' > keys
-"$BIN" -c 'koshkit sort -g -k3,1 keys'
+"$KOSHKIT_BIN" -c 'koshkit sort -g -k3,1 keys'
 
 echo "--- a key modifier replaces the global options ---"
 printf 'x  2\ny 10\nz 3\n' > keys
-"$BIN" -c 'koshkit sort -n -k2,2b keys'
+"$KOSHKIT_BIN" -c 'koshkit sort -n -k2,2b keys'
 
 echo "--- expr anchors a pattern once ---"
-"$BIN" -c "koshkit expr abc : '^a'"
-"$BIN" -c "koshkit expr '*' : '\\(*\\)'"
-"$BIN" -c "koshkit expr aaa : 'a**'"
+"$KOSHKIT_BIN" -c "koshkit expr abc : '^a'"
+"$KOSHKIT_BIN" -c "koshkit expr '*' : '\\(*\\)'"
+"$KOSHKIT_BIN" -c "koshkit expr aaa : 'a**'"
 
 echo "--- bc keeps the scale in nested functions ---"
-"$BIN" -c "echo 'scale=3; sqrt(sqrt(2))' | koshkit bc -l"
-"$BIN" -c "echo 'scale=30; l(e(1))' | koshkit bc -l"
+"$KOSHKIT_BIN" -c "echo 'scale=3; sqrt(sqrt(2))' | koshkit bc -l"
+"$KOSHKIT_BIN" -c "echo 'scale=30; l(e(1))' | koshkit bc -l"
 
 echo "--- bc reads last, else, and print ---"
-"$BIN" -c "printf '2+3\nlast\n.*2\n' | koshkit bc -l"
-"$BIN" -c "printf 'if (1 > 2) 3 else 4\nif (1) { 5 } else { 6 }\n' | koshkit bc -l"
-"$BIN" -c "printf 'if (0) 5\nelse 6\n' | koshkit bc -l"
+"$KOSHKIT_BIN" -c "printf '2+3\nlast\n.*2\n' | koshkit bc -l"
+"$KOSHKIT_BIN" -c "printf 'if (1 > 2) 3 else 4\nif (1) { 5 } else { 6 }\n' | koshkit bc -l"
+"$KOSHKIT_BIN" -c "printf 'if (0) 5\nelse 6\n' | koshkit bc -l"
 cat > print.bc <<'EOF'
 print "a", 1+1, "b\n"
 EOF
-"$BIN" -c 'koshkit bc print.bc < /dev/null'
-"$BIN" -c "printf 'obase=16; .5\n' | koshkit bc"
+"$KOSHKIT_BIN" -c 'koshkit bc print.bc < /dev/null'
+"$KOSHKIT_BIN" -c "printf 'obase=16; .5\n' | koshkit bc"
 
 echo "--- calc keeps digits for large arguments ---"
-"$BIN" -c "koshkit calc 'exp(100)'"
-"$BIN" -c "koshkit calc 'sin(10**20)'"
+"$KOSHKIT_BIN" -c "koshkit calc 'exp(100)'"
+"$KOSHKIT_BIN" -c "koshkit calc 'sin(10**20)'"
 
 echo "--- date reads signs and fractions and writes more conversions ---"
-"$BIN" -c "koshkit date -u -d @-1 '+%F %T'"
-"$BIN" -c "koshkit date -u -d @1.5 '+%s %N'"
-"$BIN" -c "koshkit date -u -d @-1.5 '+%s %N'"
-"$BIN" -c "koshkit date -u -d 0099-03-04 '+%F %Y'"
-"$BIN" -c "koshkit date -u -d @0 '+%:z %::z %:::z %q %Z'"
-"$BIN" -c "koshkit date -u -d @67768036191676799 +%Y"
+"$KOSHKIT_BIN" -c "koshkit date -u -d @-1 '+%F %T'"
+"$KOSHKIT_BIN" -c "koshkit date -u -d @1.5 '+%s %N'"
+"$KOSHKIT_BIN" -c "koshkit date -u -d @-1.5 '+%s %N'"
+"$KOSHKIT_BIN" -c "koshkit date -u -d 0099-03-04 '+%F %Y'"
+"$KOSHKIT_BIN" -c "koshkit date -u -d @0 '+%:z %::z %:::z %q %Z'"
+"$KOSHKIT_BIN" -c "koshkit date -u -d @67768036191676799 +%Y"
 
 echo "--- printf %q in the sh mood reads back in the sh mood ---"
 cat > quoted_sh.sh <<'EOF'
@@ -521,7 +522,7 @@ echo "--- exec replaces a forked subshell ---"
 "$BIN" --no-diagnostics -c '(x=$(exec echo inner); echo "$x"; echo more); echo end'
 
 echo "--- an exported function follows its definition ---"
-"$BIN" --no-diagnostics -c 'f() { echo one; }; export -f f; f() { echo two; }; koshkit env | koshkit grep -c "BASH_FUNC_f%%=() { echo two; }"; unset -f f; koshkit env | koshkit grep -c BASH_FUNC_f; echo end'
+"$BIN" --no-diagnostics -c 'f() { echo one; }; export -f f; f() { echo two; }; env | grep -c "BASH_FUNC_f%%=() { echo two; }"; unset -f f; env | grep -c BASH_FUNC_f; echo end'
 
 echo "--- a closed descriptor stays closed after the command ---"
 # A fresh kosh-dbg on the macOS CI runner holds descriptor 3 as a unix socket.
@@ -532,7 +533,7 @@ echo "shell $?"
 echo "shell $?"
 
 echo "--- a utility keeps an inherited KOSHCONF ---"
-ln -s "$BIN" nice
+ln -s "$KOSHKIT_BIN" nice
 KOSHCONF=marker ./nice printenv KOSHCONF
 
 echo "--- a user startup script that is not a regular file is skipped ---"
@@ -552,7 +553,7 @@ case $(dirs) in */holder2/gone) echo stack ;; *) echo other ;; esac
 koshkit realpath . 2>/dev/null; echo "realpath $?"
 koshkit readlink -f . 2>/dev/null; echo "readlink $?"
 EOF
-"$BIN" --no-diagnostics removed.sh
+"$KOSHKIT_BIN" --no-diagnostics removed.sh
 
 echo "--- PWD with a dot component is not trusted ---"
 "$BIN" --no-diagnostics -c 'cd /; PWD=/./; pwd'
@@ -560,7 +561,7 @@ echo "--- PWD with a dot component is not trusted ---"
 echo "--- make -C returns from a removed directory ---"
 mkdir makedir holder3
 printf 'all:\n\t@echo built\n' > makedir/Makefile
-"$BIN" --no-diagnostics -c 'cd holder3; rmdir ../holder3; koshkit make -C ../makedir; echo "status $?"'
+"$KOSHKIT_BIN" --no-diagnostics -c 'cd holder3; rmdir ../holder3; koshkit make -C ../makedir; echo "status $?"'
 
 echo "--- history refuses a file that is not regular ---"
 "$BIN" --no-diagnostics -c 'history -r /dev/zero; echo "status $?"' 2>/dev/null
@@ -573,9 +574,9 @@ printf '#!/bin/bash\n[[ x =~ (x)#y ]]\n[[ x =~ (a #b) ]] # note\n' > regex-hash
 "$BIN" --format regex-hash
 
 echo "--- bounds in sequence stay valid and nested bounds do not ---"
-"$BIN" -c "koshkit grep -cE 'a{255}b{255}c{255}' /dev/null"
+"$KOSHKIT_BIN" -c "koshkit grep -cE 'a{255}b{255}c{255}' /dev/null"
 echo "status $?"
-"$BIN" -c "koshkit grep -cE '(a{255}b{255}c{255}){255}' /dev/null" 2>/dev/null
+"$KOSHKIT_BIN" -c "koshkit grep -cE '(a{255}b{255}c{255}){255}' /dev/null" 2>/dev/null
 echo "status $?"
 
 term_after_ready() {
@@ -635,7 +636,7 @@ echo "--- a fatal signal during the EXIT trap action ends the shell ---"
 term_after_ready 'trap ": > ready; sleep 4 > /dev/null 2>&1; echo never" EXIT; exit 0'
 
 echo "--- date keeps the local year across a year boundary ---"
-TZ=EST5 "$BIN" -c "koshkit date -d @-5364644639 '+%F %T %z|%m|%Y'"
+TZ=EST5 "$KOSHKIT_BIN" -c "koshkit date -d @-5364644639 '+%F %T %z|%m|%Y'"
 
 echo "--- a descriptor open for both directions ends with the capture ---"
 "$BIN" --no-diagnostics -c 'y=${ exec 4<>/dev/stdout; echo b; }; echo "[$y]"'
@@ -658,34 +659,34 @@ echo "--- only the top shell can suspend ---"
 "$BIN" --no-diagnostics -c '( suspend ); echo "subshell $?"; x=$(suspend); echo "substitution $?"; suspend & wait $!; echo "background $?"; suspend | cat; echo "stage ${PIPESTATUS[0]}"' 2>/dev/null
 
 echo "--- xargs keeps its flags after a nested utility ---"
-printf 'a/b\nc/d\n' | "$BIN" --no-diagnostics -c 'koshkit xargs -t -n 1 koshkit basename' 2>&1
+printf 'a/b\nc/d\n' | "$KOSHKIT_BIN" --no-diagnostics -c 'koshkit xargs -t -n 1 koshkit basename' 2>&1
 
 echo "--- touch keeps a fractional date ---"
-"$BIN" --no-diagnostics -c 'koshkit touch -d @1.5 fractional; koshkit stat -c %y fractional' | cut -d. -f2 | cut -c1-9
+"$KOSHKIT_BIN" --no-diagnostics -c 'koshkit touch -d @1.5 fractional; koshkit stat -c %y fractional' | cut -d. -f2 | cut -c1-9
 
 echo "--- csplit -k writes the rest only for a pattern past the input ---"
 mkdir csplit_dir
 printf 'a\nb\n' > csplit_dir/in
-"$BIN" --no-diagnostics -c 'cd csplit_dir; koshkit csplit -k -s in bad' 2>/dev/null
+"$KOSHKIT_BIN" --no-diagnostics -c 'cd csplit_dir; koshkit csplit -k -s in bad' 2>/dev/null
 echo "status $?"
 ls csplit_dir
-"$BIN" --no-diagnostics -c 'cd csplit_dir; koshkit csplit -k -s in 9' 2>/dev/null
+"$KOSHKIT_BIN" --no-diagnostics -c 'cd csplit_dir; koshkit csplit -k -s in 9' 2>/dev/null
 echo "status $?"
 ls csplit_dir
 
 echo "--- cp merges a source whose last component is a dot or two dots ---"
 mkdir cp_source cp_target
 echo merged > cp_source/file
-"$BIN" --no-diagnostics -c 'koshkit cp -r cp_source/. cp_target; koshkit ls cp_target'
+"$KOSHKIT_BIN" --no-diagnostics -c 'koshkit cp -r cp_source/. cp_target; koshkit ls cp_target'
 mkdir cp_source/inner cp_slash cp_parent
-"$BIN" --no-diagnostics -c 'koshkit cp -r cp_source/./ cp_slash; koshkit ls cp_slash'
-"$BIN" --no-diagnostics -c 'koshkit cp -R cp_source/inner/.. cp_parent; koshkit ls cp_parent'
+"$KOSHKIT_BIN" --no-diagnostics -c 'koshkit cp -r cp_source/./ cp_slash; koshkit ls cp_slash'
+"$KOSHKIT_BIN" --no-diagnostics -c 'koshkit cp -R cp_source/inner/.. cp_parent; koshkit ls cp_parent'
 
 echo "--- cp refuses a second source for a created target ---"
 mkdir cp_one cp_two cp_into
 echo one > cp_one/same
 echo two > cp_two/same
-"$BIN" --no-diagnostics -c 'koshkit cp cp_one/same cp_two/same cp_into; echo "status $?"; cat cp_into/same' 2>/dev/null
+"$KOSHKIT_BIN" --no-diagnostics -c 'koshkit cp cp_one/same cp_two/same cp_into; echo "status $?"; cat cp_into/same' 2>/dev/null
 
 echo "--- the git branch lookup skips special files ---"
 mkdir git_fifo git_zero git_head git_head/.git
@@ -700,9 +701,9 @@ echo "--- man skips a FIFO page ---"
 mkdir -p man_fifo/man1
 mkfifo man_fifo/man1/fifo.1
 printf 'plain \\- a page\n' > man_fifo/man1/plain.1
-MANPATH=$dir/man_fifo timeout 10 "$BIN" -c 'koshkit man -k page'
+MANPATH=$dir/man_fifo timeout 10 "$KOSHKIT_BIN" -c 'koshkit man -k page'
 echo "status $?"
-MANPATH=$dir/man_fifo timeout 10 "$BIN" -c 'koshkit man fifo' 2>/dev/null
+MANPATH=$dir/man_fifo timeout 10 "$KOSHKIT_BIN" -c 'koshkit man fifo' 2>/dev/null
 echo "status $?"
 
 echo "--- z drops stored ranks and times out of range ---"
@@ -741,17 +742,17 @@ long_name=$(printf 'a%.0s' $(seq 200))
 )
 
 echo "--- a multicall timeout passes --version to its command ---"
-ln -s "$BIN" timeout
+ln -s "$KOSHKIT_BIN" timeout
 ./timeout 1 sh -c 'echo "[$1]"' _ --version
 ./timeout -s KILL 1 sh -c 'echo "[$1]"' _ --version
 ./timeout --version | grep -c Koshka
 
 echo "--- multicall option values and operands keep --version ---"
-ln -s "$BIN" xargs
-ln -s "$BIN" env
-ln -s "$BIN" find
-ln -s "$BIN" grep
-ln -s "$BIN" ls
+ln -s "$KOSHKIT_BIN" xargs
+ln -s "$KOSHKIT_BIN" env
+ln -s "$KOSHKIT_BIN" find
+ln -s "$KOSHKIT_BIN" grep
+ln -s "$KOSHKIT_BIN" ls
 echo x | ./xargs -n 1 sh -c 'echo "[$0|$1]"' --version
 ./env -u NO_SUCH_VARIABLE sh -c 'echo "[$1]"' _ --version
 mkdir find_version && : > find_version/file

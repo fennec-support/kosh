@@ -34,6 +34,7 @@ long-forced=0
 replace-entries=4 long-content=a
 guarded=kept onto-link=link onto-link-forced=file
 kept=old soft=cp-link-old sub-soft=missing both=missing
+parallel-links=0,0 entries=4
 follow=1
 cp-link-follow/inner=target
 cp-link-operand=target

@@ -146,11 +146,11 @@ EvalContext::run_completion_command(StringView command,
 }
 
 /* memory: COMP_WORDS holds a copy of words until the next call resets it.
-           COMPREPLY is moved into the returned list. call_params moves into
-           the positional parameters and is released when the saved parameters
-           are restored.
-   time:   O(words.count()) to copy words into COMP_WORDS, plus the body
-           evaluation, which runs arbitrary shell code. */
+           Direct COMPREPLY storage moves into the result; a nameref borrows
+           the target array, so its candidates are copied. call_params moves
+           into the positional parameters until the saved ones are restored.
+   time:   O(words.count()) to copy COMP_WORDS, plus callback evaluation
+           and the size of a referenced reply array. */
 fn
 EvalContext::run_completion_function(
     StringView               function_name,
@@ -317,18 +317,17 @@ EvalContext::run_completion_function(
 
   let result = ArrayList<String>{heap_allocator()};
 
-  let reply_name = String{heap_allocator(), "COMPREPLY"};
+  if (!was_interrupted) {
+    let const target = resolve_nameref("COMPREPLY");
+    let const name =
+        target.has_value() ? target->view() : StringView{"COMPREPLY"};
 
-  if (let const target = resolve_nameref("COMPREPLY");
-      target.has_value() && !target->is_empty())
-  {
-    reply_name = String{heap_allocator(), target->view()};
-  }
-
-  if (let reply = variable_store().indexed_arrays().find(reply_name.view());
-      !was_interrupted && reply.has_value())
-  {
-    result = steal(*reply.value());
+    if (let reply = variable_store().indexed_arrays().find(name);
+        reply.has_value())
+    {
+      result = target.has_value() ? reply->clone_to(heap_allocator())
+                                  : steal(*reply.value());
+    }
   }
 
   LOG(Info, "completion function '%.*s' returned %zu candidates with status %d",

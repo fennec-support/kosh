@@ -3741,8 +3741,10 @@ realtime_microseconds() wontthrow -> u64
 }
 
 fn
-format_time(StringView format, i64 epoch, time_zone zone) throws
-    -> Maybe<String>
+format_time(StringView format,
+            i64        epoch,
+            time_zone  zone,
+            i64       *out_offset_seconds) throws -> Maybe<String>
 {
   const time_t when = static_cast<time_t>(epoch);
   struct tm    broken_down{};
@@ -3750,6 +3752,13 @@ format_time(StringView format, i64 epoch, time_zone zone) throws
                                                : localtime_s(&broken_down, &when);
 
   if (status != 0) return None;
+  if (out_offset_seconds != nullptr) {
+    *out_offset_seconds =
+        zone == time_zone::Utc ? 0 : -static_cast<i64>(_timezone);
+    if (zone == time_zone::Local && broken_down.tm_isdst > 0) {
+      *out_offset_seconds -= _dstbias;
+    }
+  }
 
   let const format_string = String{heap_allocator(), format};
   char      buffer[8192];

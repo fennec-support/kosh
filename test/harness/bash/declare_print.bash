@@ -253,6 +253,8 @@ echo "colon=[$x]"
 y=before
 y=after export z=hi
 echo "export=[$y][$z]"
+y=after export --help y >/dev/null 2>&1
+declare -p y
 w=before
 w=after eval ':'
 echo "eval=[$w]"

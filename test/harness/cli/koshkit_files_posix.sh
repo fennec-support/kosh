@@ -51,6 +51,25 @@ printf old > "$cp_link_long"
 printf 'replace-entries=%s long-content=%s\n' "$(ls -A cp-link-replace | wc -l | tr -d ' ')" "$(cat "$cp_link_long")"
 printf 'guarded=%s onto-link=%s onto-link-forced=%s\n' "$(cat cp-link-guarded)" "$([ -L cp-link-to-old ] && echo link || echo file)" "$([ -L cp-link-to-old-forced ] && echo link || echo file)"
 printf 'kept=%s soft=%s sub-soft=%s both=%s\n' "$(cat cp-link-old)" "$(readlink cp-link-soft)" "$([ -e cp-link-sub/soft ] && echo present || echo missing)" "$([ -e cp-link-both ] && echo present || echo missing)"
+mkdir cp-race
+printf left > cp-race/left
+printf right > cp-race/right
+force_links() {
+  "$BIN" -c '
+    umask 0777
+    for ((i=0; i<32; i++)); do
+      koshkit cp -lf "$1" "$2" || exit 1
+      [[ $1 -ef $2 ]] || exit 1
+      koshkit cp -lf "$3" "$2" || exit 1
+      [[ $3 -ef $2 ]] || exit 1
+    done' kosh "$@"
+}
+force_links cp-race/left cp-race/first cp-race/right &
+cp_worker=$!
+force_links cp-race/right cp-race/second cp-race/left
+cp_second=$?
+wait "$cp_worker"
+printf 'parallel-links=%s,%s entries=%s\n' "$?" "$cp_second" "$(ls -A cp-race | wc -l | tr -d ' ')"
 mkdir cp-link-deref
 printf two > cp-link-deref/file
 ln -s file cp-link-deref/inner

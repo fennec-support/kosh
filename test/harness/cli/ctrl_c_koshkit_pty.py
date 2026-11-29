@@ -41,7 +41,7 @@ def read_until(descriptor, output, marker):
     return output
 
 
-def survives_interrupt(command, home):
+def survives_interrupt(command, home, job_control=False):
     pid, descriptor = pty.fork()
     if pid == 0:
         environment = dict(os.environ, TERM="xterm-256color", HOME=home)
@@ -51,19 +51,38 @@ def survives_interrupt(command, home):
     output = b""
     os.write(descriptor, ("echo STARTED-$((1+1)); " + command).encode() + b"\r")
     output = read_until(descriptor, output, b"STARTED-2")
-    os.write(descriptor, b"\x03")
-    interrupted = read_until(descriptor, b"", PROMPT_START_MARK)
-    output += interrupted
-    os.write(descriptor, b"echo ALIVE-$((40+2))\r")
-    output = read_until(descriptor, output, b"ALIVE-42")
-    is_alive = b"ALIVE-42" in output
+    group = None
     try:
-        os.kill(pid, 9)
-        os.waitpid(pid, 0)
-    except (ChildProcessError, ProcessLookupError):
-        pass
-    os.close(descriptor)
-    return is_alive
+        if job_control:
+            deadline = time.monotonic() + WAIT_SECONDS
+            while time.monotonic() < deadline:
+                foreground = os.tcgetpgrp(descriptor)
+                if foreground > 0 and foreground != pid:
+                    group = foreground
+                    break
+                time.sleep(0.01)
+            if group is None:
+                print("No foreground pipeline:", repr(output[-1600:]))
+                return False
+        os.write(descriptor, b"\x03")
+        output = read_until(descriptor, b"", PROMPT_START_MARK)
+        if job_control and os.tcgetpgrp(descriptor) != pid:
+            print("Terminal not reclaimed:", repr(output[-1600:]))
+            return False
+        os.write(descriptor, b"echo ALIVE-$((40+2))\r")
+        return b"ALIVE-42" in read_until(descriptor, b"", b"ALIVE-42")
+    finally:
+        if group is not None and os.tcgetpgrp(descriptor) == group:
+            try:
+                os.killpg(group, 9)
+            except ProcessLookupError:
+                pass
+        try:
+            os.kill(pid, 9)
+            os.waitpid(pid, 0)
+        except (ChildProcessError, ProcessLookupError):
+            pass
+        os.close(descriptor)
 
 
 def subshell_restores_terminal(home):
@@ -138,6 +157,9 @@ def main():
               survives_interrupt("koshkit sleep 30", home))
         check("koshkit cat leaves the shell running",
               survives_interrupt("koshkit cat", home))
+        check("Ctrl-C interrupts a continuously reading pipeline stage",
+              survives_interrupt("set -m; koshkit tr -d '\\000' </dev/zero"
+                                 " | /bin/cat >/dev/null", home, job_control=True))
         check("subshell interrupt waits for terminal restoration",
               subshell_restores_terminal(home))
     finally:

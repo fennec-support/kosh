@@ -2139,7 +2139,9 @@ rename_path(StringView from, StringView to) wontthrow -> bool
 }
 
 fn
-create_symlink(StringView target, StringView link_path) wontthrow -> bool
+create_symlink(StringView target,
+               StringView link_path,
+               StringView final_link_path) wontthrow -> bool
 {
 /* an older mingw SDK omits these flags, defined here when absent. */
 #ifndef SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE
@@ -2178,10 +2180,11 @@ create_symlink(StringView target, StringView link_path) wontthrow -> bool
     attributes = GetFileAttributesW(wide_target->begin());
   } else {
     try {
-      let probe_path = Path{link_path}.parent_or_current();
+      if (final_link_path.is_empty()) final_link_path = link_path;
+      let probe_path = Path{final_link_path}.parent_or_current();
 
-      if (path_is_drive_relative(link_path)) {
-        let const resolved_link = resolve_drive_relative_path(link_path);
+      if (path_is_drive_relative(final_link_path)) {
+        let const resolved_link = resolve_drive_relative_path(final_link_path);
 
         if (!resolved_link.has_value()) return false;
         probe_path = resolved_link->parent_or_current();

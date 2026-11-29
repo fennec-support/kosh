@@ -551,11 +551,6 @@
     fi
   fi
 
-  if [ "$FILES" != "$BINARY" ] && command -v zstd >/dev/null
-  then
-    FILES="$FILES kosh.1.zst kosh.5.zst kosh-switching.5.zst"
-  fi
-
   WORK=$(mktemp -d)
 
   trap 'kill ${PID:-} 2>/dev/null || :; rm -rf "$WORK"' EXIT
@@ -565,13 +560,38 @@
 
   fetch -o SHA256SUMS "$URL/SHA256SUMS" ||
   fail "release $VERSION has no SHA256SUMS file"
-  grep -q " \*\{0,1\}$BINARY\$" SHA256SUMS ||
-  fail "release $VERSION has no build for $SYSTEM on $ARCH"
+
+  find_sum ()
+  {
+    awk -v name="$1" 'NF == 2 && ($2 == name || $2 == "*" name) {
+      print; found = 1
+    } END { exit !found }' SHA256SUMS
+  }
+
+  PAGES=
+  if [ "$FILES" != "$BINARY" ] && command -v zstd >/dev/null
+  then
+    PAGES="kosh.1 kosh.5"
+    if find_sum kosh-switching.5.zst >/dev/null
+    then
+      PAGES="$PAGES kosh-switching.5"
+    fi
+    for PAGE in $PAGES
+    do
+      FILES="$FILES $PAGE.zst"
+    done
+  fi
 
   for FILE in $FILES
   do
-    grep -q " \*\{0,1\}$FILE\$" SHA256SUMS ||
-    fail "release $VERSION has no checksum for $FILE"
+    if ! find_sum "$FILE" >>expected
+    then
+      if [ "$FILE" = "$BINARY" ]
+      then
+        fail "release $VERSION has no build for $SYSTEM on $ARCH"
+      fi
+      fail "release $VERSION has no checksum for $FILE"
+    fi
   done
 
   BIN_SUDO=$(elevator_for "$BIN_DIR") || exit 1
@@ -635,7 +655,6 @@
     fi
 
     printf '100%%\n'
-    grep " \*\{0,1\}$FILE\$" SHA256SUMS >>expected
   done
 
   step "Verifying the binaries.."
@@ -688,23 +707,27 @@
 
   if [ "$FILES" != "$BINARY" ]
   then
-    if [ -f kosh.1.zst ]
-    then
-      zstd -dq kosh.1.zst kosh.5.zst kosh-switching.5.zst
-    fi
+    set --
+    for PAGE in $PAGES
+    do
+      zstd -dq "$PAGE.zst"
+      set -- "$@" "$PAGE"
+    done
 
     # shellcheck disable=SC2016
     ${SHARE_SUDO:+"$SHARE_SUDO"} sh -c '
       set -e
-      mkdir -p "$1/bash-completion/completions"
-      install -m 644 kosh.bash "$1/bash-completion/completions/kosh"
-      if [ -f kosh.1 ]
-      then
-        mkdir -p "$1/man/man1" "$1/man/man5"
-        install -m 644 kosh.1 "$1/man/man1"
-        install -m 644 kosh.5 kosh-switching.5 "$1/man/man5"
-      fi
-    ' sh "$SHARE_DIR" ||
+      SHARE_DIR=$1
+      shift
+      mkdir -p "$SHARE_DIR/bash-completion/completions"
+      install -m 644 kosh.bash "$SHARE_DIR/bash-completion/completions/kosh"
+      for PAGE
+      do
+        MAN_DIR=$SHARE_DIR/man/man${PAGE##*.}
+        mkdir -p "$MAN_DIR"
+        install -m 644 "$PAGE" "$MAN_DIR"
+      done
+    ' sh "$SHARE_DIR" "$@" ||
     fail "cannot install completions and manpages into $SHARE_DIR"
   fi
 

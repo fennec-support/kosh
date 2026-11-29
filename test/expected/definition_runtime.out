@@ -9,3 +9,8 @@ warning-clean
 (candidate "bash-posix")
 == callback can replace its spec:
 (candidate "stable")
+== callback borrows a named array:
+(candidate "first")
+(candidate "second")
+retained: [first]
+retained: [second]

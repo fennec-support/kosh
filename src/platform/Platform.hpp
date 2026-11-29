@@ -1032,7 +1032,9 @@ set_tree_entry_owner(const tree_walk_entry &entry,
 fn
 rename_path(StringView from, StringView to) wontthrow -> bool;
 fn
-create_symlink(StringView target, StringView link_path) wontthrow -> bool;
+create_symlink(StringView target,
+               StringView link_path,
+               StringView final_link_path = {}) wontthrow -> bool;
 fn
 read_symlink(StringView path, Allocator allocator) wontthrow -> Maybe<String>;
 
@@ -2782,8 +2784,10 @@ enum class time_zone : u8
 /* formats epoch with strftime. returns None when the conversion fails or a
    non-empty format produces no bytes within 8192 bytes. */
 fn
-format_time(StringView format, i64 epoch, time_zone zone) throws
-    -> Maybe<String>;
+format_time(StringView format,
+            i64        epoch,
+            time_zone  zone,
+            i64       *out_offset_seconds = nullptr) throws -> Maybe<String>;
 
 fn
 format_local_time(StringView format, i64 epoch) throws -> String;
@@ -3227,6 +3231,7 @@ struct fork_compound_stage_options
   StringView         diagnostic_source{};
   i64                process_group_id{0};
   process_group_mode process_group{process_group_mode::Inherit};
+  bool               should_defer_interrupt{true};
 };
 
 fn

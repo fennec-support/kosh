@@ -146,6 +146,12 @@ ifeq ($(TARGET), Windows_NT)
 WINDOWS_COMPILER_TARGET := $(shell $(CXX) -dumpmachine 2>/dev/null)
 IS_WINDOWS_GNU_ABI := $(or $(findstring mingw,$(WINDOWS_COMPILER_TARGET)),\
 	$(findstring windows-gnu,$(WINDOWS_COMPILER_TARGET)))
+ifneq ($(WINDOWS_ABI),)
+WINDOWS_COMPILER_ABI := $(if $(IS_WINDOWS_GNU_ABI),gnu,$(if $(findstring windows-msvc,$(WINDOWS_COMPILER_TARGET)),msvc))
+ifneq ($(WINDOWS_ABI),$(WINDOWS_COMPILER_ABI))
+$(error $(CXX) cannot honor the requested Windows ABI '$(WINDOWS_ABI)')
+endif
+endif
 endif
 
 ifeq ($(IS_LINUX_CROSS_COMPILATION), 1)

@@ -2033,7 +2033,8 @@ rename_path(StringView from, StringView to) wontthrow -> bool
 }
 
 fn
-create_symlink(StringView target, StringView link_path) wontthrow -> bool
+create_symlink(StringView target, StringView link_path, StringView) wontthrow
+    -> bool
 {
   bool did_succeed;
   int  saved_errno;

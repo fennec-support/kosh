@@ -43,6 +43,7 @@ static descriptor JOB_CONTROL_TERMINAL = STDIN_FILENO;
    then waits for it inside the kernel where it cannot stop or report. a process
    inside a job group forks its programs, so the whole group stops. */
 static bool IS_INSIDE_JOB_GROUP = false;
+static bool IS_DIRECT_BUILTIN_STAGE = false;
 
 static u64 COMMAND_PEAK_RSS_BYTE_COUNT = 0;
 
@@ -124,6 +125,20 @@ fill_usage_from_rusage_info(pid_t                   pid,
 static inline fn
 note_fork_launch() wontthrow -> void
 {
+  /* A direct builtin such as eval or timeout becomes a supervisor when it
+     launches a child. Keep it alive to reap that child on Ctrl-C. */
+  if (IS_DIRECT_BUILTIN_STAGE) {
+    struct sigaction current = {};
+
+    if (sigaction(SIGINT, nullptr, &current) == 0 &&
+        current.sa_handler == SIG_DFL)
+    {
+      current.sa_handler = handle_interrupt;
+      (void) sigaction(SIGINT, &current, nullptr);
+    }
+    IS_DIRECT_BUILTIN_STAGE = false;
+  }
+
   PROCESS_LAUNCH_COUNTS.fork_count++;
 }
 
@@ -1084,14 +1099,15 @@ reclaim_controlling_terminal() wontthrow -> void
 }
 
 static fn
-fork_compound_stage(Maybe<descriptor>  in_fd,
-                    Maybe<descriptor>  out_fd,
-                    Maybe<descriptor>  err_fd,
-                    SourceLocation     location         = {},
-                    StringView         source           = {},
-                    i64                process_group_id = 0,
-                    process_group_mode process_group =
-                        process_group_mode::Inherit) throws -> process
+fork_compound_stage(
+    Maybe<descriptor>  in_fd,
+    Maybe<descriptor>  out_fd,
+    Maybe<descriptor>  err_fd,
+    SourceLocation     location               = {},
+    StringView         source                 = {},
+    i64                process_group_id       = 0,
+    process_group_mode process_group          = process_group_mode::Inherit,
+    bool               should_defer_interrupt = true) throws -> process
 {
   LOG(Debug, "forking a compound pipeline stage");
 
@@ -1162,8 +1178,13 @@ fork_compound_stage(Maybe<descriptor>  in_fd,
       do_install(err_fd, STDERR_FILENO);
 
       reset_signal_handlers();
+      IS_DIRECT_BUILTIN_STAGE = !should_defer_interrupt &&
+                                IS_INSIDE_JOB_GROUP &&
+                                !IS_INTERRUPT_SIGNAL_IGNORED;
       /* Evaluators reap their foreground children before reporting SIGINT. */
-      if (IS_INSIDE_JOB_GROUP && !IS_INTERRUPT_SIGNAL_IGNORED) {
+      if (should_defer_interrupt && IS_INSIDE_JOB_GROUP &&
+          !IS_INTERRUPT_SIGNAL_IGNORED)
+      {
         install_signal_disposition(SIGINT, handle_interrupt);
       }
 
@@ -1229,7 +1250,8 @@ try_fork_compound_stage(const fork_compound_stage_options &options)
 {
   return fork_compound_stage(options.in_fd, options.out_fd, options.err_fd,
                              options.location, options.diagnostic_source,
-                             options.process_group_id, options.process_group);
+                             options.process_group_id, options.process_group,
+                             options.should_defer_interrupt);
 }
 
 fn
@@ -2406,8 +2428,10 @@ realtime_microseconds() wontthrow -> u64
 }
 
 fn
-format_time(StringView format, i64 epoch, time_zone zone) throws
-    -> Maybe<String>
+format_time(StringView format,
+            i64        epoch,
+            time_zone  zone,
+            i64       *out_offset_seconds) throws -> Maybe<String>
 {
   const time_t when = static_cast<time_t>(epoch);
   struct tm    broken_down{};
@@ -2416,6 +2440,8 @@ format_time(StringView format, i64 epoch, time_zone zone) throws
                                : localtime_r(&when, &broken_down);
 
   if (converted == nullptr) return None;
+  if (out_offset_seconds != nullptr)
+    *out_offset_seconds = broken_down.tm_gmtoff;
 
   let format_string = String{heap_allocator()};
 

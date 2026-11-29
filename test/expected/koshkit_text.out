@@ -1425,6 +1425,9 @@ status 1
 -62167219200
 -1
 status 1
+skipped-date=1
++00:00 +00:00:30 +00:00:30
+-00:00 -00:00:30 -00:00:30
 --- sed -z reads an escaped newline ---
 nan,b,
 0000000   x  \0   f   o   o  \n

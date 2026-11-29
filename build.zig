@@ -53,6 +53,9 @@ pub fn build(b: *std.Build) void {
     if (target.query.cpu_arch) |arch| {
         make.addArg(b.fmt("ARCH={s}", .{@tagName(arch)}));
     }
+    if (is_windows) {
+        if (target.query.abi) |abi| make.addArg(b.fmt("WINDOWS_ABI={s}", .{@tagName(abi)}));
+    }
     if (b.option(bool, "no-toiletline", "Build without the interactive editor") orelse false)
         make.addArg("NO_TOILETLINE=1");
     if (b.option(bool, "no-koshkit", "Build without bundled utilities") orelse false)

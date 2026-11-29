@@ -1015,11 +1015,18 @@ SimpleCommand::evaluate_impl(EvalContext &cxt, root_evaluation_mode mode) const
     }
 
     let has_attribute_flag = !is_declaration;
+    let is_parsing_flags   = true;
 
     for (usize i = word_index + 1; i < program_args.count(); i++) {
       let const operand = program_args[i].view();
 
-      if (operand.starts_with("-") && operand != "--") {
+      if (is_parsing_flags && operand == "--") {
+        is_parsing_flags = false;
+        continue;
+      }
+
+      if (is_parsing_flags && operand.starts_with("-") && operand != "-") {
+        if (operand.starts_with("--")) return false;
         if (operand.find_character('f').has_value() ||
             operand.find_character('n').has_value())
         {
@@ -1035,6 +1042,7 @@ SimpleCommand::evaluate_impl(EvalContext &cxt, root_evaluation_mode mode) const
         continue;
       }
 
+      is_parsing_flags = false;
       if (!has_attribute_flag) return false;
 
       let const equals_position = operand.find_character('=');

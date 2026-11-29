@@ -1,5 +1,6 @@
 PASS koshkit yes leaves the shell running
 PASS koshkit sleep leaves the shell running
 PASS koshkit cat leaves the shell running
+PASS Ctrl-C interrupts a continuously reading pipeline stage
 PASS subshell interrupt waits for terminal restoration
 status=0
