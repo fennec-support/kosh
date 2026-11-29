@@ -18,6 +18,14 @@ pub fn build(b: *std.Build) void {
             return;
         },
     };
+    const host = @import("builtin");
+    const is_linux_musl = target.result.os.tag == .linux and target.query.abi == .musl;
+    if (target.result.os.tag == .linux and target.query.abi != null and !is_linux_musl and
+        (host.os.tag != .linux or target.result.cpu.arch != host.cpu.arch or target.result.abi != host.abi))
+    {
+        b.getInstallStep().dependOn(&b.addFail("Make cannot honor the requested Linux ABI").step);
+        return;
+    }
     if (target.result.os.tag == .macos and
         @import("builtin").os.tag == .macos and
         target.result.cpu.arch != @import("builtin").cpu.arch)
@@ -41,6 +49,7 @@ pub fn build(b: *std.Build) void {
     make.addArg("kosh");
     make.has_side_effects = true;
     make.addArgs(&.{ b.fmt("MODE={s}", .{mode}), b.fmt("TARGET={s}", .{target_name}) });
+    if (is_linux_musl) make.addArg("LINUX_ZIG=1");
     if (target.query.cpu_arch) |arch| {
         make.addArg(b.fmt("ARCH={s}", .{@tagName(arch)}));
     }
