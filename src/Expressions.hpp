@@ -1494,14 +1494,14 @@ public:
   u32                    span_length;
   Kind                   kind;
   Origin                 origin;
-  bool                   has_state_changing_target;
-  bool                   should_expand_heredoc;
-  bool                   should_strip_heredoc_tabs;
+  bool                   has_state_changing_target : 1;
+  bool                   should_expand_heredoc : 1;
+  bool                   should_strip_heredoc_tabs : 1;
   /* the - of <<- is its own token, as in <<- EOF, so the delimiter word
      holds no dash. */
-  bool has_separated_strip_operator;
-  bool is_dup_filename_allowed;
-  bool is_both_streams_spelling;
+  bool has_separated_strip_operator : 1;
+  bool is_dup_filename_allowed : 1;
+  bool is_both_streams_spelling : 1;
 
   pure fn
   opens_output_file() const wontthrow -> bool
