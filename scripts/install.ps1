@@ -376,7 +376,7 @@
         }
         $IS_EXTRAS_WANTED = $FILES.Count -gt 1
         if ($IS_EXTRAS_WANTED -and (Get-Command zstd -ErrorAction SilentlyContinue)) {
-            $FILES += "kosh.1.zst", "kosh.5.zst", "kosh-switching.5.zst"
+            $FILES += "kosh.1.zst", "kosh.5.zst"
         }
 
         New-Item -ItemType Directory $WORK | Out-Null
@@ -394,6 +394,9 @@
         }
         if (-not (Find-Sum $BINARY)) {
             throw "release $VERSION has no build for win32 on $ARCH"
+        }
+        if (($FILES -contains "kosh.5.zst") -and (Find-Sum "kosh-switching.5.zst")) {
+            $FILES += "kosh-switching.5.zst"
         }
         foreach ($FILE in $FILES) {
             if (-not (Find-Sum $FILE)) {
@@ -457,7 +460,7 @@
             $COMPLETIONS = New-Item -ItemType Directory (Join-Path $STAGED_SHARE "bash-completion\completions")
             Move-Item kosh.bash (Join-Path $COMPLETIONS "kosh")
             if ($FILES -contains "kosh.1.zst") {
-                foreach ($PAGE in "kosh.1", "kosh.5", "kosh-switching.5") {
+                foreach ($PAGE in $FILES -match '^kosh(?:-switching)?\.[15]\.zst$' -replace '\.zst$') {
                     $MAN = New-Item -ItemType Directory -Force (Join-Path $STAGED_SHARE "man\man$($PAGE[-1])")
                     zstd -dqf "$PAGE.zst" -o (Join-Path $MAN $PAGE)
                 }
