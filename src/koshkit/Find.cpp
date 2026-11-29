@@ -307,7 +307,8 @@ public:
         continue;
       }
 
-      report_match(display, child_entry.name.view(), child_entry.name.view(), child_type_letter);
+      report_match(display, child_entry.name.view(), child_entry.name.view(),
+                   child_type_letter);
     }
   }
 
@@ -362,8 +363,10 @@ private:
   }
 
   fn
-  report_match(StringView display, StringView child_name, StringView filename,
-               char type_letter) throws -> void
+  report_match(StringView display,
+               StringView child_name,
+               StringView filename,
+               char       type_letter) throws -> void
   {
     let const do_append_path = [&](String &target) throws -> void {
       target += display;
@@ -410,15 +413,17 @@ private:
         if (type_letter != action.type_filter) return;
         break;
       case find_action_kind::Name: {
-        let const i = action.pattern_index;
-        let candidate = filename;
+        let const i         = action.pattern_index;
+        let       candidate = filename;
         if ((*m_options.name_pattern_ignore_case)[i]) {
           if (folded.is_empty()) folded.assign_lowercase_ascii(filename);
           candidate = folded.view();
         }
         if (!utils::glob_matches((*m_options.name_patterns)[i], candidate,
                                  (*m_options.name_pattern_masks)[i], 0,
-                                 extglob_mode::Disabled, m_options.name_charset)) return;
+                                 extglob_mode::Disabled,
+                                 m_options.name_charset))
+          return;
         break;
       }
       case find_action_kind::Print: do_print_path(); break;
@@ -824,7 +829,7 @@ Find::execute(const ExecContext               &ec,
         options.has_case_insensitive_name_pattern |= is_case_insensitive;
       } else {
         actions.push(find_action{});
-        actions.back().kind = find_action_kind::Name;
+        actions.back().kind          = find_action_kind::Name;
         actions.back().pattern_index = name_patterns.count() - 1;
       }
       index++;
@@ -853,11 +858,13 @@ Find::execute(const ExecContext               &ec,
 
       let const type_letter = type[0] == 'f' ? '-' : type[0];
       if (actions.is_empty()) {
-        if (options.type_filter == 0) options.type_filter = type_letter;
-        else if (options.type_filter != type_letter) options.type_filter = '!';
+        if (options.type_filter == 0)
+          options.type_filter = type_letter;
+        else if (options.type_filter != type_letter)
+          options.type_filter = '!';
       } else {
         actions.push(find_action{});
-        actions.back().kind = find_action_kind::Type;
+        actions.back().kind        = find_action_kind::Type;
         actions.back().type_filter = type_letter;
       }
       index++;

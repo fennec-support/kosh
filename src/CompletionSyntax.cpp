@@ -116,8 +116,9 @@ internal::is_active_token_boundary(StringView line, usize position) wontthrow
 }
 
 pure fn
-internal::find_token_bounds(StringView line, usize cursor,
-                            bool should_stop_at_shell_operator) wontthrow
+internal::find_token_bounds(StringView line,
+                            usize      cursor,
+                            bool       should_stop_at_shell_operator) wontthrow
     -> token_bounds
 {
   /* e.g. line = ls "a b" c, cursor = 9. the first pass sets start to 3 at the
@@ -333,12 +334,13 @@ timeout_command_start(StringView line, usize position) wontthrow -> Maybe<usize>
 }
 
 static pure fn
-skip_completion_substitution(StringView line, usize position, usize limit)
-    wontthrow -> usize
+skip_completion_substitution(StringView line,
+                             usize      position,
+                             usize      limit) wontthrow -> usize
 {
   if (line[position] == '`') {
     return lexer::skip_backtick_run(line.substring_of_length(0, limit),
-                                   position + 1);
+                                    position + 1);
   }
   if (position + 1 >= limit || line[position + 1] != '(' ||
       (line[position] != '$' && line[position] != '<' && line[position] != '>'))
@@ -351,7 +353,8 @@ skip_completion_substitution(StringView line, usize position, usize limit)
     if (byte == '\'' || byte == '"' || byte == '\\') {
       i = quoted_run_end(line, i);
     } else if (byte == '`') {
-      i = lexer::skip_backtick_run(line.substring_of_length(0, limit), i + 1) - 1;
+      i = lexer::skip_backtick_run(line.substring_of_length(0, limit), i + 1) -
+          1;
     } else if (byte == '(') {
       depth++;
     } else if (byte == ')' && --depth == 0) {
@@ -565,7 +568,6 @@ internal::resolve_completion_alias(StringView   command,
 
   return name;
 }
-
 
 /* memory: one String per word, allocated in completion_allocator(). the words
            live until COMPLETION_ARENA resets or a mark is released.

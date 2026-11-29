@@ -209,10 +209,12 @@ alias_expanded_source(const SimpleCommand &command,
 }
 
 fn
-SimpleCommand::expand_arguments(EvalContext &cxt) const throws -> prepared_arguments
+SimpleCommand::expand_arguments(EvalContext &cxt) const throws
+    -> prepared_arguments
 {
   let locations = ArrayList<SourceLocation>{cxt.scratch_allocator()};
-  let assignments = ArrayList<const tokens::Assignment *>{cxt.scratch_allocator()};
+  let assignments =
+      ArrayList<const tokens::Assignment *>{cxt.scratch_allocator()};
   let filtered = ArrayList<const Token *>{cxt.scratch_allocator()};
   if (cxt.runtime_state().option_is_enabled(shell_option_id::Keyword)) {
     for (let const token : m_args) {
@@ -226,9 +228,9 @@ SimpleCommand::expand_arguments(EvalContext &cxt) const throws -> prepared_argum
       }
     }
   }
-  let values = cxt.process_args(assignments.is_empty() ? m_args : filtered,
-                                &locations, argument_lifetime::Transient,
-                                argument_context::Command);
+  let values =
+      cxt.process_args(assignments.is_empty() ? m_args : filtered, &locations,
+                       argument_lifetime::Transient, argument_context::Command);
   return {steal(values), steal(locations), steal(assignments)};
 }
 
@@ -240,7 +242,8 @@ SimpleCommand::evaluate_impl(EvalContext &cxt, root_evaluation_mode mode) const
 }
 
 hot fn
-SimpleCommand::evaluate_with_arguments(EvalContext &cxt, root_evaluation_mode mode,
+SimpleCommand::evaluate_with_arguments(EvalContext         &cxt,
+                                       root_evaluation_mode mode,
                                        prepared_arguments *prepared) const throws -> StatusResult
 {
   ASSERT(m_args.count() > 0 || !m_redirections.is_empty() ||
@@ -335,9 +338,9 @@ SimpleCommand::evaluate_with_arguments(EvalContext &cxt, root_evaluation_mode mo
   defer { cxt.cleanup_process_substitutions(substitution_mark); };
 
   let expanded = prepared != nullptr ? steal(*prepared) : expand_arguments(cxt);
-  let &program_args = expanded.values;
+  let &program_args          = expanded.values;
   let &program_arg_locations = expanded.locations;
-  let &keyword_assignments = expanded.keyword_assignments;
+  let &keyword_assignments   = expanded.keyword_assignments;
 
   if (!is_async_command && !cxt.job_table_store().is_in_pipeline_stage()) {
     utils::set_foreground_program_title(program_args, cxt);
@@ -595,7 +598,7 @@ SimpleCommand::evaluate_with_arguments(EvalContext &cxt, root_evaluation_mode mo
         let const source = from_fd == 0 && redirect_in_fd.has_value()
                                ? *redirect_in_fd
                                : os::descriptor_for_shell_fd(from_fd);
-        let const saved = os::save_and_replace_descriptor(redir.fd, source);
+        let const saved  = os::save_and_replace_descriptor(redir.fd, source);
 
         dup_saved_descriptors.push(saved);
         if (!saved.is_dup2_ok) {
@@ -1054,7 +1057,8 @@ SimpleCommand::evaluate_with_arguments(EvalContext &cxt, root_evaluation_mode mo
   };
 
   let const do_apply_environment_assignment =
-      [&](const tokens::Assignment &assignment, String expanded_value) throws {
+      [&](const tokens::Assignment &assignment,
+          String                    expanded_value) throws {
         let name                         = assignment.key();
         let resolved_name                = Maybe<String>{};
         let did_clear_circular_reference = false;
@@ -1186,8 +1190,8 @@ SimpleCommand::evaluate_with_arguments(EvalContext &cxt, root_evaluation_mode mo
 
   if (has_prefix_assignments) {
     let const prefix_count = m_local_vars.count() + keyword_assignments.count();
-    let const do_assignment_at = [&](usize index)
-        -> const tokens::Assignment & {
+    let const do_assignment_at =
+        [&](usize index) -> const tokens::Assignment & {
       return index < m_local_vars.count()
                  ? *m_local_vars[index].token
                  : *keyword_assignments[index - m_local_vars.count()];

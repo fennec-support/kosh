@@ -714,14 +714,14 @@ Rm::execute(const ExecContext               &ec,
   let const should_preserve_all_roots =
       should_preserve_root && FLAG_RM_PRESERVE_ROOT.has_value();
   let const is_stdin_terminal = os::is_fd_a_tty(ec.in_fd.value_or(KOSH_STDIN));
-  let const request = RemovalRequest{
+  let const request           = RemovalRequest{
       ec,
       cxt,
       allocator,
       is_recursive ? removal_mode::Recursive : removal_mode::SinglePath,
       !is_stdin_terminal && interaction != removal_interaction::Always
-          ? removal_interaction::Never
-          : interaction,
+                    ? removal_interaction::Never
+                    : interaction,
       should_ignore_missing,
       FLAG_RM_ONE_FILE_SYSTEM.is_enabled(),
       FLAG_RM_VERBOSE.is_enabled(),

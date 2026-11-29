@@ -319,7 +319,7 @@ parse_markdown_format(const parser_format_input &input,
     usize     shell_end   = input.source.length;
 
     while (position < input.source.length) {
-      let const closer_start  = position;
+      let const closer_start = position;
       let       closer       = input.source.next_line(position);
 
       if (!closer.is_empty() && closer[closer.length - 1] == '\r') {

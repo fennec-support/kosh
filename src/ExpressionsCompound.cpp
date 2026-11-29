@@ -715,7 +715,9 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
       m_commands.count());
 
   let const scratch_mark = cxt.expansion_store().scratch_arena().mark();
-  defer { cxt.expansion_store().scratch_arena().release(scratch_mark); };
+  defer {
+    cxt.expansion_store().scratch_arena().release(scratch_mark);
+  };
   let            children   = ArrayList<os::process>{cxt.scratch_allocator()};
   os::process    last_child = KOSH_INVALID_PROCESS;
   os::descriptor last_stdin = KOSH_INVALID_FD;
@@ -724,8 +726,8 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
   let            parent_stage_status    = Maybe<i32>{};
   bool           was_pipeline_abandoned = false;
   let            bootstrap              = os::SubshellBootstrap{};
-  let const      child_evaluator = cxt.make_child_evaluator_state(bootstrap);
-  let const substitution_mark = cxt.mark_process_substitutions();
+  let const      child_evaluator   = cxt.make_child_evaluator_state(bootstrap);
+  let const      substitution_mark = cxt.mark_process_substitutions();
   defer {
     if (!is_async()) cxt.cleanup_process_substitutions(substitution_mark);
   };
@@ -740,19 +742,24 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
       return cxt.is_shopt_enabled(shopt_option_id::Lastpipe) &&
              !cxt.runtime_state().option_is_enabled(shell_option_id::Monitor);
     }
-    if (final_simple == nullptr || final_simple->args().is_empty()) return false;
+    if (final_simple == nullptr || final_simple->args().is_empty())
+      return false;
     let const *first = final_simple->args()[0];
     StringView name{};
-    if (let alias = alias_command_name(first); alias.has_value() &&
+    if (let alias = alias_command_name(first);
+        alias.has_value() &&
         cxt.is_shopt_enabled(shopt_option_id::ExpandAliases) &&
-        !cxt.scope_store().is_alias_expanding(*alias, cxt.alias_nesting_depth()) &&
-        cxt.scope_store().find_alias(*alias).has_value()) {
+        !cxt.scope_store().is_alias_expanding(*alias,
+                                              cxt.alias_nesting_depth()) &&
+        cxt.scope_store().find_alias(*alias).has_value())
+    {
       return false;
     }
     if (first->kind() == Token::Kind::Word) {
       let const &word = static_cast<const tokens::WordToken *>(first)->word();
       if (word.plain_literal_kind() != Word::PlainLiteral::NotPlain &&
-          !word.has_fact(Word::Fact::HasBraceCandidate)) {
+          !word.has_fact(Word::Fact::HasBraceCandidate))
+      {
         name = word.constant_value();
       }
     }
@@ -767,16 +774,21 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
     }
     if (cxt.function_store().find_function(name).has_value()) return false;
     if (cxt.find_enabled_builtin(name).has_value()) return true;
-    if (!cxt.is_koshkit_utility_reachable(name) || os::has_directory_separator(name)) {
+    if (!cxt.is_koshkit_utility_reachable(name) ||
+        os::has_directory_separator(name))
+    {
       return false;
     }
-    return cxt.program_resolver().search(
-        name, ProgramResolver::SearchMode::First, ProgramResolver::Requirement::Execution,
-        cxt.is_shopt_enabled(shopt_option_id::Checkhash)
-            ? ProgramResolver::CachePolicy::Remember
-            : ProgramResolver::CachePolicy::RememberUnchecked).is_empty();
+    return cxt.program_resolver()
+        .search(name, ProgramResolver::SearchMode::First,
+                ProgramResolver::Requirement::Execution,
+                cxt.is_shopt_enabled(shopt_option_id::Checkhash)
+                    ? ProgramResolver::CachePolicy::Remember
+                    : ProgramResolver::CachePolicy::RememberUnchecked)
+        .is_empty();
   };
-  let const is_monitored = !is_async() && utils::should_run_as_foreground_job(cxt);
+  let const is_monitored =
+      !is_async() && utils::should_run_as_foreground_job(cxt);
   let const is_foreground_job = is_monitored && !do_run_last_stage_in_parent();
 
   defer {
@@ -815,7 +827,8 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
         cxt.job_table_store().set_stage_boundary_published(false);
       };
 
-      let const should_run_in_parent = is_last &&
+      let const should_run_in_parent =
+          is_last &&
           (is_monitored ? !is_foreground_job : do_run_last_stage_in_parent());
 
       let const stage_mode = simple != nullptr
@@ -825,7 +838,8 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
       let const do_evaluate_stage = [&]() -> i32 {
         if (is_last && prepared.has_value()) {
           return static_cast<i32>(
-              simple->evaluate_with_arguments(cxt, stage_mode, &*prepared).status);
+              simple->evaluate_with_arguments(cxt, stage_mode, &*prepared)
+                  .status);
         }
         return static_cast<i32>(stage->evaluate_root(cxt, stage_mode));
       };
@@ -883,30 +897,38 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
         continue;
       }
 
-      let const stage_location = stage->source_location();
-      let rewritten = String{cxt.scratch_allocator()};
+      let const  stage_location = stage->source_location();
+      let        rewritten      = String{cxt.scratch_allocator()};
       StringView stage_text{};
       if (!os::can_fork_evaluator()) {
         if (is_last && prepared.has_value()) {
           let const span = get_full_source_span(*stage);
-          usize copied_end = span.start_position < simple->first_token_position()
-                                 ? span.start_position : simple->first_token_position();
+          usize     copied_end =
+              span.start_position < simple->first_token_position()
+                      ? span.start_position
+                      : simple->first_token_position();
           usize value_index = 0;
           for (let const *token : simple->args()) {
             if (token->kind() == Token::Kind::Assignment &&
-                cxt.runtime_state().option_is_enabled(shell_option_id::Keyword)) continue;
+                cxt.runtime_state().option_is_enabled(shell_option_id::Keyword))
+              continue;
             let const location = token->source_location();
-            rewritten.append(cxt.source_text_in_span({copied_end, 0, location.source_name_index},
-                                                     location.position));
+            rewritten.append(cxt.source_text_in_span(
+                {copied_end, 0, location.source_name_index},
+                location.position));
             while (value_index < prepared->values.count() &&
-                   prepared->locations[value_index].position == location.position) {
+                   prepared->locations[value_index].position ==
+                       location.position)
+            {
               rewritten += ' ';
-              append_shell_quoted_arg(rewritten, prepared->values[value_index++].view(), true);
+              append_shell_quoted_arg(
+                  rewritten, prepared->values[value_index++].view(), true);
             }
             copied_end = usize{location.position} + location.length;
           }
-          rewritten.append(cxt.source_text_in_span({copied_end, 0, stage_location.source_name_index},
-                                                   span.end_position));
+          rewritten.append(cxt.source_text_in_span(
+              {copied_end, 0, stage_location.source_name_index},
+              span.end_position));
           stage_text = rewritten.view();
         } else {
           stage_text = full_source_text(cxt, *stage);
@@ -1036,9 +1058,9 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
     SET_AND_RETURN_EXIT_STATUS(cxt, 0);
   }
 
-  i32 last_status = 0;
+  i32 last_status       = 0;
   i32 rightmost_failure = 0;
-  let pipe_status = ArrayList<String>{heap_allocator()};
+  let pipe_status       = ArrayList<String>{heap_allocator()};
 
   pipe_status.reserve(m_commands.count());
 
@@ -1088,7 +1110,8 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
 
   cxt.publish_pipe_statuses(steal(pipe_status));
 
-  let const ret = cxt.runtime_state().pipefail() ? rightmost_failure : last_status;
+  let const ret =
+      cxt.runtime_state().pipefail() ? rightmost_failure : last_status;
 
   LOG(Debug, "the pipeline stages were reaped, %s status is %d",
       cxt.runtime_state().pipefail() ? "the pipefail" : "the last stage's",

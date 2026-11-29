@@ -2433,12 +2433,13 @@ EvilIso::execute(const ExecContext               &ec,
                                     FLAG_EVILISO_CONTAINERS.is_enabled();
   let const should_color = koshkit_should_color();
   let       output       = String{cxt.scratch_allocator()};
-  let const collection   = should_show_cgroups ||
-                                 (should_show_remote && detail == eviliso_detail_mode::All) ||
-                                 should_show_runtime ||
-                                 should_show_kubernetes || should_show_container
-                               ? eviliso_collection_mode::Collect
-                               : eviliso_collection_mode::Skip;
+  let const collection =
+      should_show_cgroups ||
+              (should_show_remote && detail == eviliso_detail_mode::All) ||
+              should_show_runtime || should_show_kubernetes ||
+              should_show_container
+          ? eviliso_collection_mode::Collect
+          : eviliso_collection_mode::Skip;
   let const process_cgroups =
       should_show_namespaces || collection == eviliso_collection_mode::Collect
           ? collect_process_cgroup_snapshot(cxt.scratch_allocator(), collection)

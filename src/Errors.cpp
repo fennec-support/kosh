@@ -854,7 +854,9 @@ cold fn
 ErrorInOtherSource::to_string(StringView source, EvalContext *context) const
     throws -> String
 {
-  defer { utils::invalidate_line_number_cache_for(m_own_source.view()); };
+  defer {
+    utils::invalidate_line_number_cache_for(m_own_source.view());
+  };
 
   let rendered = ErrorWithLocation::to_string(m_own_source.view(), nullptr);
 

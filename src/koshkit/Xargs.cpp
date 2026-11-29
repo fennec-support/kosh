@@ -415,7 +415,7 @@ append_replaced(String    &output,
                 StringView source,
                 StringView needle,
                 StringView replacement,
-                usize byte_limit) throws -> bool
+                usize      byte_limit) throws -> bool
 {
   if (needle.is_empty()) {
     if (source.length > byte_limit) return false;
@@ -487,7 +487,8 @@ Xargs::execute(const ExecContext               &ec,
     replace_text = FLAG_XARGS_REPLACE.value().clone_to(cxt.scratch_allocator());
   else if (FLAG_XARGS_REPLACE_OPTIONAL.is_enabled())
     replace_text = FLAG_XARGS_REPLACE_OPTIONAL.has_value()
-                       ? FLAG_XARGS_REPLACE_OPTIONAL.value().clone_to(cxt.scratch_allocator())
+                       ? FLAG_XARGS_REPLACE_OPTIONAL.value().clone_to(
+                             cxt.scratch_allocator())
                        : StringView{"{}"};
 
   Maybe<StringView> eof_text;
@@ -495,7 +496,8 @@ Xargs::execute(const ExecContext               &ec,
   if (FLAG_XARGS_EOF.position() > FLAG_XARGS_EOF_OPTIONAL.position())
     eof_text = FLAG_XARGS_EOF.value().clone_to(cxt.scratch_allocator());
   else if (FLAG_XARGS_EOF_OPTIONAL.has_value())
-    eof_text = FLAG_XARGS_EOF_OPTIONAL.value().clone_to(cxt.scratch_allocator());
+    eof_text =
+        FLAG_XARGS_EOF_OPTIONAL.value().clone_to(cxt.scratch_allocator());
   if (eof_text.has_value() && eof_text->is_empty()) {
     eof_text = None;
   }
@@ -644,7 +646,8 @@ Xargs::execute(const ExecContext               &ec,
   }
 
   if (replace_text.has_value() ? base[0].length() >= maximum_byte_count
-                               : base_byte_count > maximum_byte_count) {
+                               : base_byte_count > maximum_byte_count)
+  {
     report_soft_koshkit_error(ec, cxt, "The command exceeds the size limit");
 
     return 1;
@@ -717,8 +720,9 @@ Xargs::execute(const ExecContext               &ec,
     }
   };
 
-  let const do_apply_status =
-      [&](i32 command_status, bool was_signaled = false) throws -> Maybe<i32> {
+  let const do_apply_status = [&](i32  command_status,
+                                  bool was_signaled =
+                                      false) throws -> Maybe<i32> {
     if (was_signaled) return 125;
     if (command_status == 255) {
       report_soft_koshkit_error(
@@ -738,9 +742,10 @@ Xargs::execute(const ExecContext               &ec,
   let const do_wait_for_child = [&]() throws -> Maybe<i32> {
     loop {
       for (usize index = 0; index < running.count(); index++) {
-        i32 child_status = 0;
+        i32                     child_status = 0;
         os::process_termination termination{};
-        let const state = os::poll_process(running[index], child_status, &termination);
+        let const               state =
+            os::poll_process(running[index], child_status, &termination);
 
         if (state == os::process_state::Exited ||
             state == os::process_state::Lost)
@@ -792,9 +797,12 @@ Xargs::execute(const ExecContext               &ec,
       for (usize index = 1; index < command.count(); index++) {
         let replaced = String{cxt.scratch_allocator()};
 
-        if (remaining == 0 || !append_replaced(replaced, command[index].view(),
-                                               *replace_text, item->value.view(), remaining - 1)) {
-          report_soft_koshkit_error(ec, cxt, "The command exceeds the size limit");
+        if (remaining == 0 ||
+            !append_replaced(replaced, command[index].view(), *replace_text,
+                             item->value.view(), remaining - 1))
+        {
+          report_soft_koshkit_error(ec, cxt,
+                                    "The command exceeds the size limit");
           return 1;
         }
         remaining -= replaced.length() + 1;
@@ -835,8 +843,9 @@ Xargs::execute(const ExecContext               &ec,
 
           if (should_exit_on_oversize)
             throw ErrorWithLocation{ec.source_location(),
-                                    added_count == 0 ? "One argument exceeds the size limit"
-                                                     : "The command exceeds the size limit"};
+                                    added_count == 0
+                                               ? "One argument exceeds the size limit"
+                                               : "The command exceeds the size limit"};
 
           KOSHKIT_REPORT_ERROR("One argument exceeds the size limit");
 
@@ -952,17 +961,17 @@ Xargs::execute(const ExecContext               &ec,
 
     cxt.enter_subshell();
 
-    i32       command_status = 0;
+    i32                     command_status = 0;
     os::process_termination termination{};
-    let const is_external    = !sub->is_builtin();
+    let const               is_external = !sub->is_builtin();
 
     /* a mimicked script runs without a spawn, so a status left by an earlier
        spawn is cleared first. */
     unused(os::take_spawn_failure_status());
 
     try {
-      command_status =
-          utils::execute_context(steal(*sub), cxt, execution_mode::Foreground, &termination);
+      command_status = utils::execute_context(
+          steal(*sub), cxt, execution_mode::Foreground, &termination);
     } catch (const ErrorWithLocation &error) {
       cxt.leave_subshell();
       cxt.restore_state(steal(snapshot));
@@ -1000,7 +1009,8 @@ Xargs::execute(const ExecContext               &ec,
       return command_status;
     }
 
-    let const stop_status = do_apply_status(command_status, termination.signal_number != 0);
+    let const stop_status =
+        do_apply_status(command_status, termination.signal_number != 0);
 
     if (stop_status.has_value()) return *stop_status;
   }

@@ -868,8 +868,8 @@ Tail::execute(const ExecContext               &ec,
 
     if (!os::stat_descriptor(entry.descriptor, entry.identity) ||
         os::file_type_letter(entry.identity.mode) != '-' ||
-        (should_seek && !os::seek_descriptor_from_start(entry.descriptor,
-                                                        entry.offset)))
+        (should_seek &&
+         !os::seek_descriptor_from_start(entry.descriptor, entry.offset)))
     {
       unused(os::close_fd(entry.descriptor));
       entry.descriptor = KOSH_INVALID_FD;
@@ -1008,9 +1008,9 @@ Tail::execute(const ExecContext               &ec,
     }
   };
 
-  let const do_reopen_followed = [&](usize source_index,
+  let const do_reopen_followed = [&](usize      source_index,
                                      StringView reason) throws -> void {
-    let &entry = follow_entries[source_index];
+    let      &entry      = follow_entries[source_index];
     let const descriptor = os::open_file_descriptor(
         sources[source_index], os::file_open_mode::ReadNonblocking);
 

@@ -113,10 +113,14 @@ wait_for_operands(ExecContext &ec, EvalContext &cxt) throws -> i32
     }
   };
 
-  if (has_pid_variable && cxt.variable_store().attributes().is_nameref(pid_variable)) {
+  if (has_pid_variable &&
+      cxt.variable_store().attributes().is_nameref(pid_variable))
+  {
     if (cxt.is_readonly(pid_variable))
-      throw Error{"Unable to unset '" + pid_variable + "' because it is read only"};
-    cxt.variable_store().attributes().set(pid_variable, variable_attribute::Nameref, false);
+      throw Error{"Unable to unset '" + pid_variable +
+                  "' because it is read only"};
+    cxt.variable_store().attributes().set(pid_variable,
+                                          variable_attribute::Nameref, false);
   }
   do_store_pid(None);
 
@@ -348,8 +352,8 @@ wait_for_operands(ExecContext &ec, EvalContext &cxt) throws -> i32
       let const process_id = matched->process_id;
 
       bool was_stopped = false;
-      status = table.wait_for_job_processes(*matched, &was_stopped,
-                                            should_wait_for_termination);
+      status           = table.wait_for_job_processes(*matched, &was_stopped,
+                                                      should_wait_for_termination);
       if (matched->state != Job::State::Done && !was_stopped) {
         do_store_pid(None);
         return status;

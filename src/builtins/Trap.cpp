@@ -359,8 +359,9 @@ Trap::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
     return 0;
   }
 
-  let const &action   = args[action_index];
-  let const is_numeric_reset = !utils::parse_decimal_u64(action.view()).is_error();
+  let const &action = args[action_index];
+  let const  is_numeric_reset =
+      !utils::parse_decimal_u64(action.view()).is_error();
   let const is_reset = action == "-" || is_numeric_reset;
 
   i32 status = 0;

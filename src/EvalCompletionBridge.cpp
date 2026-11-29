@@ -325,7 +325,7 @@ EvalContext::run_completion_function(
     if (variable_store().sparse_arrays().has(name)) {
       result = collect_array_elements(name);
     } else if (let reply = variable_store().indexed_arrays().find(name);
-        reply.has_value())
+               reply.has_value())
     {
       result = target.has_value() ? reply->clone_to(heap_allocator())
                                   : steal(*reply.value());

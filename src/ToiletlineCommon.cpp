@@ -225,9 +225,10 @@ history_import_terminator(StringView contents) -> StringView
 {
   if (contents.is_empty()) return {};
   let const ends_in_newline = contents[contents.length - 1] == '\n';
-  let const end = contents.length - static_cast<usize>(ends_in_newline);
-  usize start = end;
-  while (start > 0 && contents[start - 1] == '\\') start--;
+  let const end   = contents.length - static_cast<usize>(ends_in_newline);
+  usize     start = end;
+  while (start > 0 && contents[start - 1] == '\\')
+    start--;
   let const escape_pending = ((end - start) & 1) != 0;
   if (ends_in_newline && !escape_pending) return {};
   if (!ends_in_newline && escape_pending) return "\\\n";
@@ -1206,7 +1207,8 @@ get_default_prompt_template() -> String
     template_string += R"(${KOSH_GIT_BEHIND:+ )";
     template_string += "\xe2\x86\x93";
     template_string += R"($KOSH_GIT_BEHIND})";
-    template_string += R"(${KOSH_GIT_BRANCH:+ at }\u@\h${KOSH_SSH_NESTING-} \P)";
+    template_string +=
+        R"(${KOSH_GIT_BRANCH:+ at }\u@\h${KOSH_SSH_NESTING-} \P)";
   }
 
   template_string += R"( \. )";

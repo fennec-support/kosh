@@ -150,7 +150,8 @@ read_frecency_store(Allocator allocator, const Maybe<Path> &path) throws
 }
 
 static fn
-write_frecency_store(const Path &path, const ArrayList<frecency_entry> &entries,
+write_frecency_store(const Path                      &path,
+                     const ArrayList<frecency_entry> &entries,
                      Allocator                        allocator) throws -> void
 {
   let out = String{allocator};
@@ -235,7 +236,7 @@ record_directory_access(StringView directory,
 
   if (!path.has_value()) return;
   let const parent = path->parent_or_current();
-  let lock = os::acquire_process_lock(parent.view());
+  let       lock   = os::acquire_process_lock(parent.view());
 
   if (!lock.has_value()) return;
   defer { os::release_process_lock(lock.take()); };

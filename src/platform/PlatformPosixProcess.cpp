@@ -42,7 +42,7 @@ static descriptor JOB_CONTROL_TERMINAL = STDIN_FILENO;
 /* a job signal can stop a posix_spawn child before its exec, and the parent
    then waits for it inside the kernel where it cannot stop or report. a process
    inside a job group forks its programs, so the whole group stops. */
-static bool IS_INSIDE_JOB_GROUP = false;
+static bool IS_INSIDE_JOB_GROUP     = false;
 static bool IS_DIRECT_BUILTIN_STAGE = false;
 
 static u64 COMMAND_PEAK_RSS_BYTE_COUNT = 0;
@@ -1641,8 +1641,10 @@ suspend_until_child_state_change(bool should_stop_for_trapped_signal) wontthrow
     -> void;
 
 fn
-wait_and_monitor_process(process pid, bool *was_stopped,
-                         process_termination *termination_out) throws -> i32
+wait_and_monitor_process(process              pid,
+                         bool                *was_stopped,
+                         process_termination *termination_out) throws
+    -> i32
 {
   ASSERT(pid >= 0);
   if (termination_out != nullptr) *termination_out = {};
@@ -1690,7 +1692,7 @@ wait_and_monitor_process(process pid, bool *was_stopped,
   }
 
   if (WIFSIGNALED(status)) {
-    const i32    sig      = WTERMSIG(status);
+    const i32 sig = WTERMSIG(status);
     if (termination_out != nullptr) {
       termination_out->signal_number = sig;
       termination_out->did_dump_core = WCOREDUMP(status);

@@ -458,7 +458,8 @@ collect_directory(const Path            &directory,
     if (options.should_load_type && child.kind == Path::EntryKind::Unknown) {
       let path = Path{directory_text, allocator};
       path.append(child.name.view());
-      entries.push(make_entry(path, child.name.view(), options, child.kind, allocator));
+      entries.push(
+          make_entry(path, child.name.view(), options, child.kind, allocator));
       continue;
     }
 

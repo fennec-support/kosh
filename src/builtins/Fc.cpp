@@ -404,7 +404,8 @@ edit_fc_commands(const ExecContext                          &ec,
   }
 
   defer {
-    if (temp_path.has_value()) unused(os::remove_file(temp_path->text().view()));
+    if (temp_path.has_value())
+      unused(os::remove_file(temp_path->text().view()));
   };
 
   let editor_command = editor_name(cxt, options);

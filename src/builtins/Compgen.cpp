@@ -37,7 +37,8 @@ FLAG(COMPGEN_WORDLIST,
      "that start with the word.");
 FLAG(COMPGEN_GLOB, String, 'G', "", "Probe the filesystem with the glob.");
 FLAG(COMPGEN_FILE, Bool, 'f', "", "List matching filenames.");
-FLAG(COMPGEN_ACTION, ManyStrings, 'A', "", "List the candidates of the action.");
+FLAG(
+    COMPGEN_ACTION, ManyStrings, 'A', "", "List the candidates of the action.");
 FLAG(COMPGEN_VARIABLE_NAME,
      String,
      'V',

@@ -573,11 +573,12 @@ Path::read_data_file(usize max_byte_count) const throws -> Maybe<String>
 
   if (!byte_count.has_value() || *byte_count > max_byte_count) return None;
 
-  let contents = String{heap_allocator()};
+  let  contents = String{heap_allocator()};
   char buffer[16384];
   loop {
     let const remaining = max_byte_count - contents.count();
-    let const requested = remaining < sizeof(buffer) ? remaining + 1 : sizeof(buffer);
+    let const requested =
+        remaining < sizeof(buffer) ? remaining + 1 : sizeof(buffer);
     let const count = os::read_fd(*file, buffer, requested);
     if (!count || *count > remaining) return None;
     if (*count == 0) return Maybe<String>{steal(contents)};

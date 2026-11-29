@@ -320,8 +320,8 @@ struct input_result
 };
 
 fn
-get_input(const String &prompt, koshka::EvalContext *file_picker_context = nullptr)
-    -> input_result;
+get_input(const String        &prompt,
+          koshka::EvalContext *file_picker_context = nullptr) -> input_result;
 fn
 get_input(const String                &prompt,
           const String                &right_prompt,

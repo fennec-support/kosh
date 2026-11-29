@@ -183,9 +183,9 @@ EvalContext::expand_word(const Word &word) throws
     }
   }
 
-  let fields      = ArrayList<GlobField>{scratch};
-  let current     = GlobField{scratch};
-  let has_current = false;
+  let  fields                     = ArrayList<GlobField>{scratch};
+  let  current                    = GlobField{scratch};
+  let  has_current                = false;
   bool has_whitespace_after_field = false;
 
   let const do_flush = [&]() {
@@ -198,7 +198,7 @@ EvalContext::expand_word(const Word &word) throws
   };
 
   let const do_append_run = [&](StringView text, bool is_glob_active) {
-    has_whitespace_after_field = false;
+    has_whitespace_after_field  = false;
     let const text_count_before = current.text.count();
 
     current.text.append(text);
@@ -1051,7 +1051,7 @@ EvalContext::expand_word(const Word &word) throws
 
             if (is_associative_array(array_name)) {
               let const key = expand_modifier_word(subscript, true, true,
-                                                    subscript_location_pointer);
+                                                   subscript_location_pointer);
               subject = lookup_associative_element(array_name, key.view());
               return;
             }
@@ -1524,7 +1524,9 @@ EvalContext::expand_wordlist_to_fields(
   try {
     let source = String{scratch_allocator(), wordlist};
     source.normalize_crlf_line_endings();
-    defer { utils::invalidate_line_number_cache_for(source.view()); };
+    defer {
+      utils::invalidate_line_number_cache_for(source.view());
+    };
     let const scope =
         enter_source_scope(&source, String{heap_allocator(), "a -W word list"});
     let const substitution_mark = mark_process_substitutions();

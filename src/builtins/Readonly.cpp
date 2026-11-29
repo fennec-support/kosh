@@ -139,18 +139,23 @@ Readonly::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
     LOG(All, "readonly marking '%.*s' against later assignment",
         static_cast<int>(parts.get_name().length), parts.get_name().data);
 
-    let name = parts.get_name();
+    let           name = parts.get_name();
     Maybe<String> resolved;
     if (cxt.variable_store().attributes().is_nameref(name)) {
       resolved = cxt.resolve_nameref_base_for_write(name);
-      name = resolved->view();
+      name     = resolved->view();
     }
 
-    if (FLAG_READONLY_ASSOCIATIVE.is_enabled() || FLAG_READONLY_INDEXED.is_enabled()) {
+    if (FLAG_READONLY_ASSOCIATIVE.is_enabled() ||
+        FLAG_READONLY_INDEXED.is_enabled())
+    {
       let const is_associative = FLAG_READONLY_ASSOCIATIVE.is_enabled();
-      if (cxt.is_array_variable(name) && is_associative != cxt.is_associative_array(name)) {
-        report_soft_builtin_error(ec, cxt, get_operand_location(ec, operand_locations, i),
-                                  "Unable to change the array type of '" + name + "'");
+      if (cxt.is_array_variable(name) &&
+          is_associative != cxt.is_associative_array(name))
+      {
+        report_soft_builtin_error(
+            ec, cxt, get_operand_location(ec, operand_locations, i),
+            "Unable to change the array type of '" + name + "'");
         has_error = true;
         continue;
       }
@@ -168,7 +173,8 @@ Readonly::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
         }
       }
       if (parts.get_value().has_value())
-        cxt.assign_array_element(name, "0", *parts.get_value(), assignment_update_mode::Replace);
+        cxt.assign_array_element(name, "0", *parts.get_value(),
+                                 assignment_update_mode::Replace);
     } else if (parts.get_value().has_value()) {
       cxt.set_shell_variable(parts.get_name(), *parts.get_value());
     }

@@ -1217,10 +1217,11 @@ Subshell::error_report_location() const wontthrow -> SourceLocation
 }
 
 fn
-Subshell::collapsed_body(usize &subshell_count) const wontthrow -> const Expression *
+Subshell::collapsed_body(usize &subshell_count) const wontthrow
+    -> const Expression *
 {
   const Expression *current = m_body;
-  subshell_count = 1;
+  subshell_count            = 1;
 
   while (current != nullptr) {
     let const *list = current->as_compound_list();
@@ -1293,11 +1294,12 @@ evaluate_subshell_in_process(const Expression *body,
   };
 
   let const parent_depth = cxt.execution_store().subshell_depth();
-  i64 ret = 0;
+  i64       ret          = 0;
 
   try {
     cxt.execution_store().is_terminal_exec_allowed() = false;
-    for (usize depth = 0; depth < subshell_count; depth++) cxt.enter_subshell();
+    for (usize depth = 0; depth < subshell_count; depth++)
+      cxt.enter_subshell();
     cxt.hide_coprocess_descriptors();
     cxt.job_table_store().inherit_parent_jobs(false);
     cxt.clear_inherited_exit_trap();
@@ -1360,13 +1362,15 @@ evaluate_subshell_in_process(const Expression *body,
       ret = *requested_status;
     }
   } catch (...) {
-    while (cxt.execution_store().subshell_depth() > parent_depth) cxt.leave_subshell();
+    while (cxt.execution_store().subshell_depth() > parent_depth)
+      cxt.leave_subshell();
     cxt.restore_state(steal(snapshot));
     cxt.note_subshell_child_exit();
     throw;
   }
 
-  while (cxt.execution_store().subshell_depth() > parent_depth) cxt.leave_subshell();
+  while (cxt.execution_store().subshell_depth() > parent_depth)
+    cxt.leave_subshell();
   cxt.restore_state(steal(snapshot));
   cxt.note_subshell_child_exit();
   SET_AND_RETURN_EXIT_STATUS(cxt, ret);
@@ -1410,7 +1414,7 @@ Subshell::evaluate_impl(EvalContext &cxt, root_evaluation_mode) const throws -> 
                                ? static_cast<usize>(pending_end_position)
                                : source_end_position();
 
-  usize subshell_count;
+  usize      subshell_count;
   let const  closing_location = error_report_location();
   let const *body             = collapsed_body(subshell_count);
 

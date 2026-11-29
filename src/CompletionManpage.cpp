@@ -32,21 +32,23 @@ namespace completion {
 
 using namespace internal;
 static fn
-canonical_completion_name(StringView name, const Path &path) throws -> String
+canonical_completion_name(StringView name, const Path &path) throws
+    -> String
 {
   let const canonical = os::canonical_path(path);
   if (!canonical.has_value()) return String{heap_allocator(), name};
-  let result = String{heap_allocator(), canonical->filename()};
-  let const info = os::normalize_program_name(result);
+  let       result = String{heap_allocator(), canonical->filename()};
+  let const info   = os::normalize_program_name(result);
   result.truncate(info.stem_length);
   return result;
 }
 
 fn
-internal::resolve_completion_command(StringView command, EvalContext &context)
-    throws -> String
+internal::resolve_completion_command(StringView   command,
+                                     EvalContext &context) throws
+    -> String
 {
-  let name = resolve_completion_alias(command, context);
+  let       name    = resolve_completion_alias(command, context);
   let const located = context.program_resolver().search(
       name.view(), ProgramResolver::SearchMode::First,
       ProgramResolver::Requirement::Runnable,

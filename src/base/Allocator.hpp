@@ -401,8 +401,7 @@ public:
 
 private:
   hot flatten fn
-  allocate_with_valid_alignment(usize length, usize alignment) const throws
-      -> opaque *
+  allocate_with_valid_alignment(usize length, usize alignment) const throws -> opaque *
   {
     switch (get_kind()) {
     case Kind::Heap: return allocators::heap_alloc(length, alignment);

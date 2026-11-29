@@ -124,8 +124,8 @@ Type::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
       continue;
     }
 
-    let const should_print_all = FLAG_TYPE_ALL.is_enabled();
-    bool has_any = false;
+    let const            should_print_all = FLAG_TYPE_ALL.is_enabled();
+    bool                 has_any          = false;
     Maybe<String>        alias_value;
     Maybe<builtin::Kind> builtin_kind;
     bool                 is_bundled_utility = false;
@@ -225,7 +225,8 @@ Type::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
       if (!should_print_all) continue;
     }
     if (cxt.function_store().has_functions() &&
-        cxt.function_store().find_function(name).has_value()) {
+        cxt.function_store().find_function(name).has_value())
+    {
       do_print_shell_match("function");
       if (!should_print_all) continue;
     }
@@ -234,9 +235,11 @@ Type::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
       do_print_shell_match("builtin");
       if (!should_print_all) continue;
     } else if (cxt.is_koshkit_utility_reachable(name.view()) &&
-               (should_print_all || cxt.program_resolver().get_status(
-                   name, ProgramResolver::StatusLookup::Authoritative) ==
-                   ProgramResolver::Status::Missing)) {
+               (should_print_all ||
+                cxt.program_resolver().get_status(
+                    name, ProgramResolver::StatusLookup::Authoritative) ==
+                    ProgramResolver::Status::Missing))
+    {
       is_bundled_utility = true;
       do_print_shell_match("builtin");
       if (!should_print_all) continue;

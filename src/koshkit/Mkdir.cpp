@@ -141,7 +141,8 @@ Mkdir::execute(const ExecContext               &ec,
       }
 
       usize end = text.length;
-      while (end > 1 && text[end - 1] == '/') end--;
+      while (end > 1 && text[end - 1] == '/')
+        end--;
 
       for (usize i = 1; i <= end; i++) {
         if (i < end && (text[i] != '/' || text[i - 1] == '/')) {

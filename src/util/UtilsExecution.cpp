@@ -100,9 +100,9 @@ run_command_not_found_handler(EvalContext             &cxt,
            mimicry attempts a fork. other mimicry paths call
            run_mimicked_script() directly. */
 fn
-execute_context(ExecContext  &&ec,
-                EvalContext   &cxt,
-                execution_mode mode,
+execute_context(ExecContext            &&ec,
+                EvalContext             &cxt,
+                execution_mode           mode,
                 os::process_termination *termination_out) throws -> i32
 {
   let const is_async = mode == execution_mode::Background;
@@ -122,8 +122,9 @@ execute_context(ExecContext  &&ec,
     return execute_builtin(steal(ec), cxt);
   }
 
-  let const should_replace_shell =
-      termination_out == nullptr && cxt.can_replace_process() && !cxt.in_subshell();
+  let const should_replace_shell = termination_out == nullptr &&
+                                   cxt.can_replace_process() &&
+                                   !cxt.in_subshell();
 
   if (cxt.runtime_state().is_mimicry_enabled() && !is_async) {
     if (Maybe<mimic_mood> mode = ec.program_path().detect_mimic_shell();
@@ -340,10 +341,11 @@ execute_context(ExecContext  &&ec,
     os::give_controlling_terminal_to(p);
     defer { os::reclaim_controlling_terminal(); };
 
-    foreground_status = os::wait_and_monitor_process(p, &was_stopped,
-                                                     termination_out);
+    foreground_status =
+        os::wait_and_monitor_process(p, &was_stopped, termination_out);
   } else {
-    foreground_status = os::wait_and_monitor_process(p, nullptr, termination_out);
+    foreground_status =
+        os::wait_and_monitor_process(p, nullptr, termination_out);
   }
 
   if (was_stopped) {
@@ -564,10 +566,11 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
   let const is_async = mode == execution_mode::Background;
   ASSERT(!ecs.is_empty());
 
-  let const needs_title = !is_async && cxt.execution_store().shell_is_interactive() &&
-                          cxt.startup_store().startup_finished() &&
-                          !cxt.execution_store().completion_function_running() &&
-                          !cxt.execution_store().prompt_command_running();
+  let const needs_title =
+      !is_async && cxt.execution_store().shell_is_interactive() &&
+      cxt.startup_store().startup_finished() &&
+      !cxt.execution_store().completion_function_running() &&
+      !cxt.execution_store().prompt_command_running();
 
   LOG(Debug, "running a pipeline of %zu stages%s", ecs.count(),
       is_async ? " in the background" : "");
@@ -581,7 +584,8 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
       (!ecs.back().is_builtin() || should_fork_final_builtin);
 
   let const needs_job_label = is_async || is_foreground_job;
-  let job_command = String{needs_job_label ? heap_allocator() : cxt.scratch_allocator()};
+  let       job_command =
+      String{needs_job_label ? heap_allocator() : cxt.scratch_allocator()};
 
   if (needs_title || needs_job_label) {
     for (usize stage = 0; stage < ecs.count(); stage++) {

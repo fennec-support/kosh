@@ -275,7 +275,7 @@ fn
 logged_in_users(u32 record_mask, bool include_terminal_status) throws
     -> ArrayList<user_session>
 {
-  let       result   = ArrayList<user_session>{heap_allocator()};
+  let result = ArrayList<user_session>{heap_allocator()};
   unused(include_terminal_status);
   if ((record_mask & 1u) == 0) return result;
   let const user     = get_current_user();
@@ -638,7 +638,8 @@ console_navigation_sequence(WORD key_code) wontthrow -> StringView
   }
 }
 
-static struct {
+static struct
+{
   char  bytes[4];
   usize byte_count;
   usize offset;
@@ -748,12 +749,13 @@ wait_for_fd_readable(os::descriptor fd, i64 timeout_nanos) wontthrow -> i32
               continue;
             }
 
-            let const &key      = event.Event.KeyEvent;
-            let const character = key.uChar.UnicodeChar;
+            let const &key       = event.Event.KeyEvent;
+            let const  character = key.uChar.UnicodeChar;
 
             if ((!should_wait_for_complete_line &&
                  (character != 0 ||
-                  !console_navigation_sequence(key.wVirtualKeyCode).is_empty())) ||
+                  !console_navigation_sequence(key.wVirtualKeyCode)
+                       .is_empty())) ||
                 (should_wait_for_complete_line &&
                  (character == '\r' || character == '\n' || character == 0x1a)))
             {

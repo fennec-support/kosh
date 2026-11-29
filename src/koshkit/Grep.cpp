@@ -210,8 +210,10 @@ is_literal_search_pattern(StringView pattern) wontthrow -> bool
 }
 
 static fn
-is_grep_file_selected(StringView name, const ArrayList<utils::DecodedShellWord> &excludes,
-                      const ArrayList<utils::DecodedShellWord> &includes) throws -> bool
+is_grep_file_selected(
+    StringView                                name,
+    const ArrayList<utils::DecodedShellWord> &excludes,
+    const ArrayList<utils::DecodedShellWord> &includes) throws -> bool
 {
   for (let const &decoded : excludes) {
     if (utils::glob_matches(decoded.text.view(), name, decoded.glob_active, 0))
@@ -389,17 +391,17 @@ find_required_regex_literal(StringView pattern, bool is_extended) wontthrow
            directory. stat runs once per Unknown entry, in waves of
            GREP_UNKNOWN_BATCH_COUNT. recursion depth equals the tree depth. */
 static fn
-collect_recursive_sources(const ExecContext &ec,
-                          EvalContext       &cxt,
-                          const Path        &path,
-                          Path::EntryKind    path_kind,
-                          Allocator          allocator,
+collect_recursive_sources(const ExecContext                        &ec,
+                          EvalContext                              &cxt,
+                          const Path                               &path,
+                          Path::EntryKind                           path_kind,
+                          Allocator                                 allocator,
                           const ArrayList<utils::DecodedShellWord> &excludes,
                           const ArrayList<utils::DecodedShellWord> &includes,
-                          ArrayList<Path>   &storage,
-                          i32               &status,
-                          bool               should_report_errors,
-                          const u64         *operand_device_id = nullptr) throws
+                          ArrayList<Path>                          &storage,
+                          i32                                      &status,
+                          bool       should_report_errors,
+                          const u64 *operand_device_id = nullptr) throws
     -> void
 {
   let const       is_one_file_system = FLAG_GREP_ONE_FILE_SYSTEM.is_enabled();
@@ -563,10 +565,11 @@ collect_recursive_sources(const ExecContext &ec,
 
     if (kind == Path::EntryKind::Directory)
       collect_recursive_sources(ec, cxt, child_paths[index], kind, allocator,
-                                excludes, includes, storage, status, should_report_errors,
-                                operand_device_id);
+                                excludes, includes, storage, status,
+                                should_report_errors, operand_device_id);
     else if (kind == Path::EntryKind::Regular &&
-             is_grep_file_selected(child_paths[index].filename(), excludes, includes))
+             is_grep_file_selected(child_paths[index].filename(), excludes,
+                                   includes))
     {
       storage.push(steal(child_paths[index]));
     }
@@ -1623,7 +1626,8 @@ public:
         let const first = m_recursive_storage.count();
         collect_recursive_sources(
             m_ec, m_cxt, source_path, Path::EntryKind::Unknown, m_allocator,
-            excludes, includes, m_recursive_storage, m_status, !m_options.should_suppress_messages);
+            excludes, includes, m_recursive_storage, m_status,
+            !m_options.should_suppress_messages);
         for (usize i = first; i < m_recursive_storage.count(); i++)
           m_source_operand_indices.push(operand_index);
       }

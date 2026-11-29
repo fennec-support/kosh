@@ -393,7 +393,8 @@ template <typename Accessor>
 fn
 compute_stats(const ArrayList<bench_sample> &samples,
               Accessor                       accessor,
-              usize present_metric = METRIC_COUNT) throws -> metric_stats
+              usize                          present_metric = METRIC_COUNT) throws
+    -> metric_stats
 {
   let stats = metric_stats{};
 
@@ -972,7 +973,8 @@ sample_command(StringView shell_binary,
       sample.values[WAITING_TIME_METRIC] =
           task_nanos > cpu_nanos ? task_nanos - cpu_nanos : 0.0;
       sample.values[WAITING_SHARE_METRIC] =
-          task_nanos > 0 ? sample.values[WAITING_TIME_METRIC] / task_nanos : 0.0;
+          task_nanos > 0 ? sample.values[WAITING_TIME_METRIC] / task_nanos
+                         : 0.0;
     }
   }
 
@@ -983,9 +985,9 @@ sample_command(StringView shell_binary,
       result.has_metric[k] = false;
 
     if (result.has_metric[k]) {
-      let const is_adjusted_wait =
-          adjust_waits && (k == WAITING_TIME_METRIC || k == WAITING_SHARE_METRIC);
-      result.metric[k] = compute_stats(
+      let const is_adjusted_wait = adjust_waits && (k == WAITING_TIME_METRIC ||
+                                                    k == WAITING_SHARE_METRIC);
+      result.metric[k]           = compute_stats(
           samples, [k](const bench_sample &s) { return s.values[k]; },
           is_adjusted_wait ? CPU_USAGE_METRIC : k);
     }

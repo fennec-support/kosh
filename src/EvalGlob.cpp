@@ -899,9 +899,10 @@ struct glob_ignore_pattern
 };
 
 fn
-parse_glob_ignore_patterns(const EvalContext &context, StringView list,
-                           bool       should_fold_case,
-                           Allocator  allocator) throws
+parse_glob_ignore_patterns(const EvalContext &context,
+                           StringView         list,
+                           bool               should_fold_case,
+                           Allocator          allocator) throws
     -> ArrayList<glob_ignore_pattern>
 {
   /* e.g. list is x\*.o:b. the colon splits it into the entries x\*.o and b.
@@ -931,7 +932,8 @@ parse_glob_ignore_patterns(const EvalContext &context, StringView list,
     }
     if (should_fold_case)
       pattern.text = utils::lowercase_for_glob(
-          pattern.text.view(), context.get_glob_charset_for(pattern.text), allocator);
+          pattern.text.view(), context.get_glob_charset_for(pattern.text),
+          allocator);
 
     patterns.push(steal(pattern));
   }
@@ -1056,9 +1058,10 @@ EvalContext::expand_path(GlobField             field,
       glob_ignore_value.has_value() && !glob_ignore_value->is_empty();
   let const should_fold_case = is_shopt_enabled(shopt_option_id::Nocaseglob);
   let const ignored_patterns =
-      has_glob_ignore ? parse_glob_ignore_patterns(*this, glob_ignore_value->view(),
-                                                   should_fold_case, scratch)
-                      : ArrayList<glob_ignore_pattern>{scratch};
+      has_glob_ignore
+          ? parse_glob_ignore_patterns(*this, glob_ignore_value->view(),
+                                       should_fold_case, scratch)
+          : ArrayList<glob_ignore_pattern>{scratch};
   let const extglob = get_extglob_mode();
 
   let const do_is_ignored = [&](StringView path) throws -> bool {
@@ -1071,8 +1074,9 @@ EvalContext::expand_path(GlobField             field,
     }
 
     let const charset = get_glob_charset_for(path);
-    let const folded_path = should_fold_case
-        ? utils::lowercase_for_glob(path, charset, scratch) : String{scratch};
+    let const folded_path =
+        should_fold_case ? utils::lowercase_for_glob(path, charset, scratch)
+                         : String{scratch};
     let const subject = should_fold_case ? folded_path.view() : path;
 
     for (let const &pattern : ignored_patterns) {
@@ -1114,7 +1118,8 @@ EvalContext::expand_path(GlobField             field,
                           "kosh mood");
       } catch (ErrorBase &error) {
         if (runtime_state().get_mood() == mimic_mood::Default &&
-            !execution_store().shell_is_interactive()) {
+            !execution_store().shell_is_interactive())
+        {
           error.set_script_fatal();
         } else {
           mark_expansion_error(error, expansion_error_reach::Line);

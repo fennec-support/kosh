@@ -428,7 +428,8 @@ Read::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
 
   if (!was_read_successful) {
     if (FLAG_READ_ARRAY.is_set()) {
-      cxt.set_indexed_array(FLAG_READ_ARRAY.value(), ArrayList<String>{heap_allocator()});
+      cxt.set_indexed_array(FLAG_READ_ARRAY.value(),
+                            ArrayList<String>{heap_allocator()});
     } else {
       for (usize i = 0; i < operand_count; i++) {
         do_assign_operand(i, "");

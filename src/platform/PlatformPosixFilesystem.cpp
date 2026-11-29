@@ -352,8 +352,8 @@ DirectoryCursor::DirectoryCursor(DirectoryCursor &&other) wontthrow
 }
 
 fn
-DirectoryCursor::operator=(DirectoryCursor &&other) wontthrow
-    -> DirectoryCursor &
+DirectoryCursor::operator=(DirectoryCursor &&other)
+    wontthrow -> DirectoryCursor &
 {
   if (this != &other) {
     close();
@@ -365,8 +365,8 @@ DirectoryCursor::operator=(DirectoryCursor &&other) wontthrow
 }
 
 fn
-DirectoryCursor::open(const Path &directory, bool should_follow_symlink) throws
-    -> void
+DirectoryCursor::open(const Path &directory,
+                      bool        should_follow_symlink) throws -> void
 {
   close();
   if (should_follow_symlink) {
@@ -382,7 +382,8 @@ DirectoryCursor::open(const Path &directory, bool should_follow_symlink) throws
 }
 
 fn
-DirectoryCursor::next(Allocator allocator) throws -> Maybe<Path::DirectoryChild>
+DirectoryCursor::next(Allocator allocator) throws
+    -> Maybe<Path::DirectoryChild>
 {
   return next(allocator, nullptr);
 }
@@ -408,8 +409,10 @@ DirectoryCursor::next(Allocator allocator, bool *did_fail_read) throws
     let const name = StringView{entry->d_name};
     if (name == "." || name == "..") continue;
 
-    return Path::DirectoryChild{String{allocator, name},
-                                directory_entry_kind(*entry)};
+    return Path::DirectoryChild{
+        String{allocator, name},
+        directory_entry_kind(*entry)
+    };
   }
 
   return None;
@@ -2192,11 +2195,13 @@ prepare_output_descriptor(descriptor input, descriptor output) wontthrow
 {
   struct stat input_status{}, output_status{};
   if (::fstat(input, &input_status) != 0 ||
-      ::fstat(output, &output_status) != 0) {
+      ::fstat(output, &output_status) != 0)
+  {
     return output_prepare_result::Error;
   }
   if (input_status.st_dev == output_status.st_dev &&
-      input_status.st_ino == output_status.st_ino) {
+      input_status.st_ino == output_status.st_ino)
+  {
     return output_prepare_result::SameFile;
   }
   if (S_ISREG(output_status.st_mode) && !truncate_descriptor(output, 0)) {

@@ -199,8 +199,8 @@ Split::execute(const ExecContext               &ec,
     }
 
     output_descriptor = *descriptor;
-    let const prepared = os::prepare_output_descriptor(input->descriptor,
-                                                       output_descriptor);
+    let const prepared =
+        os::prepare_output_descriptor(input->descriptor, output_descriptor);
     if (prepared == os::output_prepare_result::SameFile) {
       report_soft_koshkit_error(
           ec, cxt, "The output file '" + name + "' is the input file",

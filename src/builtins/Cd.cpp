@@ -170,7 +170,8 @@ Cd::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
     if (path.is_absolute() || os::path_is_drive_relative(path.view())) {
       return path.to_absolute_without_normalizing();
     }
-    if (old_directory.is_empty()) old_directory = logical_working_directory(cxt);
+    if (old_directory.is_empty())
+      old_directory = logical_working_directory(cxt);
     let resolved = old_directory.clone();
     resolved.append(path.view());
     return resolved;

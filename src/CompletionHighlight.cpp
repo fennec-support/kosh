@@ -269,7 +269,7 @@ internal::word_defines_function(StringView line,
                                 usize      word_end,
                                 usize      end) wontthrow -> bool
 {
-  line = line.substring_of_length(0, end);
+  line  = line.substring_of_length(0, end);
   let i = skip_blanks(line, word_end);
 
   if (i >= end || line[i] != '(') {
@@ -1031,8 +1031,10 @@ color_dollar(StringView                 line,
   if (i + 1 < end && line[i + 1] == '(') {
     let const inner_begin = i + 2;
 
-    let nested_variables = line_variable_names.clone_to(bump_allocator(HIGHLIGHT_ARENA));
-    let nested_functions = function_names.clone_to(bump_allocator(HIGHLIGHT_ARENA));
+    let nested_variables =
+        line_variable_names.clone_to(bump_allocator(HIGHLIGHT_ARENA));
+    let nested_functions =
+        function_names.clone_to(bump_allocator(HIGHLIGHT_ARENA));
     return scan_highlight_range(line, inner_begin, end, context, spans,
                                 nested_variables, nested_functions, true);
   }
@@ -1442,8 +1444,10 @@ internal::scan_highlight_range(
     let const inner_end = position;
 
     if (position < end) position++;
-    let nested_variables = line_variable_names.clone_to(bump_allocator(HIGHLIGHT_ARENA));
-    let nested_functions = function_names.clone_to(bump_allocator(HIGHLIGHT_ARENA));
+    let nested_variables =
+        line_variable_names.clone_to(bump_allocator(HIGHLIGHT_ARENA));
+    let nested_functions =
+        function_names.clone_to(bump_allocator(HIGHLIGHT_ARENA));
     scan_highlight_range(line, inner_begin, inner_end, context, word_spans,
                          nested_variables, nested_functions);
 

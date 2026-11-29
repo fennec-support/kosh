@@ -334,16 +334,16 @@ Uniq::execute(const ExecContext               &ec,
   };
 
   if (operands.count() == 2) {
-    output_descriptor = os::open_file_descriptor(operands[1].view(),
-                                                 os::file_open_mode::Write);
+    output_descriptor =
+        os::open_file_descriptor(operands[1].view(), os::file_open_mode::Write);
     if (!output_descriptor.has_value()) {
       KOSHKIT_REPORT_PATH_ERROR_AT(operand_locations[1], "create", operands[1]);
 
       return 1;
     }
 
-    let const prepared = os::prepare_output_descriptor(input->descriptor,
-                                                       *output_descriptor);
+    let const prepared =
+        os::prepare_output_descriptor(input->descriptor, *output_descriptor);
     if (prepared == os::output_prepare_result::SameFile) {
       KOSHKIT_REPORT_ERROR_AT(operand_locations[1],
                               "The output file '" + operands[1] +
@@ -360,10 +360,10 @@ Uniq::execute(const ExecContext               &ec,
 
   let const should_color =
       !output_descriptor.has_value() && koshkit_should_color();
-  let  output         = String{cxt.scratch_allocator()};
-  bool did_write_fail = false;
-  bool has_previous   = false;
-  let  previous       = String{heap_allocator()};
+  let   output              = String{cxt.scratch_allocator()};
+  bool  did_write_fail      = false;
+  bool  has_previous        = false;
+  let   previous            = String{heap_allocator()};
   usize previous_key_offset = 0;
   usize previous_key_length = 0;
 
@@ -461,17 +461,18 @@ Uniq::execute(const ExecContext               &ec,
     if (!*has_line) break;
 
     let const line = reader.get_line();
-    let const suffix = get_uniq_key(line, skipped_field_count, skipped_char_count);
-    let const key_offset = line.length - suffix.length;
-    let const key = suffix.length > checked_char_count
-                        ? suffix.substring_of_length(0, checked_char_count)
-                        : suffix;
+    let const suffix =
+        get_uniq_key(line, skipped_field_count, skipped_char_count);
+    let const key_offset       = line.length - suffix.length;
+    let const key              = suffix.length > checked_char_count
+                                             ? suffix.substring_of_length(0, checked_char_count)
+                                             : suffix;
     let const do_save_previous = [&]() throws {
       previous.clear();
       previous.append(line);
       previous_key_offset = key_offset;
       previous_key_length = key.length;
-      has_previous = true;
+      has_previous        = true;
     };
 
     if (is_plain) {

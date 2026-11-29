@@ -927,7 +927,7 @@ parse_file_mode(StringView     expression,
       return None;
     }
 
-    starts_clause = false;
+    starts_clause              = false;
     u32 requested_bits         = 0;
     u32 requested_special_bits = 0;
 

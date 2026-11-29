@@ -225,14 +225,15 @@ struct BcCallValue
 };
 
 static fn
-bc_translate_expression(StringView   expression,
-                        u32          input_base,
-                        u32          output_base,
-                        u32          scale,
-                        bool         has_math_library,
-                        EvalContext &cxt,
-                        Allocator    allocator,
-                        const ArrayList<BcCallValue> *calls = nullptr) throws -> String
+bc_translate_expression(
+    StringView                    expression,
+    u32                           input_base,
+    u32                           output_base,
+    u32                           scale,
+    bool                          has_math_library,
+    EvalContext                  &cxt,
+    Allocator                     allocator,
+    const ArrayList<BcCallValue> *calls = nullptr) throws -> String
 {
   static constexpr static_string_entry<StringView> MATH_ENTRIES[] = {
       {SSK("a"), "atan"},
@@ -846,10 +847,10 @@ bc_evaluate_text(StringView         expression,
                  BcRuntime         &runtime,
                  const ExecContext &ec) throws -> String
 {
-  let const allocator = cxt.scratch_allocator();
-  let const grouped   = bc_group_nested_assignment(expression, allocator);
-  let const translated =
-      bc_translate_program_expression(grouped.view(), ec, cxt, runtime, allocator);
+  let const allocator  = cxt.scratch_allocator();
+  let const grouped    = bc_group_nested_assignment(expression, allocator);
+  let const translated = bc_translate_program_expression(
+      grouped.view(), ec, cxt, runtime, allocator);
 
   return cxt.evaluate_bc_arithmetic_text(translated.view(), runtime.scale);
 }
@@ -1252,7 +1253,7 @@ bc_translate_program_expression(StringView         expression,
                                 BcRuntime         &runtime,
                                 Allocator          allocator) throws -> String
 {
-  let   calls = ArrayList<BcCallValue>{allocator};
+  let   calls    = ArrayList<BcCallValue>{allocator};
   usize position = 0;
 
   while (!runtime.functions.is_empty() && position < expression.length) {
@@ -1309,9 +1310,9 @@ bc_translate_program_expression(StringView         expression,
     }
   }
 
-  return bc_translate_expression(expression, runtime.input_base, runtime.output_base,
-                                 runtime.scale, runtime.has_math_library, cxt,
-                                 allocator, &calls);
+  return bc_translate_expression(
+      expression, runtime.input_base, runtime.output_base, runtime.scale,
+      runtime.has_math_library, cxt, allocator, &calls);
 }
 
 static fn
@@ -1854,8 +1855,7 @@ Bc::execute(const ExecContext               &ec,
 {
   KOSHKIT_PARSE_OPERANDS_OR_HELP(args, arg_locations);
 
-  let sources =
-      source_list_from_operands(operands, cxt.scratch_allocator());
+  let sources = source_list_from_operands(operands, cxt.scratch_allocator());
   if (!sources.find(StringView{"-"}).has_value()) sources.push(StringView{"-"});
   String program{cxt.scratch_allocator()};
 

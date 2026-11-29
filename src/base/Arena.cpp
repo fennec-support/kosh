@@ -250,15 +250,16 @@ BumpArena::allocate(usize size, usize alignment) throws -> opaque *
 }
 
 hot fn
-BumpArena::allocate_with_valid_alignment(usize size, usize alignment) throws
+BumpArena::allocate_with_valid_alignment(usize size,
+                                         usize alignment) throws
     -> opaque *
 {
 
   loop {
     while (m_current_index < m_blocks.count()) {
-      let      &block = m_blocks[m_current_index];
-      let const address = reinterpret_cast<uintptr>(block.base + block.used);
-      let const padding = (-address) & (alignment - 1);
+      let      &block     = m_blocks[m_current_index];
+      let const address   = reinterpret_cast<uintptr>(block.base + block.used);
+      let const padding   = (-address) & (alignment - 1);
       let const remaining = block.size - block.used;
 
       if (padding <= remaining && size <= remaining - padding) {

@@ -326,7 +326,7 @@ struct function_definition_record
   SourceLocation first_positional_read_location{};
   SourceLocation first_recursive_call_location{};
 
-  bool is_analysis_complete{false};
+  bool                                           is_analysis_complete{false};
   SortedArrayList<usize, OrderComparator<usize>> inherited_reference_indices{
       heap_allocator(), sort_order::ascending};
 };
@@ -1573,16 +1573,18 @@ public:
 
   struct prepared_arguments
   {
-    ArrayList<String> values;
-    ArrayList<SourceLocation> locations;
+    ArrayList<String>                     values;
+    ArrayList<SourceLocation>             locations;
     ArrayList<const tokens::Assignment *> keyword_assignments;
   };
 
   fn
   expand_arguments(EvalContext &cxt) const throws -> prepared_arguments;
   fn
-  evaluate_with_arguments(EvalContext &cxt, root_evaluation_mode mode,
-                          prepared_arguments *prepared) const throws -> StatusResult;
+  evaluate_with_arguments(EvalContext         &cxt,
+                          root_evaluation_mode mode,
+                          prepared_arguments  *prepared) const throws
+      -> StatusResult;
 
   fn
   record_command_lookup() throws -> void;

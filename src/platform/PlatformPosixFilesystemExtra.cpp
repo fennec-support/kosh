@@ -1066,7 +1066,8 @@ read_filesystem_integrity_evidence(StringView path) throws
 }
 
 fn
-read_filesystem_integrity_evidence(const mounted_filesystem &filesystem) throws
+read_filesystem_integrity_evidence(
+    const mounted_filesystem &filesystem) throws
     -> Maybe<filesystem_integrity_evidence>
 {
   if (filesystem.type == "btrfs") {
@@ -1529,7 +1530,8 @@ execute_getattrlistbulk_batch(const batched_syscall  *operations,
       constexpr usize MAX_LINEAR_GROUP_COUNT = 4;
 
       using sorted_directory_status =
-          SortedArrayList<directory_status_entry, DirectoryStatusNameComparator>;
+          SortedArrayList<directory_status_entry,
+                          DirectoryStatusNameComparator>;
       let sorted_entries = Maybe<sorted_directory_status>{};
 
       if (entries.has_value() &&

@@ -181,9 +181,9 @@ find_bracket_partner(StringView                       line,
         case_index++;
       }
 
-      let const is_literal          = span_index < spans.count() &&
-                                      spans[span_index].start <= scan &&
-                                      role_is_literal(spans[span_index].role);
+      let const is_literal = span_index < spans.count() &&
+                             spans[span_index].start <= scan &&
+                             role_is_literal(spans[span_index].role);
       let const is_case_pattern_end = case_index < case_pattern_ends.count() &&
                                       case_pattern_ends[case_index] == scan;
 

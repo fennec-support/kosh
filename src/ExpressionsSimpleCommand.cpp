@@ -1013,9 +1013,9 @@ internal::discard_child_redirection_state(
 }
 
 fn
-internal::install_both_streams(os::descriptor                   file_fd,
-                               ArrayList<os::saved_descriptor> *saved) throws
-    -> bool
+internal::install_both_streams(
+    os::descriptor                   file_fd,
+    ArrayList<os::saved_descriptor> *saved) throws -> bool
 {
   let is_installed_in_place = false;
   let did_install_both      = true;
@@ -1024,7 +1024,8 @@ internal::install_both_streams(os::descriptor                   file_fd,
     if (os::descriptor_is_shell_fd(file_fd, target)) {
       is_installed_in_place = true;
       if (saved != nullptr) {
-        saved->push(os::saved_descriptor{.shell_fd = target, .was_open = false});
+        saved->push(
+            os::saved_descriptor{.shell_fd = target, .was_open = false});
       }
       if (!os::keep_shell_fd_for_children(target)) did_install_both = false;
     } else if (saved != nullptr) {
@@ -1575,9 +1576,9 @@ append_reprinted_source(String    &out,
                         bool       has_bash_additions,
                         bool       is_separate_text) throws -> void
 {
-  let const start_length = out.length();
+  let const start_length   = out.length();
   let const blank_boundary = is_separate_text ? start_length : 0;
-  usize     position     = 0;
+  usize     position       = 0;
 
   while (position < source.length) {
     let const byte = source[position];
@@ -1870,8 +1871,9 @@ append_reprinted_source(String    &out,
 }
 
 static fn
-append_command_text(String &out, StringView source, bool has_bash_additions)
-    throws -> void
+append_command_text(String    &out,
+                    StringView source,
+                    bool       has_bash_additions) throws -> void
 {
   if (!should_reprint_source(source, has_bash_additions)) {
     out.append(source);
@@ -1940,7 +1942,8 @@ internal::append_word_source_text(EvalContext &cxt,
   let const text = cxt.source_text_in_span(word.source_location(), 0);
 
   if (text.length != 0) {
-    append_command_text(out, text, cxt.runtime_state().bash_additions_enabled());
+    append_command_text(out, text,
+                        cxt.runtime_state().bash_additions_enabled());
 
     return;
   }
@@ -2279,8 +2282,12 @@ SimpleCommand::redirect_exec_context(ExecContext &ec, EvalContext &cxt) const
           os::descriptor error  = KOSH_INVALID_FD;
 
           ec.apply_output_routing(
-              [&] { if (ec.out_fd) output = *ec.out_fd; },
-              [&] { if (ec.err_fd) error = *ec.err_fd; },
+              [&] {
+                if (ec.out_fd) output = *ec.out_fd;
+              },
+              [&] {
+                if (ec.err_fd) error = *ec.err_fd;
+              },
               [&] { error = output; }, [&] { output = error; });
           source_file = r.dup_from_fd == 1 ? output : error;
         }

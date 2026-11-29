@@ -358,10 +358,10 @@ parse_dockerfile_format(const parser_format_input &input,
     }
   };
 
-  let stage_moods = StringMap<Maybe<mimic_mood>>{heap_allocator()};
-  let stage_key   = String{heap_allocator()};
-  Maybe<mimic_mood> mood              = mimic_mood::Posix;
-  usize             position          = 0;
+  let stage_moods            = StringMap<Maybe<mimic_mood>>{heap_allocator()};
+  let stage_key              = String{heap_allocator()};
+  Maybe<mimic_mood> mood     = mimic_mood::Posix;
+  usize             position = 0;
   bool              is_directive_area = true;
 
   while (position < input.source.length) {
@@ -403,7 +403,8 @@ parse_dockerfile_format(const parser_format_input &input,
 
         if (tail.is_empty() || tail[tail.length - 1] != '\\') break;
         joined.append(operands.substring_of_length(
-            0, static_cast<usize>(tail.data - operands.data) + tail.length - 1));
+            0,
+            static_cast<usize>(tail.data - operands.data) + tail.length - 1));
         do {
           operands = input.source.next_line(position);
         } while (position < input.source.length &&
@@ -416,7 +417,7 @@ parse_dockerfile_format(const parser_format_input &input,
         operands = joined.view();
       }
 
-      usize at = skip_docker_flags(operands, leading_blank_count(operands));
+      usize     at = skip_docker_flags(operands, leading_blank_count(operands));
       let const base = operands.next_ascii_whitespace_word(at);
 
       if (stage_moods.count() != 0) {
@@ -429,7 +430,8 @@ parse_dockerfile_format(const parser_format_input &input,
       if (utils::equals_ascii_ignoring_case(
               operands.next_ascii_whitespace_word(at), "AS"))
       {
-        stage_key.assign_lowercase_ascii(operands.next_ascii_whitespace_word(at));
+        stage_key.assign_lowercase_ascii(
+            operands.next_ascii_whitespace_word(at));
       }
       continue;
     }

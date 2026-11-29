@@ -1014,8 +1014,8 @@ DirectoryCursor::DirectoryCursor(DirectoryCursor &&other) wontthrow
 }
 
 fn
-DirectoryCursor::operator=(DirectoryCursor &&other) wontthrow
-    -> DirectoryCursor &
+DirectoryCursor::operator=(DirectoryCursor &&other)
+    wontthrow -> DirectoryCursor &
 {
   if (this != &other) {
     close();
@@ -1029,8 +1029,8 @@ DirectoryCursor::operator=(DirectoryCursor &&other) wontthrow
 }
 
 fn
-DirectoryCursor::open(const Path &directory, bool should_follow_symlink) throws
-    -> void
+DirectoryCursor::open(const Path &directory,
+                      bool        should_follow_symlink) throws -> void
 {
   close();
   if (!should_follow_symlink && directory.is_symbolic_link()) return;
@@ -1042,8 +1042,8 @@ DirectoryCursor::open(const Path &directory, bool should_follow_symlink) throws
 }
 
 fn
-DirectoryCursor::open_search_pattern(StringView pattern, Allocator allocator)
-    throws -> void
+DirectoryCursor::open_search_pattern(StringView pattern,
+                                     Allocator  allocator) throws -> void
 {
   let const wide_pattern = path_to_wide(pattern, allocator);
   if (!wide_pattern.has_value()) return;
@@ -1053,7 +1053,8 @@ DirectoryCursor::open_search_pattern(StringView pattern, Allocator allocator)
 }
 
 fn
-DirectoryCursor::next(Allocator allocator) throws -> Maybe<Path::DirectoryChild>
+DirectoryCursor::next(Allocator allocator) throws
+    -> Maybe<Path::DirectoryChild>
 {
   return next(allocator, nullptr);
 }
@@ -1074,13 +1075,14 @@ DirectoryCursor::next(Allocator allocator, bool *did_fail_read) throws
       break;
     }
     m_has_first_entry = false;
-    let const *name = m_entry.cFileName;
-    if (name[0] == L'.' && (name[1] == L'\0' ||
-                            (name[1] == L'.' && name[2] == L'\0')))
+    let const *name   = m_entry.cFileName;
+    if (name[0] == L'.' &&
+        (name[1] == L'\0' || (name[1] == L'.' && name[2] == L'\0')))
     {
       continue;
     }
-    let text = wide_to_utf8(name, static_cast<usize>(lstrlenW(name)), allocator);
+    let text =
+        wide_to_utf8(name, static_cast<usize>(lstrlenW(name)), allocator);
     if (!text.has_value()) {
       if (did_fail_read == nullptr) continue;
 
@@ -2573,8 +2575,9 @@ mounted_filesystems() throws -> ArrayList<mounted_filesystem>
 }
 
 fn
-find_mounted_filesystem(StringView path,
-                        const ArrayList<mounted_filesystem> &filesystems) throws
+find_mounted_filesystem(
+    StringView                           path,
+    const ArrayList<mounted_filesystem> &filesystems) throws
     -> Maybe<usize>
 {
   let const subject = canonical_path(Path{path});
@@ -2593,7 +2596,7 @@ find_mounted_filesystem(StringView path,
   if (!GetVolumeNameForVolumeMountPointW(root, volume, countof(volume)))
     return None;
   let const first = wcschr(volume, L'{');
-  let const last = wcsrchr(volume, L'}');
+  let const last  = wcsrchr(volume, L'}');
   if (first == nullptr || last == nullptr || last <= first) return None;
   let const uuid = wide_to_utf8(first + 1, static_cast<usize>(last - first - 1),
                                 heap_allocator());
@@ -2605,7 +2608,8 @@ find_mounted_filesystem(StringView path,
 }
 
 fn
-read_filesystem_integrity_evidence(const mounted_filesystem &filesystem) throws
+read_filesystem_integrity_evidence(
+    const mounted_filesystem &filesystem) throws
     -> Maybe<filesystem_integrity_evidence>
 {
   if (filesystem.type != "NTFS") return None;
@@ -2913,12 +2917,14 @@ prepare_output_descriptor(descriptor input, descriptor output) wontthrow
   if (input_type == FILE_TYPE_DISK && output_type == FILE_TYPE_DISK) {
     BY_HANDLE_FILE_INFORMATION source{}, target{};
     if (!GetFileInformationByHandle(input, &source) ||
-        !GetFileInformationByHandle(output, &target)) {
+        !GetFileInformationByHandle(output, &target))
+    {
       return output_prepare_result::Error;
     }
     if (source.dwVolumeSerialNumber == target.dwVolumeSerialNumber &&
         source.nFileIndexHigh == target.nFileIndexHigh &&
-        source.nFileIndexLow == target.nFileIndexLow) {
+        source.nFileIndexLow == target.nFileIndexLow)
+    {
       return output_prepare_result::SameFile;
     }
   }

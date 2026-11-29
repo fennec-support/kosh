@@ -582,7 +582,7 @@ install_natively(const ExecContext &ec,
     /* each link is made beside the old one and renamed over it, so a failure
        keeps the old link. */
     for (let const &link : stale_links) {
-      let staging_name = link.text() + ".kosh-assimilate";
+      let       staging_name  = link.text() + ".kosh-assimilate";
       let const prefix_length = staging_name.count();
 
       for (u64 attempt = 0;; attempt++) {
@@ -607,10 +607,10 @@ install_natively(const ExecContext &ec,
         }
 
         os::set_last_system_error(error_number);
-        report_soft_builtin_error(ec, cxt,
-                                  "Cannot link '" + link.text() +
-                                      "' to the new kosh: " +
-                                      os::last_system_error_message());
+        report_soft_builtin_error(
+            ec, cxt,
+            "Cannot link '" + link.text() +
+                "' to the new kosh: " + os::last_system_error_message());
         status = 1;
         break;
       }

@@ -351,7 +351,8 @@ EvalContext::assign_indexed_array_elements(
           element.view(), subscript_end, subscript, value);
       i64 raw_index = evaluate_array_index(*this, subscript);
 
-      if (raw_index < 0) raw_index = resolve_negative_array_index(name, raw_index);
+      if (raw_index < 0)
+        raw_index = resolve_negative_array_index(name, raw_index);
       if (raw_index < 0)
         throw Error{"Unable to index '" + name +
                     "' because the array subscript is invalid"};
@@ -595,10 +596,10 @@ EvalContext::assign_array_element(
     let const key = expand_modifier_word(subscript);
 
     if (is_integer_variable(name)) rarely {
-      let existing = update_mode == assignment_update_mode::Append
-                          ? lookup_associative_element(name, key.view())
-                          : Maybe<String>{};
-      let const result = do_integer_element_value(steal(existing));
+      let       existing = update_mode == assignment_update_mode::Append
+                               ? lookup_associative_element(name, key.view())
+                               : Maybe<String>{};
+      let const result   = do_integer_element_value(steal(existing));
       set_associative_element(name, key.view(), result.view());
 
       return;
@@ -745,7 +746,9 @@ EvalContext::set_associative_element(StringView name,
 {
   if (is_readonly(name))
     throw Error{"Unable to assign '" + name + "' because it is read only"};
-  if (environment_store().confined_write_depth() > 0 && !is_bash_table_special(name)) rarely {
+  if (environment_store().confined_write_depth() > 0 &&
+      !is_bash_table_special(name)) rarely
+  {
     record_confined_write(name, true);
   }
   variable_store().attributes().unmark_declared(name);
@@ -1128,19 +1131,23 @@ EvalContext::overlay_array_with_scalar(StringView name) throws
 }
 
 fn
-EvalContext::restore_confined_array(local_binding &binding) throws -> void
+EvalContext::restore_confined_array(local_binding &binding) throws
+    -> void
 {
   let const name = binding.name.view();
   if (binding.previous_indexed_array.has_value())
-    variable_store().indexed_arrays().set(name, steal(*binding.previous_indexed_array));
+    variable_store().indexed_arrays().set(
+        name, steal(*binding.previous_indexed_array));
   else
     variable_store().indexed_arrays().erase(name);
   clear_sparse_array(name);
   let &sparse = variable_store().sparse_arrays();
   if (!binding.previous_sparse_indices.is_empty()) sparse.declare(name);
   for (usize i = 0; i < binding.previous_sparse_indices.count(); i++) {
-    let const key = sparse_array_key(name, binding.previous_sparse_indices[i], scratch_allocator());
-    sparse.put_counted(name, key.view(), binding.previous_sparse_values[i].view());
+    let const key = sparse_array_key(name, binding.previous_sparse_indices[i],
+                                     scratch_allocator());
+    sparse.put_counted(name, key.view(),
+                       binding.previous_sparse_values[i].view());
   }
 
   clear_associative_array(name);
@@ -1148,8 +1155,11 @@ EvalContext::restore_confined_array(local_binding &binding) throws -> void
     let &arrays = variable_store().associative_arrays();
     arrays.declare(name);
     for (usize i = 0; i < binding.previous_associative_keys.count(); i++) {
-      let const key = associative_composite_key(name, binding.previous_associative_keys[i].view(), scratch_allocator());
-      arrays.put_ordered(key.view(), binding.previous_associative_values[i].view());
+      let const key = associative_composite_key(
+          name, binding.previous_associative_keys[i].view(),
+          scratch_allocator());
+      arrays.put_ordered(key.view(),
+                         binding.previous_associative_values[i].view());
     }
   }
   variable_store().attributes().set_bits(name, binding.previous_attributes);
@@ -1185,8 +1195,9 @@ EvalContext::capture_variable_binding(StringView name) throws
 
   if (was_previously_associative) {
     let const prefix = associative_composite_key(name, "", scratch_allocator());
-    let const entries = collect_associative_entries(
-        variable_store().associative_arrays(), prefix.view(), scratch_allocator());
+    let const entries =
+        collect_associative_entries(variable_store().associative_arrays(),
+                                    prefix.view(), scratch_allocator());
     previous_keys.reserve(entries.count());
     previous_values.reserve(entries.count());
     for (let const &entry : entries) {
@@ -1290,8 +1301,7 @@ EvalContext::expand_variable(StringView name) const throws -> String
 }
 
 fn
-EvalContext::resolve_negative_array_index(StringView name, i64 offset) const throws
-    -> i64
+EvalContext::resolve_negative_array_index(StringView name, i64 offset) const throws -> i64
 {
   ASSERT(offset < 0);
   if (runtime_state().bash_dynamic_variables_enabled()) rarely {
@@ -1300,7 +1310,8 @@ EvalContext::resolve_negative_array_index(StringView name, i64 offset) const thr
   }
 
   if (is_bash_directory_stack_special(name))
-    return offset + static_cast<i64>(variable_store().directory_stack().count() + 1);
+    return offset +
+           static_cast<i64>(variable_store().directory_stack().count() + 1);
 
   i64 highest = -1;
 
@@ -1318,12 +1329,13 @@ EvalContext::resolve_negative_array_index(StringView name, i64 offset) const thr
       return highest + (offset + 1);
     }
 
-    for_each_sparse_index(
-        variable_store().sparse_arrays().values(), name, scratch_allocator(),
-        [&](usize index, const String &value) throws {
-          unused(value);
-          if (static_cast<i64>(index) > highest) highest = static_cast<i64>(index);
-        });
+    for_each_sparse_index(variable_store().sparse_arrays().values(), name,
+                          scratch_allocator(),
+                          [&](usize index, const String &value) throws {
+                            unused(value);
+                            if (static_cast<i64>(index) > highest)
+                              highest = static_cast<i64>(index);
+                          });
   }
 
   return highest + (offset + 1);

@@ -356,12 +356,13 @@ drain_command_substitution_pipe(opaque *raw_context) wontthrow -> void
 
 template <typename Consume>
 static fn
-read_substitution_file(EvalContext &cxt, const Word &word,
-                       Consume do_consume) throws -> void
+read_substitution_file(EvalContext &cxt,
+                       const Word  &word,
+                       Consume      do_consume) throws -> void
 {
   let const filename = cxt.expand_word_for_assignment(word);
-  let const file = os::open_file_descriptor(filename.view(),
-                                            os::file_open_mode::Read);
+  let const file =
+      os::open_file_descriptor(filename.view(), os::file_open_mode::Read);
   let const do_report_error = [&]() {
     let const reason = os::last_system_error_message();
     cxt.show_runtime_error_at(cxt.source_store().current_location(),
@@ -414,7 +415,7 @@ EvalContext::read_redirect_substitution(StringView source) throws
 
   defer { arena_store().parse_arena()->release(ast_mark); };
 
-  let lexer = Lexer{source, *arena_store().parse_arena(), None,
+  let        lexer    = Lexer{source, *arena_store().parse_arena(), None,
                     runtime_state().get_mood()};
   let const *redirect = lexer.next_shell_token();
   while (redirect != nullptr && redirect->kind() == Token::Kind::Newline) {
@@ -446,7 +447,9 @@ EvalContext::read_redirect_substitution(StringView source) throws
     enter_substitution();
     defer { leave_substitution(); };
     let const body = String{heap_allocator(), source};
-    defer { utils::invalidate_line_number_cache_for(body.view()); };
+    defer {
+      utils::invalidate_line_number_cache_for(body.view());
+    };
     return run_captured_substitution(nullptr, body, None, &word);
   }
 
@@ -1100,11 +1103,11 @@ EvalContext::push_substitution_source_frame(const SourceLocation &location,
    time:   O(output bytes) to drain the pipe, plus either one fork() with the
            child evaluating ast, or one in-process evaluation of ast. */
 fn
-EvalContext::run_captured_substitution(
-    const Expression     *ast,
-    const String         &source,
-    Maybe<SourceLocation> call_site,
-    const Word           *redirect_word) throws -> String
+EvalContext::run_captured_substitution(const Expression     *ast,
+                                       const String         &source,
+                                       Maybe<SourceLocation> call_site,
+                                       const Word           *redirect_word) throws
+    -> String
 {
   ASSERT((ast != nullptr) != (redirect_word != nullptr));
   refuse_command_in_data_expansion("command substitution");
@@ -1641,7 +1644,9 @@ EvalContext::run_function_substitution(
     let const was_interactive = execution_store().shell_is_interactive();
 
     execution_store().set_shell_is_interactive(false);
-    defer { execution_store().set_shell_is_interactive(was_interactive); };
+    defer {
+      execution_store().set_shell_is_interactive(was_interactive);
+    };
     source_store().set_function_substitution_depth(
         source_store().function_substitution_depth() + 1);
 

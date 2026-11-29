@@ -2046,8 +2046,8 @@ AnalysisContext::note_variable_occurrence(
   if (symbol_records == nullptr) return;
 
   if (has_inherited_function_path) {
-    functions.records[function_definition_index].inherited_reference_indices
-        .push_in_order(occurrence_index);
+    functions.records[function_definition_index]
+        .inherited_reference_indices.push_in_order(occurrence_index);
   }
 
   symbol_records->variable_occurrences.push(variable_occurrence_record{
@@ -2094,15 +2094,14 @@ AnalysisContext::apply_called_function(
 
   if (symbol_records != nullptr) {
     for (let const occurrence_index : definition.inherited_reference_indices) {
-      let &occurrence = symbol_records->variable_occurrences[occurrence_index];
+      let &occurrence  = symbol_records->variable_occurrences[occurrence_index];
       let const *state = occurrences.find(occurrence.name.view());
 
       let const should_inherit =
           active_function_definition_index != NO_ACTIVE_FUNCTION_DEFINITION &&
           (state == nullptr || state->has_inherited_path);
 
-      if (should_inherit)
-      {
+      if (should_inherit) {
         let &indices = functions.records[active_function_definition_index]
                            .inherited_reference_indices;
         let const position = indices.lower_bound(occurrence_index);

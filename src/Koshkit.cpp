@@ -528,7 +528,8 @@ copy_file_contents(StringView      source,
     }
   }
 
-  if (!os::close_fd(*destination_descriptor) && result == copy_file_result::Success)
+  if (!os::close_fd(*destination_descriptor) &&
+      result == copy_file_result::Success)
     return copy_file_result::WriteFailed;
 
   return result;

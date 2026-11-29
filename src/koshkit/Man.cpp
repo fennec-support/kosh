@@ -189,8 +189,8 @@ Man::execute(const ExecContext               &ec,
       }
     }
     if (colors::stdout_is_a_terminal())
-      output = escape_terminal_text(cxt.scratch_allocator(), output.view(),
-                                    true);
+      output =
+          escape_terminal_text(cxt.scratch_allocator(), output.view(), true);
 
     ec.print_to_stdout(output);
 

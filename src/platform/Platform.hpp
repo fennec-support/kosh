@@ -740,9 +740,10 @@ struct process_termination
 };
 
 fn
-wait_and_monitor_process(process p, bool *was_stopped = nullptr,
-                         process_termination *termination_out = nullptr) throws
-    -> i32;
+wait_and_monitor_process(
+    process              p,
+    bool                *was_stopped     = nullptr,
+    process_termination *termination_out = nullptr) throws -> i32;
 fn
 wait_for_child_state_change() wontthrow -> void;
 
@@ -1070,8 +1071,9 @@ stat_filesystem(StringView path, filesystem_status &status) wontthrow -> bool;
 fn
 mounted_filesystems() throws -> ArrayList<mounted_filesystem>;
 fn
-find_mounted_filesystem(StringView path,
-                        const ArrayList<mounted_filesystem> &filesystems) throws
+find_mounted_filesystem(
+    StringView                           path,
+    const ArrayList<mounted_filesystem> &filesystems) throws
     -> Maybe<usize>;
 
 struct filesystem_error_counters
@@ -1102,7 +1104,8 @@ fn
 read_filesystem_integrity_evidence(StringView path) throws
     -> Maybe<filesystem_integrity_evidence>;
 fn
-read_filesystem_integrity_evidence(const mounted_filesystem &filesystem) throws
+read_filesystem_integrity_evidence(
+    const mounted_filesystem &filesystem) throws
     -> Maybe<filesystem_integrity_evidence>;
 
 enum class filesystem_verification_result : u8
@@ -1894,7 +1897,9 @@ descriptors_refer_to_same_file(os::descriptor first,
 
 enum class output_prepare_result : u8
 {
-  Ready, SameFile, Error,
+  Ready,
+  SameFile,
+  Error,
 };
 
 fn
@@ -2128,8 +2133,8 @@ list_directory_typed(StringView dir, Allocator allocator) throws
 class DirectoryCursor
 {
 public:
-  DirectoryCursor() = default;
-  DirectoryCursor(const DirectoryCursor &) = delete;
+  DirectoryCursor()                                       = default;
+  DirectoryCursor(const DirectoryCursor &)                = delete;
   fn
   operator=(const DirectoryCursor &) -> DirectoryCursor & = delete;
   DirectoryCursor(DirectoryCursor &&other) wontthrow;
@@ -2163,11 +2168,13 @@ private:
   next(Allocator allocator, bool *did_fail_read) throws
       -> Maybe<Path::DirectoryChild>;
   fn
-  collect(Allocator allocator) throws -> Maybe<ArrayList<Path::DirectoryChild>>;
+  collect(Allocator allocator) throws
+      -> Maybe<ArrayList<Path::DirectoryChild>>;
 
 #if K_PLATFORM_IS K_WIN32
   fn
-  open_search_pattern(StringView pattern, Allocator allocator) throws -> void;
+  open_search_pattern(StringView pattern, Allocator allocator) throws
+      -> void;
 
   HANDLE           m_handle{INVALID_HANDLE_VALUE};
   WIN32_FIND_DATAW m_entry{};
@@ -2631,23 +2638,30 @@ network_sockets(network_socket_process_mode process_mode) throws
 
 enum class session_record_kind : u8
 {
-  User, Boot, Dead, Login, Init, RunLevel, TimeChange,
+  User,
+  Boot,
+  Dead,
+  Login,
+  Init,
+  RunLevel,
+  TimeChange,
 };
 
 struct user_session
 {
-  String user{heap_allocator()};
-  String terminal{heap_allocator()};
-  i64    login_time{0};
+  String              user{heap_allocator()};
+  String              terminal{heap_allocator()};
+  i64                 login_time{0};
   session_record_kind kind{session_record_kind::User};
-  i32        pid{0};
-  char       message_status{'?'};
-  Maybe<i64> idle_seconds{};
+  i32                 pid{0};
+  char                message_status{'?'};
+  Maybe<i64>          idle_seconds{};
 };
 
 fn
-logged_in_users(u32 record_mask = 1u, bool include_terminal_status = false)
-    throws -> ArrayList<user_session>;
+logged_in_users(u32  record_mask             = 1u,
+                bool include_terminal_status = false) throws
+    -> ArrayList<user_session>;
 
 struct load_average
 {

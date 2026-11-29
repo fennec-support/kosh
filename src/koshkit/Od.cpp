@@ -648,7 +648,7 @@ Od::execute(const ExecContext               &ec,
     while (do_need_bytes()) {
       let const skip_remaining = skip_count - skipped_count;
       let const dump_remaining = byte_limit - dumped_count;
-      usize read_size = sizeof(chunk);
+      usize     read_size      = sizeof(chunk);
       if (skip_remaining < read_size &&
           dump_remaining < read_size - skip_remaining)
       {

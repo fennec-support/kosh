@@ -501,8 +501,8 @@ parse_justfile_format(const parser_format_input &input,
       script_start    = content_start;
 
       if (line.substring(indent).starts_with("#!")) {
-        body_script = interpreter_from_shebang(line.substring(indent),
-                                               default_interpreter.mood);
+        body_script  = interpreter_from_shebang(line.substring(indent),
+                                                default_interpreter.mood);
         script_start = position;
         script_end   = position;
         continue;

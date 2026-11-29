@@ -36,8 +36,9 @@ duplication_error(const Redirection &redirection,
     -> ErrorWithLocation;
 
 fn
-install_both_streams(os::descriptor file_fd,
-                     ArrayList<os::saved_descriptor> *saved) throws -> bool;
+install_both_streams(os::descriptor                   file_fd,
+                     ArrayList<os::saved_descriptor> *saved) throws
+    -> bool;
 
 fn
 report_command_resolution_error(

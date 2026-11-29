@@ -316,10 +316,10 @@ save_buffer(const char *text, const char **out_message) -> int
 
     let       kept_backup = Maybe<Path>{None};
     let       written     = Maybe<os::file_status>{None};
-    let const outcome = session.is_stdin
-                            ? save_outcome::Saved
-                            : save_file(session.path, saved.view(),
-                                        session.opened, written, kept_backup);
+    let const outcome     = session.is_stdin
+                                ? save_outcome::Saved
+                                : save_file(session.path, saved.view(),
+                                            session.opened, written, kept_backup);
 
     if (outcome == save_outcome::Saved) {
       let saved_text = String{heap_allocator(), buffer};
@@ -380,10 +380,13 @@ prepare_document(StringView     operand,
   let &path     = candidate.path;
 
   Maybe<os::descriptor> file;
-  defer { if (file.has_value()) unused(os::close_fd(*file)); };
+  defer {
+    if (file.has_value()) unused(os::close_fd(*file));
+  };
 
   if (!is_stdin && path.exists()) {
-    file = os::open_file_descriptor(path.view(), os::file_open_mode::ReadNonblocking);
+    file       = os::open_file_descriptor(path.view(),
+                                          os::file_open_mode::ReadNonblocking);
     let status = os::file_status{};
 
     if (!file.has_value() || !os::stat_descriptor(*file, status)) {
@@ -391,14 +394,17 @@ prepare_document(StringView     operand,
              "': " + os::last_system_error_message();
     }
     if ((status.mode & 0170000u) == 0040000u)
-      return String{heap_allocator(), "Cannot edit '"} + operand + "': it is a directory";
+      return String{heap_allocator(), "Cannot edit '"} + operand +
+             "': it is a directory";
     if ((status.mode & 0170000u) != 0100000u)
-      return String{heap_allocator(), "Cannot edit '"} + operand + "': it is not a regular file";
+      return String{heap_allocator(), "Cannot edit '"} + operand +
+             "': it is not a regular file";
     if (status.size > SLURP_MAX_BYTE_COUNT)
-      return String{heap_allocator(), "'"} + operand + "' is longer than 16777216 bytes";
+      return String{heap_allocator(), "'"} + operand +
+             "' is longer than 16777216 bytes";
 
     candidate.opened = status;
-    input_fd = *file;
+    input_fd         = *file;
     contents.reserve(static_cast<usize>(status.size));
   }
 
@@ -662,7 +668,7 @@ Slurp::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
     return 2;
   }
 
-  let targets    = ArrayList<slurp_target>{cxt.scratch_allocator()};
+  let          targets = ArrayList<slurp_target>{cxt.scratch_allocator()};
   Maybe<usize> start_line;
 
   /* operand index zero denotes implicit standard input, not a file name. */
@@ -784,8 +790,8 @@ Slurp::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
     let       pending          = Maybe<slurp_session>{None};
     bool      did_cleanup_fail = false;
     let const operand          = target.operand_index == 0
-                                          ? StringView{"-"}
-                                          : args[target.operand_index].view();
+                                     ? StringView{"-"}
+                                     : args[target.operand_index].view();
     let const source_location =
         get_operand_location(ec, operand_locations, target.operand_index);
     let const input_fd = has_stdin_operand && is_standard_input
@@ -808,9 +814,8 @@ Slurp::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
         toiletline::exit_raw_mode();
       }
 
-      let const document_status =
-          edit_file(cxt, current, pending, did_cleanup_fail, current_start_line,
-                    mode);
+      let const document_status = edit_file(
+          cxt, current, pending, did_cleanup_fail, current_start_line, mode);
 
       try {
         if (did_initialize_editor) toiletline::exit();

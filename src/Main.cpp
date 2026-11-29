@@ -2226,7 +2226,7 @@ struct ScriptCursor
     if (is_reading_script_singly()) {
       if (!was_single_command_script_read) {
         read_next_file(context, chunk);
-        single_command_script = steal(chunk.contents);
+        single_command_script          = steal(chunk.contents);
         chunk.contents                 = String{heap_allocator()};
         was_single_command_script_read = true;
       }
@@ -2629,8 +2629,9 @@ struct InteractiveSession
                      script_chunk        &chunk) throws -> void
   {
     loop {
-      let[code, input, accepted_history_event_number] = toiletline::get_input(
-          prompt, right_prompt, transient_prompt, transient_right_prompt, &context);
+      let[code, input, accepted_history_event_number] =
+          toiletline::get_input(prompt, right_prompt, transient_prompt,
+                                transient_right_prompt, &context);
 
       switch (code) {
       case TL_PRESSED_TAB: toiletline::set_input(input); continue;

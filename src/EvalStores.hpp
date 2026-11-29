@@ -3538,12 +3538,12 @@ private:
 struct confined_write_entry
 {
   environment_undo_entry scalar;
-  Maybe<String> previous_environment;
-  bool was_exported;
-  bool was_ifs_unset;
-  bool was_glob_ignore_assigned;
-  bool was_dotglob_enabled;
-  bool has_array_binding;
+  Maybe<String>          previous_environment;
+  bool                   was_exported;
+  bool                   was_ifs_unset;
+  bool                   was_glob_ignore_assigned;
+  bool                   was_dotglob_enabled;
+  bool                   has_array_binding;
 };
 
 class EnvironmentStore
@@ -3568,7 +3568,10 @@ public:
   }
 
   fn
-  confined_write_mark() wontthrow -> usize & { return m_confined_write_mark; }
+  confined_write_mark() wontthrow -> usize &
+  {
+    return m_confined_write_mark;
+  }
 
   fn
   confined_write_depth() wontthrow -> usize &
@@ -3607,9 +3610,9 @@ private:
   usize                             m_confined_write_depth{0};
   DynamicClockState                 m_confined_clock{};
   ArrayList<environment_undo_entry> m_environment_undo_log{heap_allocator()};
-  ArrayList<confined_write_entry> m_confined_write_log{heap_allocator()};
-  ArrayList<local_binding> m_confined_array_bindings{heap_allocator()};
-  usize m_confined_write_mark{0};
+  ArrayList<confined_write_entry>   m_confined_write_log{heap_allocator()};
+  ArrayList<local_binding>          m_confined_array_bindings{heap_allocator()};
+  usize                             m_confined_write_mark{0};
 };
 
 class StartupStore

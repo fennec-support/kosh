@@ -560,8 +560,8 @@ collect_log_entries(StringView directory, Allocator allocator) throws
 
     if (!child_entry.has_status) continue;
 
-    let const &child      = child_entry.child;
-    let entry = log_entry{};
+    let const &child = child_entry.child;
+    let        entry = log_entry{};
 
     entry.name              = child.name.clone_to(allocator);
     entry.size              = child_entry.status.size;
@@ -608,12 +608,13 @@ collect_log_entries(StringView directory, Allocator allocator) throws
     probe_count = 0;
   };
 
-  for (usize index = 0; index < entries.count() && index < DEFAULT_LOG_ENTRY_COUNT; index++) {
+  for (usize index = 0;
+       index < entries.count() && index < DEFAULT_LOG_ENTRY_COUNT; index++)
+  {
     if (entries[index].format_label == "directory") continue;
-    let        child_path = Path{directory, allocator};
+    let child_path = Path{directory, allocator};
 
     child_path.append(entries[index].name.view());
-
 
     let const opened = os::open_file_descriptor(
         child_path.text(), os::file_open_mode::ReadNonblocking);

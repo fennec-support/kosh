@@ -648,9 +648,9 @@ template_construct_end(StringView source,
 }
 
 static fn
-has_unique_placeholders(StringView                                    text,
-                        const ArrayList<parser_format_template_span> &spans)
-    wontthrow -> bool
+has_unique_placeholders(
+    StringView                                    text,
+    const ArrayList<parser_format_template_span> &spans) wontthrow -> bool
 {
   usize      position       = 0;
   usize      previous_start = 0;
@@ -664,7 +664,8 @@ has_unique_placeholders(StringView                                    text,
     if (!previous.is_empty() &&
         text.substring_of_length(previous_start + 1,
                                  *found - previous_start - 1)
-            .find_substring(previous).has_value())
+            .find_substring(previous)
+            .has_value())
     {
       return false;
     }
@@ -2703,8 +2704,9 @@ parser_format_extract_json_keys(parsed_format_document       &document,
         add_json_command_fragment(document, source, string_start, string_end,
                                   default_mood, *matched, template_syntax);
         if (matched->should_extract_shell_args) {
-          stack.back().shell_args_mood = detect_mimic_shell_from_program(
-              source.substring_of_length(string_start, string_end - string_start));
+          stack.back().shell_args_mood =
+              detect_mimic_shell_from_program(source.substring_of_length(
+                  string_start, string_end - string_start));
         }
       } else if (!stack.is_empty() && stack.back().command_key != nullptr) {
         add_json_command_fragment(document, source, string_start, string_end,

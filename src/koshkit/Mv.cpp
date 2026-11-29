@@ -137,7 +137,7 @@ move_across_devices(const ExecContext &ec,
                        copy_force_mode::Normal, allocator);
 
     os::file_status source_status{};
-    let const has_source_status = os::stat_path(source, source_status);
+    let const       has_source_status = os::stat_path(source, source_status);
 
     if (has_source_status &&
         !os::set_file_mode(temporary_path->text().view(), source_status.mode))
@@ -235,8 +235,10 @@ Mv::execute(const ExecContext               &ec,
     }
 
     os::file_status source_status{}, target_status{};
-    if (os::stat_path(source, source_status) && source_status.has_file_identity &&
-        os::stat_path(target.view(), target_status) && target_status.has_file_identity &&
+    if (os::stat_path(source, source_status) &&
+        source_status.has_file_identity &&
+        os::stat_path(target.view(), target_status) &&
+        target_status.has_file_identity &&
         source_status.device_id == target_status.device_id &&
         source_status.file_id == target_status.file_id)
     {

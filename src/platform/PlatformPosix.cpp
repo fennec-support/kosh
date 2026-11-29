@@ -397,7 +397,7 @@ static fn
 push_socket_for_owners(const linux_socket_owner_list *owners,
                        network_socket_process_mode    process_mode,
                        u64                            inode,
-                       Push do_push_socket) throws -> void
+                       Push                           do_push_socket) throws -> void
 {
   bool has_process_owner = false;
 
@@ -416,8 +416,8 @@ push_socket_for_owners(const linux_socket_owner_list *owners,
 
 static fn
 linux_unix_sockets(const linux_socket_owner_list *owners,
-                   Allocator                            allocator,
-                   network_socket_process_mode          process_mode) throws
+                   Allocator                      allocator,
+                   network_socket_process_mode    process_mode) throws
     -> ArrayList<network_socket_entry>
 {
   let       result = ArrayList<network_socket_entry>{allocator};
@@ -434,10 +434,10 @@ linux_unix_sockets(const linux_socket_owner_list *owners,
                                                        int_base::hex);
     let const type  = nth_space_field(line, 4);
     let const state = nth_space_field(line, 5);
-    let const inode_end = static_cast<usize>(inode_word.data - line.data) +
-                          inode_word.length;
-    let const path = inode_end < line.length ? line.substring(inode_end + 1)
-                                             : StringView{};
+    let const inode_end =
+        static_cast<usize>(inode_word.data - line.data) + inode_word.length;
+    let const path =
+        inode_end < line.length ? line.substring(inode_end + 1) : StringView{};
 
     let const unix_type =
         type == "0002"
@@ -582,12 +582,12 @@ linux_socket_owners(Allocator allocator) throws
 
 static fn
 linux_network_sockets_from_file(
-    StringView                           path,
-    network_socket_protocol              protocol,
-    const linux_socket_owner_list       *owners,
-    Allocator                            allocator,
-    network_address_family               family,
-    network_socket_process_mode          process_mode) throws
+    StringView                     path,
+    network_socket_protocol        protocol,
+    const linux_socket_owner_list *owners,
+    Allocator                      allocator,
+    network_address_family         family,
+    network_socket_process_mode    process_mode) throws
     -> ArrayList<network_socket_entry>
 {
   let result = ArrayList<network_socket_entry>{allocator};
@@ -1090,7 +1090,9 @@ detach_descriptors_from_pipe(os::descriptor capture_pipe) wontthrow -> void
   if (fstat(capture_pipe, &capture_status) != 0) return;
 
   int null_fd = -1;
-  defer { if (null_fd != -1) close(null_fd); };
+  defer {
+    if (null_fd != -1) close(null_fd);
+  };
 
   let const do_detach = [&](int candidate_fd) {
     struct stat candidate_status;
@@ -1125,7 +1127,7 @@ detach_descriptors_from_pipe(os::descriptor capture_pipe) wontthrow -> void
     defer { closedir(directory); };
 
     for (;;) {
-      errno = 0;
+      errno            = 0;
       let const *entry = readdir(directory);
       if (entry == nullptr) {
         if (errno == 0) return;
@@ -1133,8 +1135,8 @@ detach_descriptors_from_pipe(os::descriptor capture_pipe) wontthrow -> void
       }
 
       if (entry->d_name[0] < '0' || entry->d_name[0] > '9') continue;
-      char *end = nullptr;
-      let const fd = strtol(entry->d_name, &end, 10);
+      char     *end = nullptr;
+      let const fd  = strtol(entry->d_name, &end, 10);
       if (*end == '\0' && errno == 0 && fd <= INT_MAX) {
         do_detach(static_cast<int>(fd));
       }
@@ -1153,10 +1155,10 @@ detach_descriptors_from_pipe(os::descriptor capture_pipe) wontthrow -> void
 #endif
 
   let const open_limit = get_resource_limit(resource_kind::OpenFiles);
-  let const fd_count = open_limit.has_value() &&
-                               open_limit->hard <= static_cast<u64>(INT_MAX)
-                           ? static_cast<i64>(open_limit->hard)
-                           : sysconf(_SC_OPEN_MAX);
+  let const fd_count =
+      open_limit.has_value() && open_limit->hard <= static_cast<u64>(INT_MAX)
+          ? static_cast<i64>(open_limit->hard)
+          : sysconf(_SC_OPEN_MAX);
   for (i64 fd = 0; fd < fd_count && fd <= INT_MAX; fd++) {
     do_detach(static_cast<int>(fd));
   }
@@ -1746,10 +1748,10 @@ network_sockets(network_socket_process_mode process_mode) throws
 
 #elif K_PLATFORM_IS K_LINUX
   let const allocator = heap_allocator();
-  let const owners = linux_socket_owner_list{
+  let const owners    = linux_socket_owner_list{
       process_mode == network_socket_process_mode::WithProcesses
-          ? linux_socket_owners(allocator)
-          : ArrayList<linux_socket_owner>{allocator},
+             ? linux_socket_owners(allocator)
+             : ArrayList<linux_socket_owner>{allocator},
       SOCKET_OWNER_INODE_ORDER};
 
   struct linux_socket_source

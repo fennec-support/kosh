@@ -261,7 +261,6 @@ byte_precedes_comment(char byte) wontthrow -> bool
   }
 }
 
-
 pure fn
 byte_is_ascii_letter(char byte) wontthrow -> bool
 {
@@ -332,7 +331,7 @@ check_source_bytes(AnalysisContext &actx,
   usize arithmetic_paren_depth       = 0;
   let   quoted_substitution_ends     = ArrayList<usize>{heap_allocator()};
   let   pending_heredocs = ArrayList<lexer::PendingHeredoc>{heap_allocator()};
-  usize at                           = start_position;
+  usize at               = start_position;
 
   while (at < source.length) {
     if (!quoted_substitution_ends.is_empty() &&
@@ -578,7 +577,7 @@ check_source_bytes(AnalysisContext &actx,
         !pending_heredocs.is_empty())
     {
       at = lexer::skip_balanced_scan_heredoc_bodies(source, at + 1,
-                                                   pending_heredocs);
+                                                    pending_heredocs);
       pending_heredocs.clear();
       line_start = at;
       continue;
@@ -1153,17 +1152,19 @@ collect_shell_provided_variable_names(const AnalysisContext &actx,
                                       HashSet               &out_names) throws -> void
 {
   static constexpr StringView FIXED_NAMES[] = {
-      "KOSH", "KOSH_VERSION", "KOSH_COMMIT", "KOSH_OS", "KOSH_BUILD_MODE",
-      "OPTIND"};
+      "KOSH",    "KOSH_VERSION",    "KOSH_COMMIT",
+      "KOSH_OS", "KOSH_BUILD_MODE", "OPTIND"};
 
-  for (let const name : FIXED_NAMES) out_names.add(name);
+  for (let const name : FIXED_NAMES)
+    out_names.add(name);
 
   if (actx.eval_context == nullptr) return;
   if (actx.eval_context->runtime_state().get_mood() != mimic_mood::Posix) {
-    static constexpr StringView BASH_NAMES[] = {
-        "BASH", "BASH_VERSION", "BASH_VERSINFO"};
+    static constexpr StringView BASH_NAMES[] = {"BASH", "BASH_VERSION",
+                                                "BASH_VERSINFO"};
 
-    for (let const name : BASH_NAMES) out_names.add(name);
+    for (let const name : BASH_NAMES)
+      out_names.add(name);
   }
 
   let dynamic_names = ArrayList<StringView>{heap_allocator()};

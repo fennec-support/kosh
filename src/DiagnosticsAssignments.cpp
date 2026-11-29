@@ -126,8 +126,8 @@ fn
 check_redirection_lints(AnalysisContext        &actx,
                         const CommandLintInput &input) throws -> void
 {
-  let          has_stderr_to_stdout = false;
-  let read_targets = StringMap<const Token *>{heap_allocator()};
+  let has_stderr_to_stdout = false;
+  let read_targets         = StringMap<const Token *>{heap_allocator()};
 
   if (input.redirections.count() > 1) {
     for (let const &redirection : input.redirections) {
@@ -142,10 +142,11 @@ check_redirection_lints(AnalysisContext        &actx,
           static_cast<const tokens::WordToken *>(redirection.target)->word();
       if (!word_is_fully_literal(word)) continue;
       let const target = word.to_literal_string();
-      if (!target.is_empty()) read_targets.set(target.view(), redirection.target);
+      if (!target.is_empty())
+        read_targets.set(target.view(), redirection.target);
     }
   }
-  let const    is_test_command =
+  let const is_test_command =
       input.is_in_group(COMMAND_GROUP_TEST) && !input.is_command_shadowed;
   SourceLocation claimed_fd_locations[10]{};
   u16            claimed_fd_mask = 0;
@@ -297,9 +298,9 @@ check_redirection_lints(AnalysisContext        &actx,
       if (let const read_token = read_targets.find(target);
           !is_device_path && read_token.has_value())
       {
-        actx.report_diagnostic(
-            diagnostic_id::sc2094, redirection.target->source_location(),
-            {target}, (**read_token)->source_location());
+        actx.report_diagnostic(diagnostic_id::sc2094,
+                               redirection.target->source_location(), {target},
+                               (**read_token)->source_location());
       }
     }
   }

@@ -168,7 +168,7 @@ static fn
 append_completion_specification_line(String               &output,
                                      StringView            command,
                                      const CompletionSpec &spec,
-                                     bool is_slot = false) throws
+                                     bool                  is_slot = false) throws
     -> void
 {
   output += "complete ";

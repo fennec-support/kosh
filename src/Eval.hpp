@@ -802,9 +802,12 @@ public:
   class GlobalBindingScope
   {
   public:
-    GlobalBindingScope(EvalContext &context, StringView name, bool select_global);
+    GlobalBindingScope(EvalContext &context,
+                       StringView   name,
+                       bool         select_global);
     GlobalBindingScope(const GlobalBindingScope &) = delete;
-    GlobalBindingScope &operator=(const GlobalBindingScope &) = delete;
+    GlobalBindingScope &
+    operator=(const GlobalBindingScope &) = delete;
     ~GlobalBindingScope() throws;
 
   private:
@@ -1676,7 +1679,7 @@ public:
   run_captured_substitution(const Expression     *ast,
                             const String         &source,
                             Maybe<SourceLocation> call_site,
-                            const Word *redirect_word = nullptr) throws
+                            const Word           *redirect_word = nullptr) throws
       -> String;
   fn
   run_function_substitution(const Expression *ast,
@@ -1928,7 +1931,8 @@ protected:
                                 bool should_test_joined) wontthrow -> bool;
 
   fn
-  record_confined_write(StringView name, bool is_array_write) throws -> void;
+  record_confined_write(StringView name, bool is_array_write) throws
+      -> void;
   fn
   restore_confined_array(local_binding &binding) throws -> void;
 
@@ -1940,7 +1944,8 @@ protected:
   fn
   read_literal_array_element(StringView name, StringView subscript) const throws -> Maybe<String>;
   fn
-  resolve_negative_array_index(StringView name, i64 offset) const throws -> i64;
+  resolve_negative_array_index(StringView name, i64 offset) const throws
+      -> i64;
 
   fn
   apply_indirect_or_name_listing(StringView body) throws -> String;

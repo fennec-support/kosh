@@ -1245,17 +1245,17 @@ CaseClause::evaluate_impl(EvalContext &cxt, root_evaluation_mode) const throws -
 
   extglob_mode extglob{};
   glob_charset charset{};
-  bool is_case_insensitive = false;
-  let folded_subject = String{heap_allocator()};
-  let const do_refresh_matching = [&] {
-    extglob = cxt.get_extglob_mode();
+  bool         is_case_insensitive = false;
+  let          folded_subject      = String{heap_allocator()};
+  let const    do_refresh_matching = [&] {
+    extglob                = cxt.get_extglob_mode();
     let const next_charset = cxt.get_glob_charset_for(subject.view());
     let const should_fold = cxt.is_shopt_enabled(shopt_option_id::Nocasematch);
     if (should_fold && (!is_case_insensitive || next_charset != charset)) {
       folded_subject = utils::lowercase_for_glob(subject.view(), next_charset,
-                                                heap_allocator());
+                                                    heap_allocator());
     }
-    charset = next_charset;
+    charset             = next_charset;
     is_case_insensitive = should_fold;
   };
 
@@ -1640,7 +1640,8 @@ CoprocCommand::analyze(AnalysisContext &actx, bool is_unconditional) const throw
   }
 
   let const pid_name = m_name + "_PID";
-  let const is_definite = is_unconditional && !actx.effects.has_seen_runtime_definer;
+  let const is_definite =
+      is_unconditional && !actx.effects.has_seen_runtime_definer;
   for (let const name : {m_name, pid_name.view()}) {
     actx.constant_variables.erase(name);
     actx.note_variable_assignment(name, source_location(), is_definite);

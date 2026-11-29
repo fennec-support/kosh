@@ -264,11 +264,11 @@ parse_smart_report(StringView report,
 }
 
 fn
-read_smart_rows(EvalContext                             &cxt,
+read_smart_rows(EvalContext                                     &cxt,
                 const ArrayList<const os::mounted_filesystem *> &filesystems,
-                const ArrayList<String> &operands,
+                const ArrayList<String>                         &operands,
                 const ArrayList<usize> &operand_indices,
-                Allocator allocator) throws -> ArrayList<smart_row>
+                Allocator               allocator) throws -> ArrayList<smart_row>
 {
   constexpr u64 SMART_TIMEOUT_NANOSECONDS = 10'000'000'000;
 
@@ -281,12 +281,14 @@ read_smart_rows(EvalContext                             &cxt,
           : resolve_util_program(cxt, platform_tools.smart_fallback_program);
 
   for (usize i = 0; i < filesystems.count(); i++) {
-    let const &filesystem = *filesystems[i];
-    let const operand = operands.is_empty() ? StringView{} : operands[operand_indices[i]].view();
-    let const is_device_operand = operand.starts_with("/dev/");
-    let const device = is_device_operand ? operand : filesystem.source.view();
-    let  row     = smart_row{};
-    bool has_row = false;
+    let const &filesystem        = *filesystems[i];
+    let const  operand           = operands.is_empty()
+                                       ? StringView{}
+                                       : operands[operand_indices[i]].view();
+    let const  is_device_operand = operand.starts_with("/dev/");
+    let const  device  = is_device_operand ? operand : filesystem.source.view();
+    let        row     = smart_row{};
+    bool       has_row = false;
 
     if (smartctl.has_value() && device.starts_with("/dev/")) {
       let arguments = ArrayList<String>{allocator};
@@ -305,7 +307,8 @@ read_smart_rows(EvalContext                             &cxt,
       let arguments = ArrayList<String>{allocator};
 
       arguments.push_managed(platform_tools.smart_fallback_subcommand);
-      arguments.push_managed(is_device_operand ? operand : filesystem.target.view());
+      arguments.push_managed(is_device_operand ? operand
+                                               : filesystem.target.view());
 
       let const report = capture_util_program_output(
           *smart_fallback, steal(arguments), SMART_TIMEOUT_NANOSECONDS);
@@ -346,20 +349,21 @@ EvilDisk::execute(const ExecContext               &ec,
   let const should_color = koshkit_should_color();
   let const allocator    = cxt.scratch_allocator();
 
-  let mounts = os::mounted_filesystems();
-  let filesystems = ArrayList<const os::mounted_filesystem *>{allocator};
+  let mounts          = os::mounted_filesystems();
+  let filesystems     = ArrayList<const os::mounted_filesystem *>{allocator};
   let operand_indices = ArrayList<usize>{allocator};
-  i32 status = 0;
+  i32 status          = 0;
 
   if (operands.is_empty()) {
     mounts.sort([](const os::mounted_filesystem &left,
-                        const os::mounted_filesystem &right) {
+                   const os::mounted_filesystem &right) {
       if (left.target != right.target) return left.target < right.target;
 
       return left.source < right.source;
     });
     filesystems.reserve(mounts.count());
-    for (let const &mount : mounts) filesystems.push(&mount);
+    for (let const &mount : mounts)
+      filesystems.push(&mount);
   } else {
     filesystems.reserve(operands.count());
 
@@ -369,10 +373,12 @@ EvilDisk::execute(const ExecContext               &ec,
       if (!index.has_value()) {
         os::filesystem_status filesystem{};
         if (!os::stat_filesystem(operands[i].view(), filesystem)) {
-          KOSHKIT_REPORT_PATH_ERROR_AT(operand_locations[i], "read", operands[i]);
+          KOSHKIT_REPORT_PATH_ERROR_AT(operand_locations[i], "read",
+                                       operands[i]);
         } else {
           report_soft_koshkit_error(ec, cxt, operand_locations[i],
-                                    "Cannot resolve filesystem for '" + operands[i] + "'");
+                                    "Cannot resolve filesystem for '" +
+                                        operands[i] + "'");
         }
         status = 1;
         continue;
@@ -398,8 +404,10 @@ EvilDisk::execute(const ExecContext               &ec,
   for (usize filesystem_index = 0; filesystem_index < filesystems.count();
        filesystem_index++)
   {
-    let const &mounted = *filesystems[filesystem_index];
-    let const &path = operands.is_empty() ? mounted.target : operands[operand_indices[filesystem_index]];
+    let const            &mounted = *filesystems[filesystem_index];
+    let const            &path    = operands.is_empty()
+                                        ? mounted.target
+                                        : operands[operand_indices[filesystem_index]];
     os::filesystem_status filesystem{};
 
     if (!os::stat_filesystem(path.view(), filesystem)) {
@@ -408,9 +416,10 @@ EvilDisk::execute(const ExecContext               &ec,
         continue;
       }
 
-      let const location = operands.is_empty()
-                               ? ec.source_location()
-                               : operand_locations[operand_indices[filesystem_index]];
+      let const location =
+          operands.is_empty()
+              ? ec.source_location()
+              : operand_locations[operand_indices[filesystem_index]];
 
       KOSHKIT_REPORT_PATH_ERROR_AT(location, "read", path);
       status = 1;
@@ -618,14 +627,14 @@ EvilDisk::execute(const ExecContext               &ec,
     static constexpr StaticStringSet SUPPORTED_TYPES{SUPPORTED_TYPE_KEYS};
 
     for (let const *mount : filesystems) {
-      let const &filesystem = *mount;
-      let status               = filesystem_integrity_display::Unsupported;
-      let read_count           = String{allocator, "-"};
-      let write_count          = String{allocator, "-"};
-      let flush_count          = String{allocator, "-"};
-      let corruption_count     = String{allocator, "-"};
-      let generation_count     = String{allocator, "-"};
-      let recorded_error_count = String{allocator, "-"};
+      let const &filesystem       = *mount;
+      let        status           = filesystem_integrity_display::Unsupported;
+      let        read_count       = String{allocator, "-"};
+      let        write_count      = String{allocator, "-"};
+      let        flush_count      = String{allocator, "-"};
+      let        corruption_count = String{allocator, "-"};
+      let        generation_count = String{allocator, "-"};
+      let        recorded_error_count = String{allocator, "-"};
 
       if (let const evidence =
               os::read_filesystem_integrity_evidence(filesystem);
@@ -691,8 +700,8 @@ EvilDisk::execute(const ExecContext               &ec,
   }
 
   if (FLAG_EVILDISK_ALL.is_enabled()) {
-    let const smart_rows = read_smart_rows(cxt, filesystems, operands,
-                                           operand_indices, allocator);
+    let const smart_rows =
+        read_smart_rows(cxt, filesystems, operands, operand_indices, allocator);
 
     if (smart_rows.is_empty()) {
       unavailable_sections.push("SMART data");

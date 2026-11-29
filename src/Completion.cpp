@@ -574,7 +574,8 @@ collect_command_names(StringView                   token,
           : ProgramResolver::ValidationScope::Prefix);
 
   if (is_glob_token) {
-    for (let const &entry : path_names) do_add_path(entry.view());
+    for (let const &entry : path_names)
+      do_add_path(entry.view());
   } else if (!token.is_empty() || collector.wants_empty_token_listing()) {
     for (let const &path_name : path_names)
       if (utils::smart_case_prefix_matches(path_name.view(),
@@ -1579,8 +1580,8 @@ scan_editor_paths(editor_path_search &search,
                        os::file_type_letter(status.mode) == 'd';
         search.directory.truncate(original_length);
       }
-      let const id       = static_cast<u32>(search.entries.count());
-      bool needs_quoting = !search.is_raw &&
+      let const id            = static_cast<u32>(search.entries.count());
+      bool      needs_quoting = !search.is_raw &&
                            (search.entries[search.directory_id].needs_quoting ||
                             path_candidate_needs_quoting(name));
 #if K_PLATFORM_IS K_WIN32
@@ -2003,17 +2004,19 @@ complete_variable(StringView                   token,
     defer { HIGHLIGHT_ARENA.release(mark); };
 
     let const do_scan = [&](usize begin, usize end) {
-      unused(scan_highlight_range(text_before_token, begin, end, context,
-                                  spans, assigned_names, function_names));
+      unused(scan_highlight_range(text_before_token, begin, end, context, spans,
+                                  assigned_names, function_names));
     };
     let state = ShellLexicalState{completion_allocator()};
-    advance_shell_lexical_state(text_before_token, text_before_token.length, state);
+    advance_shell_lexical_state(text_before_token, text_before_token.length,
+                                state);
     usize begin = 0;
     for (let const &frame : state.frames) {
       if (frame.kind == shell_lexical_frame_kind::command ||
           frame.kind == shell_lexical_frame_kind::backtick)
       {
-        let const opener_length = frame.kind == shell_lexical_frame_kind::backtick ? 1U : 2U;
+        let const opener_length =
+            frame.kind == shell_lexical_frame_kind::backtick ? 1U : 2U;
         do_scan(begin, frame.body_start - opener_length);
         begin = frame.body_start;
       }
@@ -2484,15 +2487,15 @@ complete(StringView                   source_line,
   let const &decoded_token             = preparation.decoded_token;
   let const &is_quote_closed_after_token =
       preparation.is_quote_closed_after_token;
-  let const &has_open_quote           = preparation.has_open_quote;
-  let const decoded_text = decoded_token.text.view();
-  let const open_quote_content_token =
+  let const &has_open_quote = preparation.has_open_quote;
+  let const  decoded_text   = decoded_token.text.view();
+  let const  open_quote_content_token =
       has_open_quote
-          ? decoded_text.substring(decoded_token.open_quote_decoded_start)
-          : decoded_text;
+           ? decoded_text.substring(decoded_token.open_quote_decoded_start)
+           : decoded_text;
   let const stage_token = decoded_token.has_shell_syntax ? decoded_text : token;
 
-  let const &is_glob_token            = preparation.is_glob_token;
+  let const &is_glob_token = preparation.is_glob_token;
   let const &is_leading_variable_active =
       preparation.is_leading_variable_active;
   let const &is_leading_tilde_active = preparation.is_leading_tilde_active;
@@ -2685,16 +2688,16 @@ complete(StringView                   source_line,
       should_ignore_common_prefix_case =
           !basename.is_empty() && (!os::IS_FILESYSTEM_CASE_SENSITIVE ||
                                    !utils::token_has_uppercase(basename));
-      is_tier_ranked = true;
-      candidates     = is_directory_change_command
-                           ? collect_directory_change_operand(
-                                 token, base_directory, context, decoded_token,
-                                 CommandListCollector{},
-                                 utils::directory_validation::Cached, paths)
-                                 .take()
-                           : complete_filesystem(
-                                 token, base_directory, context, &decoded_token,
-                                 file_name_text_mode, filesystem_filter, paths);
+      is_tier_ranked                      = true;
+      candidates                          = is_directory_change_command
+                                                ? collect_directory_change_operand(
+                             token, base_directory, context, decoded_token,
+                             CommandListCollector{},
+                             utils::directory_validation::Cached, paths)
+                             .take()
+                                                : complete_filesystem(
+                             token, base_directory, context, &decoded_token,
+                             file_name_text_mode, filesystem_filter, paths);
       should_close_generated_prefix_quote = decoded_token.quote_character == 0;
       is_path_completion                  = true;
     } else if (!decoded_token.text.is_empty()) {
@@ -2901,27 +2904,24 @@ complete(StringView                   source_line,
       ghost_candidate_count > 0 ? ghost_candidate_count : candidates.count();
 
   return completion_result{
-      .candidates                    = steal(candidates),
-      .descriptions                  = steal(descriptions),
-      .longest_common_prefix         = steal(longest_common_prefix),
-      .candidate_count               = candidate_count,
-      .source_candidate_scan_count   = source_candidate_scan_count,
-      .materialized_candidate_count  = materialized_candidate_count,
-      .token_start                   = token_start + completion_offset,
-      .token_end                     =
-          replacement_token_end + completion_offset,
-      .preview_paths                 = steal(preview_paths),
-      .is_command_position           = is_command,
-      .is_tier_ranked                 = is_tier_ranked,
-      .is_space_suppressed           =
-          do_has_spec_option(completion_option::NoSpace),
-      .is_spec_completion            = is_spec_candidates,
-      .is_initial_insert             = is_initial_insert,
-      .can_search_paths              = is_for_listing && has_path_separator,
-      .is_path_completion            =
-          is_path_completion ||
-          (is_spec_candidates &&
-           do_has_spec_option(completion_option::FileNames)),
+      .candidates                   = steal(candidates),
+      .descriptions                 = steal(descriptions),
+      .longest_common_prefix        = steal(longest_common_prefix),
+      .candidate_count              = candidate_count,
+      .source_candidate_scan_count  = source_candidate_scan_count,
+      .materialized_candidate_count = materialized_candidate_count,
+      .token_start                  = token_start + completion_offset,
+      .token_end                    = replacement_token_end + completion_offset,
+      .preview_paths                = steal(preview_paths),
+      .is_command_position          = is_command,
+      .is_tier_ranked               = is_tier_ranked,
+      .is_space_suppressed = do_has_spec_option(completion_option::NoSpace),
+      .is_spec_completion  = is_spec_candidates,
+      .is_initial_insert   = is_initial_insert,
+      .can_search_paths    = is_for_listing && has_path_separator,
+      .is_path_completion  = is_path_completion ||
+                            (is_spec_candidates &&
+                             do_has_spec_option(completion_option::FileNames)),
   };
 }
 

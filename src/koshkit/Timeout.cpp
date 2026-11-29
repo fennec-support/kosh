@@ -507,7 +507,8 @@ Timeout::execute(const ExecContext               &ec,
   }
 
   return leader_exited_before_deadline
-             ? status : timeout_expiration_status(status, timeout_signal);
+             ? status
+             : timeout_expiration_status(status, timeout_signal);
 }
 
 } /* namespace koshka::koshkit */

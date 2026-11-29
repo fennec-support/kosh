@@ -731,7 +731,8 @@ Parser::record_caught_error(const ErrorWithLocation &error) throws
 }
 
 cold fn
-Parser::reached_error_limit(const SourceLocation &location) throws -> bool
+Parser::reached_error_limit(const SourceLocation &location) throws
+    -> bool
 {
   if (m_recorded_error_count < MAX_RECOVERED_ERROR_COUNT) return false;
 
@@ -1845,7 +1846,7 @@ Parser::try_parse_descriptor_prefixed_redirection(
   {
     let const allocation_token =
         word_token->word().fd_allocation_name().has_value() ? word_token
-                                                           : nullptr;
+                                                            : nullptr;
     i32 fd = -1;
 
     if (allocation_token == nullptr) {

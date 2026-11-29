@@ -319,8 +319,9 @@ pure fn
 skip_backtick_run(StringView source, usize position) wontthrow -> usize;
 
 pure fn
-scan_arithmetic_end(StringView source, usize body_position,
-                    char closing_byte) wontthrow -> Maybe<usize>;
+scan_arithmetic_end(StringView source,
+                    usize      body_position,
+                    char       closing_byte) wontthrow -> Maybe<usize>;
 
 fn
 scan_balanced_shell_region(

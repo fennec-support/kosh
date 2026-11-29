@@ -848,11 +848,12 @@ render_tree(const ArrayList<du_tree_node> &nodes,
       size_width = rendered_size.length();
     rendered_sizes.push(steal(rendered_size));
   };
-  for (let index : sorted_roots) do_format_size(index);
-  for (let index : child_order) do_format_size(index);
+  for (let index : sorted_roots)
+    do_format_size(index);
+  for (let index : child_order)
+    do_format_size(index);
 
   let const should_color = request.should_color;
-
 
   let output  = String{allocator};
   let prefix  = String{allocator};
@@ -916,7 +917,8 @@ render_tree(const ArrayList<du_tree_node> &nodes,
       prefix.truncate(cursor.prefix_length);
 
       let const child_count = nodes[child_index].child_count;
-      do_append_line(child_index, sorted_roots.count() + parent.first_child + position,
+      do_append_line(child_index,
+                     sorted_roots.count() + parent.first_child + position,
                      is_last ? "└─" : "├─", child_count != 0);
       if (child_count == 0) continue;
 
@@ -945,7 +947,8 @@ print_tree_report(const du_tree_request &request,
 
   usize kept_count = nodes.count();
   if (request.row_limit != 0) {
-    kept_count = keep_largest_tree_nodes(nodes, root_indices, request.row_limit, allocator);
+    kept_count = keep_largest_tree_nodes(nodes, root_indices, request.row_limit,
+                                         allocator);
   } else {
     for (let &node : nodes)
       node.is_kept = true;
@@ -954,7 +957,8 @@ print_tree_report(const du_tree_request &request,
   /* at this point: build_tree_nodes() succeeded, and is_kept is set on every
      node to render: all nodes when row_limit is 0, or the roots and the
      largest rows with their ancestors. */
-  order_tree_children(nodes, child_order, kept_count - root_indices.count(), allocator);
+  order_tree_children(nodes, child_order, kept_count - root_indices.count(),
+                      allocator);
 
   let root_keys = ArrayList<du_tree_order_key>{allocator};
 

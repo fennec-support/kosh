@@ -120,10 +120,9 @@ complete(StringView                   line,
          const ArrayList<StringView> *extra_command_names            = nullptr,
          bool            should_complete_external_arguments_in_posix = false,
          completion_mode mode = completion_mode::Ghost,
-         const ArrayList<StringView> *extra_variable_names =
-             nullptr,
-         bool should_collect_preview_paths = false,
-         completion_origin origin = completion_origin::Other) throws
+         const ArrayList<StringView> *extra_variable_names         = nullptr,
+         bool                         should_collect_preview_paths = false,
+         completion_origin            origin = completion_origin::Other) throws
     -> completion_result;
 
 fn
@@ -149,37 +148,38 @@ struct editor_path_rank_block
 
 struct editor_path_search
 {
-  ArrayList<u32>                directories{heap_allocator()};
-  ArrayList<editor_path_entry>  entries{heap_allocator()};
-  ArrayList<u32>                matches{heap_allocator()};
+  ArrayList<u32>                    directories{heap_allocator()};
+  ArrayList<editor_path_entry>      entries{heap_allocator()};
+  ArrayList<u32>                    matches{heap_allocator()};
   ArrayList<editor_path_rank_block> rank_blocks{heap_allocator()};
-  String                       basenames{heap_allocator()};
-  String                       root{heap_allocator()};
-  String                       directory{heap_allocator()};
-  String                       query{heap_allocator()};
-  String                       relative{heap_allocator()};
-  String                       candidate{heap_allocator()};
-  String                       comparison{heap_allocator()};
-  ArrayList<u32>                ancestry{heap_allocator()};
-  os::DirectoryCursor          children;
-  usize                        raw_directory_length{0};
-  usize                        directory_length{0};
-  usize                        next_directory_index{0};
-  usize                        scanned_count{0};
-  usize                        heap_first{0};
-  usize                        heap_count{0};
-  u32                          directory_id{0};
-  u8                           best_tier{2};
-  bool                         is_sorting{false};
-  bool                         is_raw{false};
+  String                            basenames{heap_allocator()};
+  String                            root{heap_allocator()};
+  String                            directory{heap_allocator()};
+  String                            query{heap_allocator()};
+  String                            relative{heap_allocator()};
+  String                            candidate{heap_allocator()};
+  String                            comparison{heap_allocator()};
+  ArrayList<u32>                    ancestry{heap_allocator()};
+  os::DirectoryCursor               children;
+  usize                             raw_directory_length{0};
+  usize                             directory_length{0};
+  usize                             next_directory_index{0};
+  usize                             scanned_count{0};
+  usize                             heap_first{0};
+  usize                             heap_count{0};
+  u32                               directory_id{0};
+  u8                                best_tier{2};
+  bool                              is_sorting{false};
+  bool                              is_raw{false};
 };
 
 fn
-editor_path_row_id(const editor_path_search &search, usize row) wontthrow
-    -> u32;
+editor_path_row_id(const editor_path_search &search, usize row)
+    wontthrow -> u32;
 fn
-editor_path_row_of(const editor_path_search &search, u32 id, usize previous_row)
-    wontthrow -> usize;
+editor_path_row_of(const editor_path_search &search,
+                   u32                       id,
+                   usize                     previous_row) wontthrow -> usize;
 fn
 editor_path_row_name(editor_path_search &search, usize row) throws
     -> const char *;
@@ -192,8 +192,10 @@ search_editor_path(StringView          token,
                    editor_path_search &search) throws -> bool;
 
 fn
-search_raw_editor_paths(StringView token, usize root_length,
-                        EvalContext &context, const Path &base_directory,
+search_raw_editor_paths(StringView          token,
+                        usize               root_length,
+                        EvalContext        &context,
+                        const Path         &base_directory,
                         editor_path_search &search) throws -> bool;
 
 fn

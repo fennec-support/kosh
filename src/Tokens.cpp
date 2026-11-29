@@ -117,8 +117,8 @@ WordSegment::set_exact_constant_arithmetic_text(StringView text,
 {
   if (cache_arena == nullptr) return;
 
-  let &cache = get_eval_cache(cache_arena);
-  let const copy = text.clone_to(bump_allocator(*cache_arena));
+  let      &cache               = get_eval_cache(cache_arena);
+  let const copy                = text.clone_to(bump_allocator(*cache_arena));
   cache.arithmetic_lifetime     = cache_arena->register_lifetime();
   cache.exact_constant_text     = copy;
   cache.has_exact_constant_text = true;
@@ -580,7 +580,8 @@ Word::is_all_ascii_digits() const wontthrow -> bool
 
   for (let const &segment : segments) {
     if (segment.kind != WordSegment::Kind::UnquotedText ||
-        segment.is_in_double_quotes) return false;
+        segment.is_in_double_quotes)
+      return false;
 
     if (segment.text.count() == 0) continue;
 
@@ -599,7 +600,8 @@ Word::get_fd_allocation_target() const wontthrow -> Maybe<fd_allocation_target>
   let const &segment = segments[0];
 
   if (segment.kind != WordSegment::Kind::UnquotedText ||
-      segment.is_in_double_quotes) return None;
+      segment.is_in_double_quotes)
+    return None;
 
   let const text = segment.text.view();
 
@@ -716,7 +718,7 @@ append_subscript_segment_source(const WordSegment &segment,
 
 static fn
 array_element_assignment_split(const ArrayList<WordSegment> &segments,
-                               bool has_locale_translation_quote,
+                               bool      has_locale_translation_quote,
                                Allocator allocator) throws
     -> Maybe<word_assignment_split>
 {
@@ -746,8 +748,7 @@ array_element_assignment_split(const ArrayList<WordSegment> &segments,
     let const &segment = segments[i];
 
     if (!segment_holds_literal_text(segment.kind)) {
-      if (!append_subscript_segment_source(segment, key))
-        return koshka::None;
+      if (!append_subscript_segment_source(segment, key)) return koshka::None;
       continue;
     }
 
@@ -781,8 +782,7 @@ array_element_assignment_split(const ArrayList<WordSegment> &segments,
     value.has_locale_translation_quote = has_locale_translation_quote;
     if (value_start < after.length || i + 1 == segments.count()) {
       value.segments.push(WordSegment{
-          segment.kind,
-          SegmentText{allocator, after.substring(value_start)},
+          segment.kind, SegmentText{allocator, after.substring(value_start)},
           segment.is_in_double_quotes != 0
       });
     }
@@ -857,8 +857,8 @@ Word::get_assignment_split(Allocator allocator) const throws
 
   if (!equals_position.has_value()) {
     if (first.text.find_character('[').has_value())
-      return array_element_assignment_split(segments, has_locale_translation_quote,
-                                            allocator);
+      return array_element_assignment_split(
+          segments, has_locale_translation_quote, allocator);
 
     return koshka::None;
   }

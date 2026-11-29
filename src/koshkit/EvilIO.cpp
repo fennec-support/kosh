@@ -78,8 +78,9 @@ namespace {
 fn
 format_io_bytes(u64 byte_count, Allocator allocator) throws -> String
 {
-  return FLAG_EVILIO_HUMAN.is_enabled() ? format_human_size(byte_count, allocator)
-                                       : String::from(byte_count, allocator);
+  return FLAG_EVILIO_HUMAN.is_enabled()
+             ? format_human_size(byte_count, allocator)
+             : String::from(byte_count, allocator);
 }
 
 enum class evilio_sort_key : u8
@@ -559,8 +560,7 @@ append_process_io_rate_report(String                  &output,
     let const &row  = rows[index];
     let const  pid  = String::from(row.pid, allocator);
     let const  read = format_io_bytes(row.status.read_byte_count, allocator);
-    let const  write =
-        format_io_bytes(row.status.written_byte_count, allocator);
+    let const write = format_io_bytes(row.status.written_byte_count, allocator);
     let const read_operations =
         row.status.has_operation_counts
             ? String::from(row.status.read_operation_count, allocator)
@@ -1365,8 +1365,7 @@ append_process_io_report(String                  &output,
   add_metric_row(summary_table, "Visible processes",
                  String::from(rows.count(), allocator), allocator);
   add_metric_row(summary_table, "Total bytes read",
-                 format_io_bytes(totals.read_byte_count, allocator),
-                 allocator);
+                 format_io_bytes(totals.read_byte_count, allocator), allocator);
   add_metric_row(summary_table, "Total bytes written",
                  format_io_bytes(totals.written_byte_count, allocator),
                  allocator);
@@ -1688,7 +1687,8 @@ EvilIO::execute(const ExecContext               &ec,
   }
 
   let const idle_mode = selected_pid.has_value() || FLAG_EVILIO_PS.is_enabled()
-                            ? evilio_idle_mode::Include : evilio_idle_mode::Omit;
+                            ? evilio_idle_mode::Include
+                            : evilio_idle_mode::Omit;
   if (FLAG_EVILIO_CUMULATIVE.is_enabled() && should_show_processes) {
     let const before_rows = read_process_io_rows(allocator, selected_pid,
                                                  evilio_idle_mode::Include);
@@ -1710,7 +1710,7 @@ EvilIO::execute(const ExecContext               &ec,
   }
 
   if (should_show_processes) {
-    let       rows = read_process_io_rows(allocator, selected_pid, idle_mode);
+    let rows = read_process_io_rows(allocator, selected_pid, idle_mode);
     ProcessIOTotals totals;
 
     for (let const &row : rows)
@@ -1886,8 +1886,7 @@ EvilIO::execute(const ExecContext               &ec,
         let const value_byte_count = do_kib_to_byte_count(value_kib);
 
         add_metric_row(memory_table, name,
-                       format_io_bytes(value_byte_count, allocator),
-                       allocator);
+                       format_io_bytes(value_byte_count, allocator), allocator);
       };
 
       do_add_memory_size("Buffer memory", os::memory_status_field::Buffers,

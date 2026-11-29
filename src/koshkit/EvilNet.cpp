@@ -453,8 +453,8 @@ append_tcp_report(String            &output,
         case os::tcp_statistics_field::PassiveOpens:
         case os::tcp_statistics_field::CurrentEstablished:
         case os::tcp_statistics_field::ReceivedSegments:
-        case os::tcp_statistics_field::SentSegments: continue;
-        default: break;
+        case os::tcp_statistics_field::SentSegments:       continue;
+        default:                                           break;
         }
       }
 

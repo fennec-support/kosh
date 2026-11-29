@@ -546,8 +546,9 @@ scan_parameter_expansion(StringView          source,
 }
 
 pure fn
-scan_arithmetic_end(StringView source, usize body_position,
-                    char closing_byte) wontthrow -> Maybe<usize>
+scan_arithmetic_end(StringView source,
+                    usize      body_position,
+                    char       closing_byte) wontthrow -> Maybe<usize>
 {
   let const opening_byte = closing_byte == ')' ? '(' : '[';
   usize     depth        = 0;
@@ -599,9 +600,9 @@ scan_balanced_shell_region(StringView          source,
 
   let const has_shell_commands =
       closing_byte == ')' ||
-      (position < source.length && (is_whitespace(source[position]) ||
-                                    source[position] == '\n' ||
-                                    source[position] == '|'));
+      (position < source.length &&
+       (is_whitespace(source[position]) || source[position] == '\n' ||
+        source[position] == '|'));
   if (closing_byte == ')' && position > 0 && position < source.length &&
       source[position - 1] == '(' && source[position] == '(' &&
       (rules.has_ansi_c_quotes ||
@@ -691,9 +692,9 @@ scan_balanced_shell_region(StringView          source,
       let const end = scan_arithmetic_end(source, position, ']');
 
       if (end.has_value() && *end < source.length &&
-          (source[*end] == '=' || (source[*end] == '+' &&
-                                   *end + 1 < source.length &&
-                                   source[*end + 1] == '=')))
+          (source[*end] == '=' ||
+           (source[*end] == '+' && *end + 1 < source.length &&
+            source[*end + 1] == '=')))
       {
         position            = *end;
         previous_byte       = ']';
@@ -853,9 +854,9 @@ scan_balanced_shell_region(StringView          source,
     case '>':
     case '<':
       if (position < source.length && source[position] == '(') {
-        let const end = scan_balanced_shell_region(
-            source, position + 1, ')', nesting_depth + 1, was_nesting_too_deep,
-            rules);
+        let const end = scan_balanced_shell_region(source, position + 1, ')',
+                                                   nesting_depth + 1,
+                                                   was_nesting_too_deep, rules);
         if (!end.has_value()) return None;
         position            = *end;
         previous_byte       = ')';

@@ -255,30 +255,35 @@ EvalContext::restore_temporary_shell_variable(
 }
 
 fn
-EvalContext::record_confined_write(StringView name, bool is_array_write) throws -> void
+EvalContext::record_confined_write(StringView name,
+                                   bool       is_array_write) throws -> void
 {
   let &store = environment_store();
-  let &log = store.confined_write_log();
+  let &log   = store.confined_write_log();
   for (usize i = log.count(); i > store.confined_write_mark(); i--) {
     let const &entry = log[i - 1];
     if (entry.scalar.name.view() == name &&
-        (!is_array_write || entry.has_array_binding)) {
+        (!is_array_write || entry.has_array_binding))
+    {
       return;
     }
   }
 
-  let const previous = variable_store().shell_variables().find(name);
+  let const previous     = variable_store().shell_variables().find(name);
   let const was_exported = is_exported(name);
-  let saved = confined_write_entry{
-      {String{heap_allocator(), name},
-       previous.has_value() ? Maybe<String>{previous->clone_to(heap_allocator())}
-                            : Maybe<String>{},
-       special_variable_definition_location(name)},
+  let       saved        = confined_write_entry{
+                   {String{heap_allocator(), name},
+                    previous.has_value()
+                        ? Maybe<String>{previous->clone_to(heap_allocator())}
+                        : Maybe<String>{},
+                    special_variable_definition_location(name)},
       was_exported ? os::get_environment_variable(name) : Maybe<String>{},
-      was_exported, variable_store().is_field_separators_unset(),
+      was_exported,
+      variable_store().is_field_separators_unset(),
       runtime_state().was_glob_ignore_assigned(),
       name == "GLOBIGNORE" && is_shopt_enabled(shopt_option_id::Dotglob),
-      is_array_write};
+      is_array_write
+  };
 
   log.reserve(log.count() + 1);
   if (is_array_write)
@@ -299,12 +304,14 @@ EvalContext::begin_confined_variable_writes() wontthrow -> usize
   environment_store().confined_write_depth()++;
 
   let const previous = environment_store().confined_write_mark();
-  environment_store().confined_write_mark() = environment_store().confined_write_log().count();
+  environment_store().confined_write_mark() =
+      environment_store().confined_write_log().count();
   return previous;
 }
 
 fn
-EvalContext::rollback_confined_variable_writes(usize previous_mark) wontthrow -> void
+EvalContext::rollback_confined_variable_writes(usize previous_mark) wontthrow
+    -> void
 {
   ASSERT(environment_store().confined_write_depth() > 0);
   environment_store().confined_write_depth()--;
@@ -315,9 +322,9 @@ EvalContext::rollback_confined_variable_writes(usize previous_mark) wontthrow ->
 
   while (environment_store().confined_write_log().count() > mark) {
     try {
-      let const &entry = environment_store().confined_write_log().back();
+      let const &entry  = environment_store().confined_write_log().back();
       let const &scalar = entry.scalar;
-      let const name = scalar.name.view();
+      let const  name   = scalar.name.view();
 
       if (entry.has_array_binding) {
         let &bindings = environment_store().confined_array_bindings();
@@ -338,7 +345,8 @@ EvalContext::rollback_confined_variable_writes(usize previous_mark) wontthrow ->
             scalar.previous_value.has_value() ? restored : " \t\n");
         if (entry.was_ifs_unset) variable_store().mark_field_separators_unset();
       } else if (name == "GLOBIGNORE") {
-        runtime_state().set_glob_ignore_assigned(entry.was_glob_ignore_assigned);
+        runtime_state().set_glob_ignore_assigned(
+            entry.was_glob_ignore_assigned);
         set_shopt_option(shopt_option_id::Dotglob, entry.was_dotglob_enabled);
       }
 
@@ -351,7 +359,8 @@ EvalContext::rollback_confined_variable_writes(usize previous_mark) wontthrow ->
 
       if (entry.was_exported) {
         if (entry.previous_environment.has_value())
-          os::set_environment_variable(name, entry.previous_environment->view());
+          os::set_environment_variable(name,
+                                       entry.previous_environment->view());
         else
           os::unset_environment_variable(name);
       }
@@ -736,8 +745,8 @@ EvalContext::assign_caller_binding_of_circular_nameref(
 }
 
 EvalContext::GlobalBindingScope::GlobalBindingScope(EvalContext &context,
-                                                   StringView   name,
-                                                   bool         select_global)
+                                                    StringView   name,
+                                                    bool         select_global)
     : m_context(context), m_name(name), m_frame_index(0)
 {
   if (!select_global) return;
@@ -755,7 +764,8 @@ EvalContext::GlobalBindingScope::GlobalBindingScope(EvalContext &context,
 }
 
 fn
-EvalContext::GlobalBindingScope::exchange(local_binding &binding) throws -> void
+EvalContext::GlobalBindingScope::exchange(local_binding &binding) throws
+    -> void
 {
   let visible = m_context.capture_variable_binding(m_name);
   m_context.restore_local_binding(binding);

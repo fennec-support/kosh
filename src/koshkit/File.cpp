@@ -1396,7 +1396,8 @@ File::execute(const ExecContext               &ec,
   let       default_samples       = ArrayList<String>{allocator};
   let       default_sample_errors = Bitset{allocator};
   let const should_batch_default_samples =
-      !FLAG_FILE_REGULAR_ONLY.is_enabled() && magic_rules.is_empty() && should_apply_default_tests;
+      !FLAG_FILE_REGULAR_ONLY.is_enabled() && magic_rules.is_empty() &&
+      should_apply_default_tests;
 
   if (should_batch_default_samples) {
     default_samples.reserve(operands.count());
@@ -1438,11 +1439,11 @@ File::execute(const ExecContext               &ec,
         let const &result           = content_results[index];
 
         if (result.error_number == 0) {
-          default_samples[operand_position] =
-              String{allocator,
-                     classify_file_content(StringView{
-                         probes[index].bytes, result.transferred_byte_count})
-                         .description};
+          default_samples[operand_position] = String{
+              allocator,
+              classify_file_content(StringView{probes[index].bytes,
+                                               result.transferred_byte_count})
+                  .description};
         } else {
           os::set_last_system_error(result.error_number);
           default_samples[operand_position] = os::last_system_error_message();
@@ -1465,8 +1466,9 @@ File::execute(const ExecContext               &ec,
         continue;
       }
 
-      let const descriptor = os::open_file_descriptor(
-          operands[operand_position].view(), os::file_open_mode::ReadNonblocking);
+      let const descriptor =
+          os::open_file_descriptor(operands[operand_position].view(),
+                                   os::file_open_mode::ReadNonblocking);
 
       if (!descriptor.has_value()) {
         default_samples[operand_position] = os::last_system_error_message();
@@ -1477,8 +1479,9 @@ File::execute(const ExecContext               &ec,
       os::file_status opened_status{};
       let const has_status = os::stat_descriptor(*descriptor, opened_status);
       if (!has_status || os::file_type_letter(opened_status.mode) != '-') {
-        default_samples[operand_position] = has_status
-            ? String{allocator, "Not a regular file"} : os::last_system_error_message();
+        default_samples[operand_position] =
+            has_status ? String{allocator, "Not a regular file"}
+                       : os::last_system_error_message();
         default_sample_errors.set(operand_position);
         unused(os::close_fd(*descriptor));
         continue;
@@ -1668,8 +1671,8 @@ File::execute(const ExecContext               &ec,
           let const fallback_sample =
               sample.substring_of_length(0, FILE_CONTENT_SAMPLE_BYTE_COUNT);
 
-          custom_sample_descriptions[operand_position] =
-              String{allocator, classify_file_content(fallback_sample).description};
+          custom_sample_descriptions[operand_position] = String{
+              allocator, classify_file_content(fallback_sample).description};
         } else {
           custom_sample_descriptions[operand_position] =
               String{allocator, "data"};

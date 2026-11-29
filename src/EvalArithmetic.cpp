@@ -1815,7 +1815,8 @@ public:
 
     ASSERT(context != nullptr);
 
-    let const array_name = resolve_subscripted_array_name(*context, target.name);
+    let const array_name =
+        resolve_subscripted_array_name(*context, target.name);
     if (!context->has_array_base_value(array_name.view()))
       context->report_unset_reference(target.name);
     target.was_base_checked = true;
@@ -1825,7 +1826,8 @@ public:
     }
     if (utils::has_command_substitution(*target.subscript)) return;
     if (context->is_associative_array(array_name.view()) ||
-        array_name.view().find_character('[').has_value()) {
+        array_name.view().find_character('[').has_value())
+    {
       return;
     }
 

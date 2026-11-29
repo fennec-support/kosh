@@ -80,14 +80,15 @@ Ln::execute(const ExecContext               &ec,
       link = link_path.text();
     }
 
-    let link_target = target;
+    let         link_target = target;
     Maybe<Path> resolved_target;
     if (!FLAG_LN_SYMBOLIC.is_enabled() &&
         FLAG_LN_LOGICAL.position() > FLAG_LN_PHYSICAL.position())
     {
       resolved_target = os::canonical_path(Path{target});
       if (!resolved_target.has_value()) {
-        KOSHKIT_REPORT_PATH_ERROR_AT(operand_locations[i], "resolve", operands[i]);
+        KOSHKIT_REPORT_PATH_ERROR_AT(operand_locations[i], "resolve",
+                                     operands[i]);
         status = 1;
         continue;
       }

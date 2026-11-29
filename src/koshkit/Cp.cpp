@@ -389,7 +389,7 @@ copy_path(const ExecContext                &ec,
   let const has_destination = was_destination_present || is_destination_link;
   let const should_keep_destination =
       options.should_keep_existing && has_destination;
-  let const should_confirm = options.should_prompt && has_destination;
+  let const should_confirm       = options.should_prompt && has_destination;
   let const do_decline_overwrite = [&]() throws -> bool {
     if (!should_confirm) return false;
 
@@ -469,7 +469,7 @@ copy_path(const ExecContext                &ec,
     {
       let const source_absolute      = source_path.to_absolute();
       let const destination_absolute = destination_path.to_absolute();
-      let source_prefix = source_absolute.text().clone();
+      let       source_prefix        = source_absolute.text().clone();
 
       if (!os::is_directory_separator(source_prefix.back()))
         source_prefix.push(os::DIRECTORY_SEPARATOR);
@@ -689,10 +689,10 @@ copy_path(const ExecContext                &ec,
 
   let const did_destination_exist =
       was_destination_present && !is_destination_link;
-  let const force_mode =
-      is_destination_link  ? copy_force_mode::ReplaceDestinationLink
-      : options.should_force ? copy_force_mode::Force
-                             : copy_force_mode::Normal;
+  let const force_mode = is_destination_link
+                             ? copy_force_mode::ReplaceDestinationLink
+                         : options.should_force ? copy_force_mode::Force
+                                                : copy_force_mode::Normal;
   copy_file(ec, source, destination, options, force_mode, allocator);
 
   apply_copied_attributes(source_status, destination, options,

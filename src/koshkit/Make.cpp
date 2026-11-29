@@ -3465,8 +3465,8 @@ parse_makefile(EvalContext                     &cxt,
                const ArrayList<String>         &command_assignments,
                make_runtime_flags              &flags,
                String                          &makeflags,
-               StringView                       command_goals     = {},
-               StringView                       make_level = {}) throws -> Makefile
+               StringView                       command_goals = {},
+               StringView                       make_level    = {}) throws -> Makefile
 {
   Makefile mk{cxt.scratch_allocator()};
 
@@ -4354,7 +4354,7 @@ build_target(const ExecContext        &ec,
       options.should_ignore_errors || mk.ignored_targets.find(goal).has_value();
 
   os::file_status original_status{};
-  let const was_path_existing =
+  let const       was_path_existing =
       os::stat_path(automatic_target.view(), original_status);
   let const was_path_missing =
       !was_path_existing && os::last_system_error_is_missing_file();
@@ -5150,9 +5150,9 @@ Make::execute(const ExecContext               &ec,
   Maybe<Makefile> parsed_makefile;
 
   try {
-    parsed_makefile = parse_makefile(
-        cxt, make_sources, command_assignments, runtime_flags, makeflags,
-        command_goals.view(), make_level_text.view());
+    parsed_makefile =
+        parse_makefile(cxt, make_sources, command_assignments, runtime_flags,
+                       makeflags, command_goals.view(), make_level_text.view());
   } catch (const ErrorWithLocation &error) {
     for (let const &document : make_sources) {
       if (document.source_name_index != error.location().source_name_index)
@@ -5388,8 +5388,8 @@ collect_makefile_targets(EvalContext &cxt, const Path &makefile) throws
 
   make_runtime_flags flags;
   String             makeflags{cxt.scratch_allocator()};
-  let const mk = parse_makefile(cxt, sources, command_assignments, flags,
-                                makeflags);
+  let const          mk =
+      parse_makefile(cxt, sources, command_assignments, flags, makeflags);
 
   for (let const &rule : mk.rules) {
     let const name = rule.target.view();

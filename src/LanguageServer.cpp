@@ -2101,9 +2101,10 @@ Server::collect_rename_spans(const Document         &document,
   bool       is_heredoc_expanding = true;
   let const  source               = document.normalized_source.view();
   let const &records              = document.symbol_records;
-  let references = ArrayList<parameter_reference>{heap_allocator()};
+  let        references = ArrayList<parameter_reference>{heap_allocator()};
 
-  let const do_append_references = [&](highlight_role role) throws -> void {
+  let const do_append_references =
+      [&](highlight_role role) throws -> void {
     for (let const &reference : references) {
       if (source.substring_of_length(reference.start,
                                      reference.end - reference.start) == name)
@@ -3119,23 +3120,23 @@ Server::semantic_tokens(const JsonValue *id,
   if (document == nullptr) return send_result(id, "{\"data\":[]}");
   select_document_mood(*document);
 
-  let   response           = String{heap_allocator(), "{\"data\":["};
-  usize previous_line      = 0;
-  usize previous_byte      = 0;
-  bool  is_first           = true;
-  usize occurrence_index   = 0;
+  let   response         = String{heap_allocator(), "{\"data\":["};
+  usize previous_line    = 0;
+  usize previous_byte    = 0;
+  bool  is_first         = true;
+  usize occurrence_index = 0;
 
   visit_document_spans(
       *document,
       [&](usize line, usize line_start,
           const highlight_span &span) throws -> bool {
-        let const absolute_start = span.start;
-        let const absolute_end   = span.end;
-        let const delta_line     = line - previous_line;
+        let const absolute_start  = span.start;
+        let const absolute_end    = span.end;
+        let const delta_line      = line - previous_line;
         let const delta_character = document->encoded_length(
             delta_line == 0 ? previous_byte : line_start, absolute_start,
             m_client.encoding);
-        let const length          = document->encoded_length(
+        let const length = document->encoded_length(
             absolute_start, absolute_end, m_client.encoding);
 
         if (length == 0) return true;

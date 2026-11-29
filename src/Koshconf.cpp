@@ -358,7 +358,8 @@ resolve_koshconf_target(const Path &path) throws -> Path
 
   for (usize depth = 0; os::path_is_symbolic_link(target.view()); depth++) {
     if (depth == KOSHCONF_LINK_LIMIT) {
-      throw Error{"Too many symbolic links while resolving '" + path.text() + "'"};
+      throw Error{"Too many symbolic links while resolving '" + path.text() +
+                  "'"};
     }
     let const link = os::read_symlink(target.view(), heap_allocator());
 
@@ -427,8 +428,9 @@ reject_special_koshconf_target(const Path &target) throws -> void
 }
 
 fn
-read_existing_koshconf(const Path &target, bool is_before_replacement = false)
-    throws -> Maybe<String>
+read_existing_koshconf(const Path &target,
+                       bool        is_before_replacement = false) throws
+    -> Maybe<String>
 {
   let existing = target.read_entire_file();
   if (!existing.has_value() && !os::last_system_error_is_missing_file()) {
@@ -450,7 +452,8 @@ koshconf_line_end(StringView text) wontthrow -> StringView
 }
 
 fn
-replace_koshconf_target(const Path &target, StringView contents,
+replace_koshconf_target(const Path          &target,
+                        StringView           contents,
                         const Maybe<String> &existing) throws -> void
 {
   let       status = os::file_status{};
@@ -1408,7 +1411,8 @@ write_koshconf_file(const Path &path, StringView contents) throws
   defer { os::release_process_lock(lock); };
 
   reject_special_koshconf_target(target);
-  replace_koshconf_target(target, contents, read_existing_koshconf(target, true));
+  replace_koshconf_target(target, contents,
+                          read_existing_koshconf(target, true));
 }
 
 /* memory: the snapshot text from make_koshconf_snapshot(), the existing file
@@ -1427,15 +1431,15 @@ persist_koshconf_snapshot(const Path        &path,
 
   reject_special_koshconf_target(target);
 
-  let contents = make_koshconf_snapshot(cxt);
+  let       contents = make_koshconf_snapshot(cxt);
   let const existing = read_existing_koshconf(target);
-  let kept = String{heap_allocator()};
-  let text = existing.has_value() ? existing->view() : StringView{};
+  let       kept     = String{heap_allocator()};
+  let       text     = existing.has_value() ? existing->view() : StringView{};
   let const line_end = koshconf_line_end(text);
 
   if (line_end.count() == 2) {
     let snapshot = steal(contents);
-    contents = String{heap_allocator()};
+    contents     = String{heap_allocator()};
     for (usize position = 0; position < snapshot.count();) {
       contents += snapshot.view().next_line(position);
       contents += line_end;
@@ -1489,8 +1493,8 @@ persist_koshconf_setting(const Path             &path,
   reject_special_koshconf_target(target);
 
   let const existing = read_existing_koshconf(target);
-  let contents = String{heap_allocator()};
-  let text = existing.has_value() ? existing->view() : StringView{};
+  let       contents = String{heap_allocator()};
+  let       text     = existing.has_value() ? existing->view() : StringView{};
 
   if (text.starts_with(UTF8_BYTE_ORDER_MARK)) {
     contents += UTF8_BYTE_ORDER_MARK;

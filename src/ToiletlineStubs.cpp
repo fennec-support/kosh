@@ -259,7 +259,7 @@ scan_no_editor_history(const Path &path,
   if (state.loaded_path.view() != path.view())
     state.loaded_path = String{heap_allocator(), path.view()};
   state.branch_contents = steal(owned_contents);
-  let const contents = state.branch_contents.view();
+  let const contents    = state.branch_contents.view();
   state.record_byte_offsets.clear();
   state.durable_record_byte_offsets.clear();
   state.total_count                       = 0;
@@ -729,7 +729,8 @@ get_history_path() -> koshka::Maybe<koshka::Path>
            write_history_file_atomically(). the process lock on the history
            directory is held until return. */
 static fn
-write_history_locked(koshka::Maybe<usize> exit_limit) -> koshka::ErrorOr<koshka::ok>
+write_history_locked(koshka::Maybe<usize> exit_limit)
+    -> koshka::ErrorOr<koshka::ok>
 {
   let const path = get_history_path();
 
@@ -748,7 +749,8 @@ write_history_locked(koshka::Maybe<usize> exit_limit) -> koshka::ErrorOr<koshka:
     set_history_limit(*exit_limit);
     TRY(koshka::internal::load_no_editor_history(*path, true));
     if (*exit_limit == 0 || *exit_limit > state.entry_limit ||
-        state.total_count <= *exit_limit) return koshka::Success;
+        state.total_count <= *exit_limit)
+      return koshka::Success;
   } else {
     TRY(koshka::internal::ensure_no_editor_history_loaded(*path, true));
   }
@@ -758,7 +760,8 @@ write_history_locked(koshka::Maybe<usize> exit_limit) -> koshka::ErrorOr<koshka:
   let written         = String{koshka::heap_allocator()};
   let durable_offsets = koshka::ArrayList<usize>{koshka::heap_allocator()};
 
-  if (!exit_limit.has_value()) durable_offsets.reserve(state.record_byte_offsets.count());
+  if (!exit_limit.has_value())
+    durable_offsets.reserve(state.record_byte_offsets.count());
 
   for (usize index = 0; index < state.record_byte_offsets.count(); index++) {
     let const span = koshka::internal::get_history_record_span(state, index);
@@ -859,8 +862,8 @@ import_history(StringView contents) -> koshka::ErrorOr<koshka::ok>
     return koshka::Success;
   }
 
-  let const suffix = history_import_terminator(contents);
-  let records = String{koshka::heap_allocator()};
+  let const suffix  = history_import_terminator(contents);
+  let       records = String{koshka::heap_allocator()};
   if (!suffix.is_empty()) {
     records.reserve(contents.length + suffix.length);
     records.append(contents);

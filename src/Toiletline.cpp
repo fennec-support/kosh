@@ -101,8 +101,8 @@ tl_arena_realloc(opaque *pointer, usize length) -> opaque *
 #if defined KOSH_VENDORED_REGEX
 #define TL_REGEX_HEADER "../../vendor/regex/regex.h"
 #endif
-#define TL_ASSERT           GUARANTEE
-#define TL_STRING_MAX_LEN   65535
+#define TL_ASSERT         GUARANTEE
+#define TL_STRING_MAX_LEN 65535
 
 } /* namespace */
 
@@ -247,8 +247,8 @@ struct CompletionSession
            tl_completion *out,
            int            is_for_listing) -> int;
   fn
-  highlight(const char         *buffer,
-            tl_highlight       *out,
+  highlight(const char          *buffer,
+            tl_highlight        *out,
             koshka::EvalContext *highlight_context) -> int;
   fn
   validate_ghost(const char *entry) const -> int;
@@ -307,7 +307,7 @@ struct file_picker_session
 
 file_picker_session *FILE_PICKER = nullptr;
 
-using path_search_provider = koshka::completion::editor_path_search &(*)();
+using path_search_provider = koshka::completion::editor_path_search &(*) ();
 
 static fn
 get_session_path_search() -> koshka::completion::editor_path_search &
@@ -1415,9 +1415,9 @@ completion_path_parent(const char *candidate) -> const char *
     let const token     = StringView{candidate, strlen(candidate)};
     let const decoded   = utils::decode_shell_word(token, allocator);
     let const part      = split_path_token(decoded.text.view()).directory_part;
-    let parent = part.is_empty()
-                     ? String{allocator, "./"}
-                     : rebuild_shell_syntax_candidate(token, decoded, part);
+    let       parent    = part.is_empty()
+                              ? String{allocator, "./"}
+                              : rebuild_shell_syntax_candidate(token, decoded, part);
     if (!part.is_empty() && decoded.quote_character != 0)
       parent.push(decoded.quote_character);
     COMPLETION_SESSION.sibling_parent.clear();
@@ -1580,11 +1580,11 @@ CompletionSession::complete(const char    *buffer,
     if (completions.can_search_paths && completions.candidate_count == 0 &&
         tab_selector == koshka::tab_selector_mode::Interactive)
     {
-      let const end   = completions.token_end < byte_cursor
-                            ? completions.token_end
-                            : byte_cursor;
-      let const token = line.substring_of_length(completions.token_start,
-                                                 end - completions.token_start);
+      let const end         = completions.token_end < byte_cursor
+                                  ? completions.token_end
+                                  : byte_cursor;
+      let const token       = line.substring_of_length(completions.token_start,
+                                                       end - completions.token_start);
       out->can_search_paths = koshka::completion::editor_path_search_start(
                                   token, *context, *base_directory) != 0;
     }
@@ -1911,8 +1911,8 @@ kosh_completion_preview(const char *,
 }
 
 fn
-CompletionSession::highlight(const char         *buffer,
-                             tl_highlight       *out,
+CompletionSession::highlight(const char          *buffer,
+                             tl_highlight        *out,
                              koshka::EvalContext *highlight_context) -> int
 {
   if (highlight_context == nullptr || !is_highlight_color_enabled) {
@@ -1988,10 +1988,10 @@ CompletionSession::highlight(const char         *buffer,
       }
       highlighted_restarts.truncate(kept_restart_count);
 
-      let const *restart = kept_restart_count > 0
-                               ? &highlighted_restarts[kept_restart_count - 1]
-                               : nullptr;
-      let const  begin   = restart != nullptr ? restart->position : 0;
+      let const *restart         = kept_restart_count > 0
+                                       ? &highlighted_restarts[kept_restart_count - 1]
+                                       : nullptr;
+      let const  begin           = restart != nullptr ? restart->position : 0;
       usize      kept_span_count = 0;
 
       while (kept_span_count < highlighted_spans.count() &&
@@ -3260,8 +3260,8 @@ import_history(StringView contents) -> koshka::ErrorOr<koshka::ok>
 
   /* at this point: the history is loaded, the history limit is nonzero,
      and contents is not empty. */
-  let const suffix = history_import_terminator(contents);
-  let records = String{koshka::heap_allocator()};
+  let const suffix  = history_import_terminator(contents);
+  let       records = String{koshka::heap_allocator()};
   if (!suffix.is_empty()) {
     records.reserve(contents.length + suffix.length);
     records.append(contents);
@@ -3302,7 +3302,7 @@ append_unwritten_history() -> koshka::ErrorOr<koshka::ok>
   /* at this point: the process lock is held, the history has at least
      one record, and the read buffer is valid. */
   let const buffered  = StringView{::itl_g_history_read_buffer->data,
-                                   ::itl_g_history_read_buffer->size};
+                                  ::itl_g_history_read_buffer->size};
   let       payload   = String{koshka::heap_allocator()};
   let unwritten_slots = koshka::ArrayList<usize>{koshka::heap_allocator()};
   let unwritten_byte_offsets =
@@ -3964,10 +3964,10 @@ set_title(StringView title) -> void
   static constexpr usize MAX_TITLE_LENGTH = 4096;
   let                    sequence         = String{koshka::heap_allocator()};
 
-  let const nesting = os::get_environment_variable("KOSH_SSH_NESTING");
-  let const prefix = nesting.has_value() && !nesting->is_empty()
-                         ? StringView{"ssh: "}
-                         : StringView{};
+  let const nesting      = os::get_environment_variable("KOSH_SSH_NESTING");
+  let const prefix       = nesting.has_value() && !nesting->is_empty()
+                               ? StringView{"ssh: "}
+                               : StringView{};
   let const title_length = title.count() + prefix.length;
 
   sequence.reserve(title_length < MAX_TITLE_LENGTH ? title_length + 5
@@ -4577,7 +4577,7 @@ get_input(const String        &prompt,
   }
   if (!::itl_g_full_screen && is_completion_enabled()) {
     completion_base_directory = Path::current_directory();
-    completion_storage = koshka::completion::completion_result{
+    completion_storage        = koshka::completion::completion_result{
         koshka::ArrayList<koshka::String>{koshka::heap_allocator()},
         koshka::StringMap<koshka::String>{koshka::heap_allocator()},
         koshka::String{koshka::heap_allocator()},

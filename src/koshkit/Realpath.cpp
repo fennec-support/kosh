@@ -95,7 +95,7 @@ resolve_with_missing_components(StringView          operand,
   let                    root_length = os::path_root_length(absolute_text);
   let                    resolved =
       Path{absolute_text.substring_of_length(0, root_length), allocator};
-  let   remaining  = String{allocator, absolute_text.substring(root_length)};
+  let   remaining     = String{allocator, absolute_text.substring(root_length)};
   usize missing_depth = 0;
   usize link_count    = 0;
   usize position      = 0;
@@ -149,8 +149,8 @@ resolve_with_missing_components(StringView          operand,
 
       let const link_target =
           link_count < MAXIMUM_LINK_COUNT && candidate.is_symbolic_link()
-                ? os::read_symlink(candidate.view(), allocator)
-                : Maybe<String>{};
+                   ? os::read_symlink(candidate.view(), allocator)
+                   : Maybe<String>{};
 
       /* e.g. resolved = "/w", remaining = "l/c", position = 1, and l targets
          "../v/x", whose v component is missing. */

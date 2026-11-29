@@ -1155,16 +1155,16 @@ selected_session_kind(int type, u32 record_mask) wontthrow
   session_record_kind kind;
 
   switch (type) {
-  case USER_PROCESS: kind = session_record_kind::User; break;
-  case BOOT_TIME: kind = session_record_kind::Boot; break;
-  case DEAD_PROCESS: kind = session_record_kind::Dead; break;
+  case USER_PROCESS:  kind = session_record_kind::User; break;
+  case BOOT_TIME:     kind = session_record_kind::Boot; break;
+  case DEAD_PROCESS:  kind = session_record_kind::Dead; break;
   case LOGIN_PROCESS: kind = session_record_kind::Login; break;
-  case INIT_PROCESS: kind = session_record_kind::Init; break;
+  case INIT_PROCESS:  kind = session_record_kind::Init; break;
 #ifdef RUN_LVL
   case RUN_LVL: kind = session_record_kind::RunLevel; break;
 #endif
   case NEW_TIME: kind = session_record_kind::TimeChange; break;
-  default: return None;
+  default:       return None;
   }
 
   if ((record_mask & (1u << static_cast<u8>(kind))) == 0) return None;
@@ -1173,7 +1173,8 @@ selected_session_kind(int type, u32 record_mask) wontthrow
 }
 
 static fn
-read_session_terminal_status(user_session &session, time_t now) wontthrow -> void
+read_session_terminal_status(user_session &session, time_t now)
+    wontthrow -> void
 {
   let line = session.terminal.view();
 
@@ -1208,24 +1209,24 @@ fn
 logged_in_users(u32 record_mask, bool include_terminal_status) throws
     -> ArrayList<user_session>
 {
-  let result = ArrayList<user_session>{heap_allocator()};
-  let const now = include_terminal_status ? ::time(nullptr) : time_t{-1};
+  let       result = ArrayList<user_session>{heap_allocator()};
+  let const now    = include_terminal_status ? ::time(nullptr) : time_t{-1};
 
 #if K_PLATFORM_IS K_LINUX
 #if K_ARCH_IS K_ARM64
   static constexpr usize UTMP_RECORD_BYTE_COUNT = 400;
   static constexpr usize UTMP_TIME_OFFSET       = 344;
-  using utmp_seconds = i64;
+  using utmp_seconds                            = i64;
 #else
   static constexpr usize UTMP_RECORD_BYTE_COUNT = 384;
   static constexpr usize UTMP_TIME_OFFSET       = 340;
-  using utmp_seconds = i32;
+  using utmp_seconds                            = i32;
 #endif
-  static constexpr usize UTMP_PID_OFFSET        = 4;
-  static constexpr usize UTMP_LINE_OFFSET       = 8;
-  static constexpr usize UTMP_LINE_BYTE_COUNT   = 32;
-  static constexpr usize UTMP_USER_OFFSET       = 44;
-  static constexpr usize UTMP_USER_BYTE_COUNT   = 32;
+  static constexpr usize UTMP_PID_OFFSET      = 4;
+  static constexpr usize UTMP_LINE_OFFSET     = 8;
+  static constexpr usize UTMP_LINE_BYTE_COUNT = 32;
+  static constexpr usize UTMP_USER_OFFSET     = 44;
+  static constexpr usize UTMP_USER_BYTE_COUNT = 32;
 
   let contents = Path{"/run/utmp"}.read_entire_file();
 
@@ -1259,7 +1260,8 @@ logged_in_users(u32 record_mask, bool include_terminal_status) throws
     if (*kind == session_record_kind::User) {
       if (user[0] == '\0') continue;
       if (session_pid > 0 && ::kill(session_pid, 0) != 0 && errno == ESRCH) {
-        LOG(Debug, "skipping the utmp record of the exited pid %d", session_pid);
+        LOG(Debug, "skipping the utmp record of the exited pid %d",
+            session_pid);
         continue;
       }
     }
@@ -2501,7 +2503,7 @@ read_system_activity_status(SystemActivityStatus &status) wontthrow -> bool
 #if K_PLATFORM_IS K_APPLE
   let const                 host_port = mach_host_self();
   host_cpu_load_info_data_t cpu{};
-  mach_msg_type_number_t    cpu_count = HOST_CPU_LOAD_INFO_COUNT;
+  mach_msg_type_number_t cpu_count = HOST_CPU_LOAD_INFO_COUNT;
 
   defer { mach_port_deallocate(mach_task_self(), host_port); };
 
@@ -3408,7 +3410,7 @@ read_memory_status(MemoryStatus &status) wontthrow -> bool
   status.total_kib = memory_byte_count / 1024;
   status.available_fields |= static_cast<u32>(memory_status_field::Total);
 
-  let const host_port       = mach_host_self();
+  let const host_port = mach_host_self();
   vm_size_t page_byte_count = 0;
 
   defer { mach_port_deallocate(mach_task_self(), host_port); };
@@ -3545,7 +3547,7 @@ read_swap_status(swap_status &status) wontthrow -> bool
   status.has_encryption_state = true;
   status.is_encrypted         = swap.xsu_encrypted != 0;
 
-  let const host_port       = mach_host_self();
+  let const host_port = mach_host_self();
   vm_size_t page_byte_count = 4096;
 
   defer { mach_port_deallocate(mach_task_self(), host_port); };

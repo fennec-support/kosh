@@ -105,11 +105,14 @@ settled_option_value(StringView line, StringView option) throws
     let const word = words[i].view();
 
     if (word == option && i + 1 < words.count() && i + 1 != cword) {
-      return utils::decode_shell_word(words[i + 1].view(), heap_allocator()).text;
+      return utils::decode_shell_word(words[i + 1].view(), heap_allocator())
+          .text;
     }
 
     if (word.length > option.length && word.starts_with(option)) {
-      return utils::decode_shell_word(word.substring(option.length), heap_allocator()).text;
+      return utils::decode_shell_word(word.substring(option.length),
+                                      heap_allocator())
+          .text;
     }
   }
 
@@ -600,9 +603,9 @@ internal::complete_from_tools_with_targets(StringView      line,
 
   switch (tool_kind.value()) {
   case tool_with_targets_kind::make: {
-    let const directory     = settled_option_value(line, "-C")
-                                  .value_or(String{heap_allocator(), "."});
-    let       makefile_name = settled_option_value(line, "-f");
+    let const directory = settled_option_value(line, "-C")
+                              .value_or(String{heap_allocator(), "."});
+    let makefile_name = settled_option_value(line, "-f");
 
     if (!makefile_name.has_value()) {
       for (let const candidate :
@@ -996,8 +999,8 @@ internal::complete_from_builtin_flags(StringView      line,
     }
 
     let const command_start = static_cast<usize>(command.data - view.data);
-    let       rewritten = String{completion_allocator(),
-                                 view.substring_of_length(0, command_start)};
+    let       rewritten     = String{completion_allocator(),
+                           view.substring_of_length(0, command_start)};
 
     rewritten += *expansion;
     rewritten += view.substring(command_start + command.length);
@@ -2728,8 +2731,9 @@ internal::statement_line_start(StringView line, usize cursor) throws
            at state.source_position, so each byte is scanned once. */
 fn
 internal::collect_case_pattern_ends(
-    StringView                                    line,
-    SortedArrayList<usize, OrderComparator<usize>> &positions) throws -> void
+    StringView                                      line,
+    SortedArrayList<usize, OrderComparator<usize>> &positions) throws
+    -> void
 {
   let state = ShellLexicalState{heap_allocator()};
 

@@ -54,9 +54,7 @@ Which::execute(const ExecContext               &ec,
       if (!FLAG_ALL.is_enabled()) continue;
     }
     if (cxt.function_store().has_functions() &&
-        cxt.function_store()
-                   .find_function(program_name.view())
-                   .has_value())
+        cxt.function_store().find_function(program_name.view()).has_value())
     {
       output += program_name;
       output += '\n';
@@ -71,12 +69,12 @@ Which::execute(const ExecContext               &ec,
       if (!FLAG_ALL.is_enabled()) continue;
     }
     if (let const paths = cxt.program_resolver().search(
-                   program_name,
-                   FLAG_ALL.is_enabled() ? ProgramResolver::SearchMode::All
-                                         : ProgramResolver::SearchMode::First,
-                   ProgramResolver::Requirement::Runnable,
-                   ProgramResolver::CachePolicy::Bypass);
-               paths.count() != 0)
+            program_name,
+            FLAG_ALL.is_enabled() ? ProgramResolver::SearchMode::All
+                                  : ProgramResolver::SearchMode::First,
+            ProgramResolver::Requirement::Runnable,
+            ProgramResolver::CachePolicy::Bypass);
+        paths.count() != 0)
     {
       for (let const &path : paths) {
         output += path.text();

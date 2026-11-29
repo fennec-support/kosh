@@ -833,7 +833,9 @@ private:
   fn
   expand_plain_parameter() throws -> void;
   fn
-  expand_arithmetic(StringView inner, usize end_position, bool is_bracket_form) throws -> void;
+  expand_arithmetic(StringView inner,
+                    usize      end_position,
+                    bool       is_bracket_form) throws -> void;
   fn
   expand_command_substitution() throws -> void;
   fn
@@ -1647,7 +1649,8 @@ EvalContext::ModifierWordExpander::scan_arithmetic_body(
 
 fn
 EvalContext::ModifierWordExpander::expand_arithmetic(
-    StringView inner, usize end_position, bool is_bracket_form) throws -> void
+    StringView inner, usize end_position, bool is_bracket_form) throws
+    -> void
 {
   m_context.enter_parameter_expansion();
   defer { m_context.leave_parameter_expansion(); };
@@ -1790,8 +1793,8 @@ EvalContext::ModifierWordExpander::expand_dollar() throws -> void
       expand_arithmetic(inner.view(), j, false);
     }
   } else if (next == '[' && state.bash_additions_enabled()) {
-    usize end_position = 0;
-    let const inner = scan_arithmetic_body(true, end_position);
+    usize     end_position = 0;
+    let const inner        = scan_arithmetic_body(true, end_position);
     expand_arithmetic(inner.view(), end_position, true);
   } else if (next == '(') {
     expand_command_substitution();
@@ -3620,14 +3623,16 @@ EvalContext::apply_substring_to_value(
       offset >= 0 && (!requested_length.has_value() || *requested_length >= 0);
 
   if (is_forward_window) {
-    let const start_limit = static_cast<u64>(offset) < value.length
-                                ? static_cast<usize>(offset) : value.length;
+    let const start_limit      = static_cast<u64>(offset) < value.length
+                                     ? static_cast<usize>(offset)
+                                     : value.length;
     let const remaining_length = value.length - start_limit;
     let       window_limit     = start_limit;
 
     if (requested_length.has_value()) {
       window_limit += static_cast<u64>(*requested_length) < remaining_length
-                          ? static_cast<usize>(*requested_length) : remaining_length;
+                          ? static_cast<usize>(*requested_length)
+                          : remaining_length;
     }
 
     let const window_charset =
@@ -4959,8 +4964,9 @@ analyze_word_routes(StringView          text,
     if (name_end + 3 < length && is_list_subscript_at(text, name_end)) {
       let const field_modifier_op = text[name_end + 3];
       let const at_transform_op =
-          field_modifier_op == '@' && name_end + 5 == length ? text[name_end + 4]
-                                                             : '\0';
+          field_modifier_op == '@' && name_end + 5 == length
+              ? text[name_end + 4]
+              : '\0';
       let const is_mapped_at_op =
           at_transform_op == 'Q' || at_transform_op == 'E' ||
           at_transform_op == 'U' || at_transform_op == 'L' ||

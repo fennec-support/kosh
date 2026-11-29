@@ -233,7 +233,7 @@ get_process_launch_counts() wontthrow -> process_launch_counts
 static fn
 read_process_accounting(HANDLE                  process_handle,
                         process_resource_usage *resources,
-                        bool should_record_child) wontthrow -> void
+                        bool                    should_record_child) wontthrow -> void
 {
   FILETIME creation_time{};
   FILETIME exit_time{};
@@ -266,7 +266,8 @@ read_process_accounting(HANDLE                  process_handle,
   if (resources != nullptr) {
     resources->peak_rss_byte_count =
         static_cast<u64>(memory_counters.PeakWorkingSetSize);
-    resources->page_fault_count = static_cast<u64>(memory_counters.PageFaultCount);
+    resources->page_fault_count =
+        static_cast<u64>(memory_counters.PageFaultCount);
     resources->peak_commit_byte_count =
         static_cast<u64>(memory_counters.PeakPagefileUsage);
   }
@@ -2991,9 +2992,9 @@ imports_posix_runtime(process child) wontthrow -> bool
   wchar_t image_path[32768];
   DWORD   length = sizeof(image_path) / sizeof(*image_path);
   if (!QueryFullProcessImageNameW(child, 0, image_path, &length)) return false;
-  let const image = CreateFileW(image_path, GENERIC_READ,
-                                FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
-                                OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  let const image =
+      CreateFileW(image_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                  nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
   if (image == INVALID_HANDLE_VALUE) return false;
   defer { CloseHandle(image); };
 
@@ -3004,8 +3005,8 @@ imports_posix_runtime(process child) wontthrow -> bool
     return false;
   }
   let const size = static_cast<usize>(file_size.QuadPart);
-  let const mapping = CreateFileMappingW(image, nullptr, PAGE_READONLY, 0, 0,
-                                         nullptr);
+  let const mapping =
+      CreateFileMappingW(image, nullptr, PAGE_READONLY, 0, 0, nullptr);
   if (mapping == nullptr) return false;
   defer { CloseHandle(mapping); };
   let const bytes = static_cast<const u8 *>(
@@ -3025,8 +3026,8 @@ imports_posix_runtime(process child) wontthrow -> bool
   {
     return false;
   }
-  let const pe = static_cast<u64>(dos.e_lfanew);
-  DWORD signature;
+  let const         pe = static_cast<u64>(dos.e_lfanew);
+  DWORD             signature;
   IMAGE_FILE_HEADER header;
   if (!do_read(pe, signature) || signature != IMAGE_NT_SIGNATURE ||
       !do_read(pe + sizeof(signature), header))
@@ -3035,7 +3036,7 @@ imports_posix_runtime(process child) wontthrow -> bool
   }
 
   let const optional = pe + sizeof(signature) + sizeof(header);
-  WORD magic;
+  WORD      magic;
   if (!do_read(optional, magic)) return false;
   usize directory_offset;
   if (magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC)
@@ -3046,17 +3047,19 @@ imports_posix_runtime(process child) wontthrow -> bool
     return false;
 
   IMAGE_DATA_DIRECTORY imports;
-  DWORD directory_count;
+  DWORD                directory_count;
   directory_offset += IMAGE_DIRECTORY_ENTRY_IMPORT * sizeof(imports);
   if (header.SizeOfOptionalHeader < directory_offset + sizeof(imports) ||
       !do_read(optional + directory_offset - sizeof(imports) - sizeof(DWORD),
-               directory_count) || directory_count <= IMAGE_DIRECTORY_ENTRY_IMPORT ||
-      !do_read(optional + directory_offset, imports) || imports.VirtualAddress == 0)
+               directory_count) ||
+      directory_count <= IMAGE_DIRECTORY_ENTRY_IMPORT ||
+      !do_read(optional + directory_offset, imports) ||
+      imports.VirtualAddress == 0)
   {
     return false;
   }
 
-  let const sections = optional + header.SizeOfOptionalHeader;
+  let const sections  = optional + header.SizeOfOptionalHeader;
   let const do_locate = [&](DWORD rva, usize byte_count) -> const u8 * {
     for (usize index = 0; index < header.NumberOfSections; index++) {
       IMAGE_SECTION_HEADER section;
@@ -3086,7 +3089,8 @@ imports_posix_runtime(process child) wontthrow -> bool
     if (entry.Name == 0) break;
     for (let const name : {"msys-2.0.dll", "cygwin1.dll"}) {
       let const length = strlen(name) + 1;
-      let const text = reinterpret_cast<const char *>(do_locate(entry.Name, length));
+      let const text =
+          reinterpret_cast<const char *>(do_locate(entry.Name, length));
       if (text != nullptr && _strnicmp(text, name, length) == 0) return true;
     }
   }
@@ -3095,7 +3099,8 @@ imports_posix_runtime(process child) wontthrow -> bool
 }
 
 static fn
-child_exit_status(process child, DWORD code,
+child_exit_status(process              child,
+                  DWORD                code,
                   process_termination *termination_out) wontthrow -> i32
 {
   /* MSYS and Cygwin swap the bytes of the wait status for a native parent.
@@ -3116,8 +3121,10 @@ child_exit_status(process child, DWORD code,
 }
 
 fn
-wait_and_monitor_process(process p, bool *was_stopped,
-                         process_termination *termination_out) throws -> i32
+wait_and_monitor_process(process              p,
+                         bool                *was_stopped,
+                         process_termination *termination_out) throws
+    -> i32
 {
   unused(was_stopped);
   if (termination_out != nullptr) *termination_out = {};
@@ -4102,8 +4109,7 @@ run_measured_with_options(
 
   ULONG64 cycle_count = 0;
 
-  if (QueryProcessCycleTime(process_info.hProcess, &cycle_count) != FALSE)
-  {
+  if (QueryProcessCycleTime(process_info.hProcess, &cycle_count) != FALSE) {
     if (options.should_collect_resources)
       result.resources.cpu_cycle_count = static_cast<u64>(cycle_count);
     if (cycle_count == 0) return result;
@@ -4169,8 +4175,9 @@ enumerate_processes(process_detail detail) throws
                                FALSE, entry.th32ProcessID);
       let const has_address_space_access = handle != nullptr;
       if (!has_address_space_access)
-        handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ,
-                             FALSE, entry.th32ProcessID);
+        handle =
+            OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ,
+                        FALSE, entry.th32ProcessID);
       if (handle != nullptr) {
         FILETIME creation_time{};
         FILETIME exit_time{};
@@ -4198,8 +4205,9 @@ enumerate_processes(process_detail detail) throws
         {
           if (region.State != MEM_FREE)
             process.virtual_kib += region.RegionSize / 1024;
-          let const next_address = reinterpret_cast<uintptr_t>(region.BaseAddress)
-                                   + region.RegionSize;
+          let const next_address =
+              reinterpret_cast<uintptr_t>(region.BaseAddress) +
+              region.RegionSize;
           if (next_address <= address) break;
           address = next_address;
         }

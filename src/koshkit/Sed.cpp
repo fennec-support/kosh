@@ -1151,13 +1151,13 @@ Sed::execute(const ExecContext               &ec,
           if (should_quit) break;
         }
         let const terminated = reader.was_line_terminated();
-        if (needs_last_line || (!terminated && !is_in_place &&
-                                source_index + 1 < sources.count()))
+        if (needs_last_line ||
+            (!terminated && !is_in_place && source_index + 1 < sources.count()))
         {
           held_line.clear();
           held_line.append(reader.get_line());
           was_held_line_terminated = terminated;
-          has_held_line = true;
+          has_held_line            = true;
         } else {
           do_process_line(reader.get_line(), terminated, false);
         }
