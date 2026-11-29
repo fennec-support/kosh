@@ -296,11 +296,11 @@ EvalContext::resolve_render_source(const SourceLocation &location,
       continue;
     }
 
-    if (!info->has_render_source) {
-      info->render_source = info->line_prefix;
-      info->render_source.append(copy->view().substring(info->header_length));
-      info->render_source.append(info->line_suffix.view());
-      info->has_render_source = true;
+    if (info->render_source.is_empty()) {
+      let source = String{info->line_prefix};
+      source.append(copy->view().substring(info->header_length));
+      source.append(info->line_suffix.view());
+      info->render_source = steal(source);
     }
 
     resolved_source.text                 = &info->render_source;

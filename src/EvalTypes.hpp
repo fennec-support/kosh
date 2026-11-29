@@ -1477,7 +1477,6 @@ struct function_definition_info
   String          line_prefix{heap_allocator()};
   String          line_suffix{heap_allocator()};
   mutable String  render_source{heap_allocator()};
-  mutable bool    has_render_source{false};
   bool            is_numbered_apart{false};
   String          signature_source{heap_allocator()};
   SourceLocation  signature_location{};
