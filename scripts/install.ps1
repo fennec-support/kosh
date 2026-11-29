@@ -376,7 +376,7 @@
         }
         $IS_EXTRAS_WANTED = $FILES.Count -gt 1
         if ($IS_EXTRAS_WANTED -and (Get-Command zstd -ErrorAction SilentlyContinue)) {
-            $FILES += "kosh.1.zst", "kosh.5.zst"
+            $FILES += "kosh.1.zst", "kosh.5.zst", "kosh-switching.5.zst"
         }
 
         New-Item -ItemType Directory $WORK | Out-Null
@@ -394,9 +394,6 @@
         }
         if (-not (Find-Sum $BINARY)) {
             throw "release $VERSION has no build for win32 on $ARCH"
-        }
-        if (($FILES -contains "kosh.5.zst") -and (Find-Sum "kosh-switching.5.zst")) {
-            $FILES += "kosh-switching.5.zst"
         }
         foreach ($FILE in $FILES) {
             if (-not (Find-Sum $FILE)) {

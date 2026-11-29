@@ -553,7 +553,7 @@
 
   if [ "$FILES" != "$BINARY" ] && command -v zstd >/dev/null
   then
-    FILES="$FILES kosh.1.zst kosh.5.zst"
+    FILES="$FILES kosh.1.zst kosh.5.zst kosh-switching.5.zst"
   fi
 
   WORK=$(mktemp -d)
@@ -567,15 +567,6 @@
   fail "release $VERSION has no SHA256SUMS file"
   grep -q " \*\{0,1\}$BINARY\$" SHA256SUMS ||
   fail "release $VERSION has no build for $SYSTEM on $ARCH"
-
-  case " $FILES " in
-    *' kosh.5.zst '*)
-      if grep -q ' \*\{0,1\}kosh-switching\.5\.zst$' SHA256SUMS
-      then
-        FILES="$FILES kosh-switching.5.zst"
-      fi
-      ;;
-  esac
 
   for FILE in $FILES
   do
@@ -699,11 +690,7 @@
   then
     if [ -f kosh.1.zst ]
     then
-      zstd -dq kosh.1.zst kosh.5.zst
-      if [ -f kosh-switching.5.zst ]
-      then
-        zstd -dq kosh-switching.5.zst
-      fi
+      zstd -dq kosh.1.zst kosh.5.zst kosh-switching.5.zst
     fi
 
     # shellcheck disable=SC2016
@@ -715,11 +702,7 @@
       then
         mkdir -p "$1/man/man1" "$1/man/man5"
         install -m 644 kosh.1 "$1/man/man1"
-        install -m 644 kosh.5 "$1/man/man5"
-        if [ -f kosh-switching.5 ]
-        then
-          install -m 644 kosh-switching.5 "$1/man/man5"
-        fi
+        install -m 644 kosh.5 kosh-switching.5 "$1/man/man5"
       fi
     ' sh "$SHARE_DIR" ||
     fail "cannot install completions and manpages into $SHARE_DIR"
