@@ -361,6 +361,8 @@ fi
 
 `KOSHCONF` is a dynamic shell variable that serializes the active `mood` and interactive (`i`) options into a padded standard Base64 string. Direct user assignments to `KOSHCONF` are ignored; reading or exporting `KOSHCONF` dynamically generates the current session payload.
 
+The payload also carries the literal values of `PS1` and `RPS1` when set, including empty strings. Neither prompt needs to be exported. Unset prompts and namerefs are omitted. The wire IDs are 65536 for `PS1` and 65537 for `RPS1`. These records do not add settings to `kosh.conf`.
+
 * **Excluded options** - Semantic (`s`) options (other than `mood`), `init_moods`, `editor.history.file_path`, `posix.interpreter.job_control`, `bash.editor.history.bang_expansion`, `bash.editor.history.records_commands`, and `bash.interpreter.login_shell` are never serialized into `KOSHCONF`. Child shells load semantic options directly from settings files.
 * **Export and ingestion** - `KOSHCONF` is not exported by default. After `export KOSHCONF`, or when passed as a command prefix (`KOSHCONF=x cmd` evaluates to the current dynamic payload), each started command receives the settings current at its start. A starting `kosh` process applies `KOSHCONF` after reading settings files and removes `KOSHCONF` from the environment before running commands. An active shell can ingest a payload at runtime via `koshconf load`.
 

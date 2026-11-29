@@ -28,6 +28,7 @@ struct koshconf_reading
 {
   ArrayList<koshconf_setting> settings{heap_allocator()};
   ArrayList<String>           warnings{heap_allocator()};
+  Maybe<String>               prompts[2];
 };
 
 fn
@@ -57,10 +58,9 @@ fn
 encode_koshconf_blob(const EvalContext &cxt) throws -> String;
 
 fn
-apply_koshconf_settings(EvalContext                       &cxt,
-                        const ArrayList<koshconf_setting> &settings,
-                        option_origin                      origin,
-                        ArrayList<String>                 &warnings) throws -> void;
+apply_koshconf_settings(EvalContext      &cxt,
+                        koshconf_reading &reading,
+                        option_origin     origin) throws -> void;
 
 fn
 parse_mood_list(StringView list, ArrayList<mimic_mood> &moods) throws

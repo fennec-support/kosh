@@ -1550,10 +1550,8 @@ apply_startup_configuration(
     unpinned.push(steal(setting));
   }
 
-  reading.settings.clear();
-
-  apply_koshconf_settings(context, unpinned, option_origin::Startup,
-                          reading.warnings);
+  reading.settings = steal(unpinned);
+  apply_koshconf_settings(context, reading, option_origin::Startup);
 
   for (let const &warning : reading.warnings)
     show_message(warning.view());

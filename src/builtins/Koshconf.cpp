@@ -478,8 +478,7 @@ run_load(const ExecContext       &ec,
 
   /* at this point: the operand count is three, and reading holds the
      settings and warnings decoded from the KOSHCONF value. */
-  apply_koshconf_settings(cxt, reading.settings, option_origin::Koshconf,
-                          reading.warnings);
+  apply_koshconf_settings(cxt, reading, option_origin::Koshconf);
 
   for (let const &warning : reading.warnings) {
     ec.print_to_stderr(warning.view());

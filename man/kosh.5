@@ -2249,6 +2249,13 @@ padded standard Base64 string.
 Direct user assignments to \f[CR]KOSHCONF\f[R] are ignored; reading or
 exporting \f[CR]KOSHCONF\f[R] dynamically generates the current session
 payload.
+.PP
+The payload also carries the literal values of \f[CR]PS1\f[R] and
+\f[CR]RPS1\f[R] when set, including empty strings.
+Neither prompt needs to be exported.
+Unset prompts and namerefs are omitted.
+The wire IDs are 65536 for \f[CR]PS1\f[R] and 65537 for \f[CR]RPS1\f[R].
+These records do not add settings to \f[CR]kosh.conf\f[R].
 .IP \(bu 2
 \f[B]Excluded options\f[R] \- Semantic (\f[CR]s\f[R]) options (other
 than \f[CR]mood\f[R]), \f[CR]init_moods\f[R],
@@ -2259,7 +2266,7 @@ than \f[CR]mood\f[R]), \f[CR]init_moods\f[R],
 \f[CR]bash.interpreter.login_shell\f[R] are never serialized into
 \f[CR]KOSHCONF\f[R].
 Child shells load semantic options directly from settings files.
-.IP \(bu 2
+.IP \[bu] 2
 \f[B]Export and ingestion\f[R] \- \f[CR]KOSHCONF\f[R] is not exported by
 default.
 After \f[CR]export KOSHCONF\f[R], or when passed as a command prefix

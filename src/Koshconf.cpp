@@ -30,6 +30,8 @@ constexpr StringView UTF8_BYTE_ORDER_MARK{"\xef\xbb\xbf"};
 constexpr StringView HISTORY_MAX_ENTRIES_NAME{"editor.history.max_entries"};
 constexpr StringView WRAP_WIDTH_NAME{"editor.wrap_width"};
 constexpr u64        HISTORY_MAX_ENTRIES_LIMIT = 2147483647;
+constexpr u32        FIRST_PROMPT_ID           = 0x10000;
+constexpr StringView PROMPT_NAMES[]            = {"PS1", "RPS1"};
 
 enum class escape_style : u8
 {
@@ -942,6 +944,17 @@ encode_koshconf_blob(const EvalContext &cxt) throws -> String
     records += value.view();
   }
 
+  for (u32 i = 0; i < 2; ++i) {
+    let const name = PROMPT_NAMES[i];
+    if (cxt.variable_store().attributes().is_nameref(name)) continue;
+    let const value = cxt.get_variable_value(name);
+    if (!value.has_value()) continue;
+
+    append_varint(records, FIRST_PROMPT_ID + i);
+    append_varint(records, static_cast<u32>(value->count()));
+    records += value->view();
+  }
+
   return utils::encode_base64(records.view());
 }
 
@@ -955,9 +968,10 @@ read_koshconf_blob(StringView encoded, koshconf_reading &reading) throws
     return StringView{"it is not padded standard base64"};
   }
 
-  let       decoded  = ArrayList<koshconf_setting>{heap_allocator()};
-  let       warnings = ArrayList<String>{heap_allocator()};
-  let const bytes    = records->view();
+  let           decoded  = ArrayList<koshconf_setting>{heap_allocator()};
+  let           warnings = ArrayList<String>{heap_allocator()};
+  Maybe<String> prompts[2];
+  let const     bytes = records->view();
 
   let const do_describe_bad_varint = [&](usize start) -> StringView {
     for (usize scanned = start; scanned < bytes.count(); scanned++) {
@@ -1000,6 +1014,18 @@ read_koshconf_blob(StringView encoded, koshconf_reading &reading) throws
 
     position += *length;
 
+    if (*id >= FIRST_PROMPT_ID && *id < FIRST_PROMPT_ID + 2) {
+      let const index = *id - FIRST_PROMPT_ID;
+      if (value_bytes.find_character('\0').has_value()) {
+        warnings.push(Warning{StringView{"Skipping an invalid value of '"} +
+                              PROMPT_NAMES[index] + "' in KOSHCONF"}
+                          .to_string());
+      } else {
+        prompts[index] = String{heap_allocator(), value_bytes};
+      }
+      continue;
+    }
+
     let const *option =
         *id <= 0xffff ? find_option_by_id(static_cast<u16>(*id)) : nullptr;
 
@@ -1036,6 +1062,10 @@ read_koshconf_blob(StringView encoded, koshconf_reading &reading) throws
   for (let &setting : decoded)
     reading.settings.push(steal(setting));
 
+  for (usize i = 0; i < 2; ++i) {
+    if (prompts[i].has_value()) reading.prompts[i] = steal(prompts[i]);
+  }
+
   for (let &warning : warnings)
     reading.warnings.push(steal(warning));
 
@@ -1043,16 +1073,24 @@ read_koshconf_blob(StringView encoded, koshconf_reading &reading) throws
 }
 
 fn
-apply_koshconf_settings(EvalContext                       &cxt,
-                        const ArrayList<koshconf_setting> &settings,
-                        option_origin                      origin,
-                        ArrayList<String>                 &warnings) throws -> void
+apply_koshconf_settings(EvalContext      &cxt,
+                        koshconf_reading &reading,
+                        option_origin     origin) throws -> void
 {
-  for (let const &setting : settings) {
+  for (let const &setting : reading.settings) {
     try {
       write_option_text(cxt, *setting.option, setting.value.view(), origin);
     } catch (const Error &error) {
-      warnings.push(Warning{error.message().view()}.to_string());
+      reading.warnings.push(Warning{error.message().view()}.to_string());
+    }
+  }
+
+  for (usize i = 0; i < 2; ++i) {
+    if (!reading.prompts[i].has_value()) continue;
+    try {
+      cxt.set_shell_variable(PROMPT_NAMES[i], reading.prompts[i]->view());
+    } catch (const Error &error) {
+      reading.warnings.push(Warning{error.message().view()}.to_string());
     }
   }
 }
