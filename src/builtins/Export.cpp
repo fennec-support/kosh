@@ -99,9 +99,9 @@ Export::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
        in the environment. */
     cxt.variable_store().exported_names().for_each(
         [&](StringView name, const auto &) throws -> void {
-          if ((is_declare_form && do_is_array(name)) ||
-              (!do_is_array(name) &&
-               !os::get_environment_variable(name).has_value()))
+          if (do_is_array(name)
+                  ? is_declare_form
+                  : !os::get_environment_variable(name).has_value())
           {
             listed_names.push_managed(name);
           }

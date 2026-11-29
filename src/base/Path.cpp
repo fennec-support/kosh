@@ -155,23 +155,17 @@ Path::parent_or_current() const throws -> Path
   return directory;
 }
 
-static fn
-append_path_component(String &text, StringView component) throws -> void
-{
-  if (component.length == 0) return;
-  if (!text.is_empty() && !os::is_directory_separator(text.back()) &&
-      !os::is_directory_separator(component.data[0]))
-  {
-    text.push(os::DIRECTORY_SEPARATOR);
-  }
-
-  text.append(component);
-}
-
 fn
 Path::append(StringView component) throws -> Path &
 {
-  append_path_component(m_text, component);
+  if (component.is_empty()) return *this;
+  if (!m_text.is_empty() && !os::is_directory_separator(m_text.back()) &&
+      !os::is_directory_separator(component.data[0]))
+  {
+    m_text.push(os::DIRECTORY_SEPARATOR);
+  }
+
+  m_text.append(component);
 
   return *this;
 }
@@ -229,12 +223,6 @@ Path::with_extension(StringView new_extension) const throws -> Path
   return result;
 }
 
-/* memory: components and normalized_text use allocator(). their heap storage
-           is released on return; arena storage remains owned by the arena.
-           the returned Path owns a copy of the text.
-   time:   O(n) for n = m_text.count(). each byte is visited once by
-           next_component(), pops are O(1), and the join copies each component
-           once. */
 cold fn
 Path::normalized() const throws -> Path
 {
@@ -271,23 +259,15 @@ Path::normalized() const throws -> Path
     components.push(component);
   }
 
-  let normalized_text = String{allocator()};
+  let result = Path{m_text.substring_of_length(0, root_length), allocator()};
 
-  normalized_text.append(m_text.substring_of_length(0, root_length));
-  if (!normalized_text.is_empty() && !components.is_empty() &&
-      !os::is_directory_separator(normalized_text.back()))
-  {
-    normalized_text.push(os::DIRECTORY_SEPARATOR);
+  for (let const component : components) {
+    result.append(component);
   }
 
-  for (usize i = 0; i < components.count(); i++) {
-    if (i > 0) normalized_text.push(os::DIRECTORY_SEPARATOR);
-    normalized_text.append(components[i]);
-  }
+  if (result.is_empty()) result.append(".");
 
-  if (normalized_text.is_empty()) normalized_text.append(StringView{"."});
-
-  return Path{normalized_text.view(), allocator()};
+  return result;
 }
 
 cold fn

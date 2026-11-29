@@ -464,10 +464,8 @@ copy_path(const ExecContext                &ec,
     if (options.is_operand_root ||
         options.symlink_mode == cp_symlink_mode::FollowAll)
     {
-      let const source_absolute =
-          Path{source, allocator}.to_absolute().normalized();
-      let const destination_absolute =
-          Path{destination, allocator}.to_absolute().normalized();
+      let const source_absolute      = source_path.to_absolute();
+      let const destination_absolute = destination_path.to_absolute();
       let source_prefix = source_absolute.text().clone();
 
       if (!os::is_directory_separator(source_prefix.back()))

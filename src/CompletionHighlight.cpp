@@ -269,21 +269,14 @@ internal::word_defines_function(StringView line,
                                 usize      word_end,
                                 usize      end) wontthrow -> bool
 {
-  let i = word_end;
-
-  while (i < end && (line[i] == ' ' || line[i] == '\t')) {
-    i++;
-  }
+  line = line.substring_of_length(0, end);
+  let i = skip_blanks(line, word_end);
 
   if (i >= end || line[i] != '(') {
     return false;
   }
 
-  i++;
-
-  while (i < end && (line[i] == ' ' || line[i] == '\t')) {
-    i++;
-  }
+  i = skip_blanks(line, i + 1);
 
   return i < end && line[i] == ')';
 }

@@ -422,12 +422,14 @@ fn
 parse_cgroup_memberships(StringView text, Allocator allocator) throws
     -> ArrayList<CgroupMembership>
 {
-  let memberships = ArrayList<CgroupMembership>{allocator};
+  let   memberships = ArrayList<CgroupMembership>{allocator};
+  usize position    = 0;
 
   /* e.g. text "12:cpu,cpuacct:/user.slice" and "0::/init.scope" on two lines
      -> {12, "cpu,cpuacct", "/user.slice"}, then {0, "unified", "/init.scope"}
         since an empty controller becomes "unified". */
-  for (let const line : utils::split_lines(text)) {
+  while (position < text.length) {
+    let const line            = text.next_line(position);
     let const first_separator = line.find_character(':');
 
     if (!first_separator.has_value()) continue;

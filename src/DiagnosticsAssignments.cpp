@@ -634,14 +634,15 @@ check_test_operand_lints(AnalysisContext        &actx,
         } else if (i >= 2 && args[i - 1]->kind() == Token::Kind::Word) {
           let const &left =
               static_cast<const tokens::WordToken *>(args[i - 1])->word();
-          let const left_literal = left.to_literal_string();
 
-          if (word_is_fully_literal(left) &&
-              left_literal.view() != right_literal.view())
-          {
-            actx.report_diagnostic(diagnostic_id::sc2193,
-                                   args[i]->source_location(),
-                                   {left_literal.view(), right_literal.view()});
+          if (word_is_fully_literal(left)) {
+            let const left_literal = left.to_literal_string();
+
+            if (left_literal.view() != right_literal.view()) {
+              actx.report_diagnostic(
+                  diagnostic_id::sc2193, args[i]->source_location(),
+                  {left_literal.view(), right_literal.view()});
+            }
           }
         }
       }

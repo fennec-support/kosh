@@ -1325,25 +1325,17 @@ append_unicode_escape(String    &output,
 
   let const letter = text[index];
 
-  if ((letter != 'u' && letter != 'U') || index + 1 >= text.length ||
-      !hex_digit_value(text[index + 1]).has_value())
-  {
+  if (letter != 'u' && letter != 'U') {
     return false;
   }
 
-  let const max_digit_count = letter == 'u' ? usize{4} : usize{8};
-  u32       code_point      = 0;
-  usize     digit_count     = 0;
+  let const digits =
+      scan_escape_digits(text, index + 1, 16, letter == 'u' ? 4 : 8);
 
-  while (digit_count < max_digit_count && index + 1 < text.length &&
-         hex_digit_value(text[index + 1]).has_value())
-  {
-    index++;
-    code_point = code_point * 16 + *hex_digit_value(text[index]);
-    digit_count++;
-  }
+  if (digits.digit_count == 0) return false;
 
-  append_utf8(output, code_point);
+  index += digits.digit_count;
+  append_utf8(output, digits.value);
 
   return true;
 }

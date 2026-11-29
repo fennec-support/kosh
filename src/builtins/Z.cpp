@@ -212,7 +212,7 @@ z_completion_candidates(StringView query, Allocator allocator) throws
       continue;
     }
 
-    let const directory = Path{entry.path.view()}.to_absolute().normalized();
+    let const directory = Path{entry.path.view()}.to_absolute();
 
     if (!directory.is_directory()) continue;
     candidates.push_managed(directory.c_str());
@@ -306,7 +306,7 @@ Z::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
   }
 
   if (operands.count() == 2) {
-    let const literal_directory = Path{query.view()}.to_absolute().normalized();
+    let const literal_directory = Path{query.view()}.to_absolute();
 
     if (literal_directory.is_directory()) {
       let const status = do_change_directory(literal_directory.text());
@@ -387,7 +387,7 @@ find_frecent_directory(StringView query, Allocator allocator) throws
 
   /* at this point: best points to an entry whose path contains the query and
      is an existing directory. */
-  return Path{best->path.view()}.to_absolute().normalized();
+  return Path{best->path.view()}.to_absolute();
 }
 
 } /* namespace koshka */

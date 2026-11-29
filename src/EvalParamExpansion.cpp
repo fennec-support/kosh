@@ -2972,9 +2972,7 @@ EvalContext::ParameterExpander::expand_list_transform(
   }
 
   if (op == 'A') {
-    if (!m_context.variable_store().indexed_arrays().find(m_name).has_value() &&
-        !m_context.variable_store().sparse_arrays().has(m_name) &&
-        !m_context.is_associative_array(m_name) &&
+    if (!m_context.is_array_variable(m_name) &&
         m_context.get_variable_value(m_name).has_value())
     {
       return m_context.apply_parameter_transform(m_name, op);
@@ -4409,10 +4407,7 @@ EvalContext::apply_parameter_transform(StringView name, char op) throws
     -> String
 {
   /* a bare array name stands for its element 0. */
-  if (op == 'A' && (variable_store().indexed_arrays().find(name).has_value() ||
-                    variable_store().sparse_arrays().has(name) ||
-                    is_associative_array(name)))
-  {
+  if (op == 'A' && is_array_variable(name)) {
     if (!array_element_is_set(name, "0") && runtime_state().error_unset())
       report_unset_reference(name);
 
@@ -4428,12 +4423,9 @@ EvalContext::apply_parameter_transform(StringView name, char op) throws
                              !is_circular_nameref(name);
     let const base_name = is_reference ? resolve_nameref_base_for_write(name)
                                        : String{scratch_allocator(), name};
-    let const has_no_scalar_value =
-        variable_store().indexed_arrays().find(base_name.view()).has_value() ||
-        variable_store().sparse_arrays().has(base_name.view()) ||
-        is_associative_array(base_name.view());
 
-    if (!has_no_scalar_value) return String{scratch_allocator()};
+    if (!is_array_variable(base_name.view()))
+      return String{scratch_allocator()};
 
     return apply_parameter_transform_to_value(StringView{}, op, name);
   }
@@ -4465,10 +4457,7 @@ EvalContext::get_declaration_fields(StringView name) throws
     return fields;
   }
 
-  if (!variable_store().indexed_arrays().find(name).has_value() &&
-      !variable_store().sparse_arrays().has(name) &&
-      !is_associative_array(name) && get_variable_value(name).has_value())
-  {
+  if (!is_array_variable(name) && get_variable_value(name).has_value()) {
     fields.push_managed(apply_parameter_transform(name, 'A').view());
 
     return fields;
