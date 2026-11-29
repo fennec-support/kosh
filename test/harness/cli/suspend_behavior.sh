@@ -8,7 +8,11 @@ trap '[ -n "$d" ] && "$BIN_DIR/invoke-koshkit" rm -rf "$d"' EXIT
 SUSP_PID=$!
 i=0
 while [ "$i" -lt 500 ]; do
-  state=$(ps -o stat= -p "$SUSP_PID") || break
+  if [ -r "/proc/$SUSP_PID/status" ]; then
+    state=$(awk '$1 == "State:" { print $2; exit }' "/proc/$SUSP_PID/status") || break
+  else
+    state=$(ps -o stat= -p "$SUSP_PID") || break
+  fi
   case $state in *T*|*Z*) break ;; esac
   sleep 0.01
   i=$((i + 1))

@@ -1,7 +1,7 @@
 #!/bin/env kosh
 physical=$(pwd -P)
 windows_form=$(pwd -W)
-expected_form=$(printf '%s\n' "$physical" | "$BIN_DIR/invoke-koshkit" tr "\\\\" "/")
+expected_form=${physical//\\/\/}
 if [[ "$windows_form" == "$expected_form" ]]; then
   echo "pwd-windows-form=matches"
 else

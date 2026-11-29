@@ -509,14 +509,14 @@ check_contains valueless-declaration-outline '"id":106,"result":[{"name":"SHIPPE
 check_contains hover-valueless-declaration '"id":107,"result":{"contents":{"kind":"plaintext","value":"export SHIPPED\n'
 check_contains hover-reaches-declaration '"id":108,"result":{"contents":{"kind":"plaintext","value":"export SHIPPED\n'
 check_contains method-error '"id":9,"error":{"code":-32601'
-case $output in
-*"\"uri\":\"file://$directory/disk-source.sh\""*|*"\"uri\":\"file:///private$directory/disk-source.sh\""*)
-  printf 'auxiliary-uri=ok\n'
-  ;;
-*)
-  printf 'auxiliary-uri=missing\n'
-  ;;
+case $directory in
+  [A-Za-z]:/*) disk_source_uri="file:///$directory/disk-source.sh" ;;
+  *)
+    physical_directory=$(cd "$directory" && pwd -P) || exit 1
+    disk_source_uri="file://$physical_directory/disk-source.sh"
+    ;;
 esac
+check_contains auxiliary-uri "\"uri\":\"$disk_source_uri\""
 check_contains auxiliary-diagnostic disk_aux
 check_contains open-source-version "\"uri\":\"file://$directory/open-source.sh\",\"version\":1"
 check_contains primary-message '"message":"An unquoted variable can split into words and expand globs. (SC2086)"'
@@ -561,11 +561,7 @@ count_text()
 }
 
 disk_payload=$(text_between "$output" \
-  "\"uri\":\"file://$directory/disk-source.sh\"" 'Content-Length:')
-if [ -z "$disk_payload" ]; then
-  disk_payload=$(text_between "$output" \
-    "\"uri\":\"file:///private$directory/disk-source.sh\"" 'Content-Length:')
-fi
+  "\"uri\":\"$disk_source_uri\"" 'Content-Length:')
 case $disk_payload in
 *'"data":'*) printf 'disk-fix-data=present\n' ;;
 *) printf 'disk-fix-data=ok\n' ;;

@@ -2985,6 +2985,136 @@ join_thread(thread t) wontthrow -> void
   CloseHandle(t.handle);
 }
 
+static fn
+imports_posix_runtime(process child) wontthrow -> bool
+{
+  wchar_t image_path[32768];
+  DWORD   length = sizeof(image_path) / sizeof(*image_path);
+  if (!QueryFullProcessImageNameW(child, 0, image_path, &length)) return false;
+  let const image = CreateFileW(image_path, GENERIC_READ,
+                                FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
+                                OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (image == INVALID_HANDLE_VALUE) return false;
+  defer { CloseHandle(image); };
+
+  LARGE_INTEGER file_size;
+  if (!GetFileSizeEx(image, &file_size) || file_size.QuadPart <= 0 ||
+      static_cast<u64>(file_size.QuadPart) > SIZE_MAX)
+  {
+    return false;
+  }
+  let const size = static_cast<usize>(file_size.QuadPart);
+  let const mapping = CreateFileMappingW(image, nullptr, PAGE_READONLY, 0, 0,
+                                         nullptr);
+  if (mapping == nullptr) return false;
+  defer { CloseHandle(mapping); };
+  let const bytes = static_cast<const u8 *>(
+      MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, size));
+  if (bytes == nullptr) return false;
+  defer { UnmapViewOfFile(bytes); };
+
+  let const do_read = [&](u64 offset, auto &value) {
+    if (offset > size || sizeof(value) > size - offset) return false;
+    __builtin_memcpy(&value, bytes + offset, sizeof(value));
+
+    return true;
+  };
+  IMAGE_DOS_HEADER dos;
+  if (!do_read(0, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
+      dos.e_lfanew < 0)
+  {
+    return false;
+  }
+  let const pe = static_cast<u64>(dos.e_lfanew);
+  DWORD signature;
+  IMAGE_FILE_HEADER header;
+  if (!do_read(pe, signature) || signature != IMAGE_NT_SIGNATURE ||
+      !do_read(pe + sizeof(signature), header))
+  {
+    return false;
+  }
+
+  let const optional = pe + sizeof(signature) + sizeof(header);
+  WORD magic;
+  if (!do_read(optional, magic)) return false;
+  usize directory_offset;
+  if (magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC)
+    directory_offset = offsetof(IMAGE_OPTIONAL_HEADER32, DataDirectory);
+  else if (magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC)
+    directory_offset = offsetof(IMAGE_OPTIONAL_HEADER64, DataDirectory);
+  else
+    return false;
+
+  IMAGE_DATA_DIRECTORY imports;
+  DWORD directory_count;
+  directory_offset += IMAGE_DIRECTORY_ENTRY_IMPORT * sizeof(imports);
+  if (header.SizeOfOptionalHeader < directory_offset + sizeof(imports) ||
+      !do_read(optional + directory_offset - sizeof(imports) - sizeof(DWORD),
+               directory_count) || directory_count <= IMAGE_DIRECTORY_ENTRY_IMPORT ||
+      !do_read(optional + directory_offset, imports) || imports.VirtualAddress == 0)
+  {
+    return false;
+  }
+
+  let const sections = optional + header.SizeOfOptionalHeader;
+  let const do_locate = [&](DWORD rva, usize byte_count) -> const u8 * {
+    for (usize index = 0; index < header.NumberOfSections; index++) {
+      IMAGE_SECTION_HEADER section;
+      if (!do_read(sections + index * sizeof(section), section)) return nullptr;
+      if (rva < section.VirtualAddress) continue;
+      let const delta = rva - section.VirtualAddress;
+      if (delta > section.SizeOfRawData ||
+          byte_count > section.SizeOfRawData - delta)
+      {
+        continue;
+      }
+      let const offset = static_cast<u64>(section.PointerToRawData) + delta;
+      if (offset > size || byte_count > size - offset) return nullptr;
+
+      return bytes + offset;
+    }
+
+    return nullptr;
+  };
+  let const table = do_locate(imports.VirtualAddress, imports.Size);
+  if (table == nullptr) return false;
+  for (usize index = 0; index < imports.Size / sizeof(IMAGE_IMPORT_DESCRIPTOR);
+       index++)
+  {
+    IMAGE_IMPORT_DESCRIPTOR entry;
+    __builtin_memcpy(&entry, table + index * sizeof(entry), sizeof(entry));
+    if (entry.Name == 0) break;
+    for (let const name : {"msys-2.0.dll", "cygwin1.dll"}) {
+      let const length = strlen(name) + 1;
+      let const text = reinterpret_cast<const char *>(do_locate(entry.Name, length));
+      if (text != nullptr && _strnicmp(text, name, length) == 0) return true;
+    }
+  }
+
+  return false;
+}
+
+static fn
+child_exit_status(process child, DWORD code,
+                  process_termination *termination_out) wontthrow -> i32
+{
+  /* MSYS and Cygwin swap the bytes of the wait status for a native parent.
+     A native program can return the same DWORD as an ordinary exit code. */
+  let const signal_number = static_cast<i32>((code >> 8) & 0x7f);
+  if ((code & ~0xff00u) != 0 || signal_number == 0 || signal_number > 64 ||
+      !imports_posix_runtime(child))
+  {
+    return static_cast<i32>(code);
+  }
+
+  if (termination_out != nullptr) {
+    termination_out->signal_number = signal_number;
+    termination_out->did_dump_core = (code & 0x8000u) != 0;
+  }
+
+  return 128 + signal_number;
+}
+
 fn
 wait_and_monitor_process(process p, bool *was_stopped,
                          process_termination *termination_out) throws -> i32
@@ -3003,7 +3133,7 @@ wait_and_monitor_process(process p, bool *was_stopped,
     throw Error{"Could not read the process exit code: " +
                 last_system_error_message()};
 
-  return code;
+  return child_exit_status(p, code, termination_out);
 }
 
 fn
@@ -3022,7 +3152,7 @@ reap_process_quietly(process p) -> i32
   DWORD code = 1;
   GetExitCodeProcess(p, &code);
 
-  return static_cast<i32>(code);
+  return child_exit_status(p, code, nullptr);
 }
 
 fn
@@ -3046,7 +3176,7 @@ poll_process(process              p,
              i32                 &status_out,
              process_termination *termination_out) wontthrow -> process_state
 {
-  unused(termination_out);
+  if (termination_out != nullptr) *termination_out = {};
   let const wait_result = WaitForSingleObject(p, 0);
   if (wait_result == WAIT_TIMEOUT) return process_state::Running;
   if (wait_result != WAIT_OBJECT_0) {
@@ -3063,7 +3193,7 @@ poll_process(process              p,
 
   DWORD code = 0;
   GetExitCodeProcess(p, &code);
-  status_out = static_cast<i32>(code);
+  status_out = child_exit_status(p, code, termination_out);
   CloseHandle(p);
 
   return process_state::Exited;

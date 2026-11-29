@@ -46,6 +46,12 @@ printf '1\n2\n3\n4\n5\n6\n' | koshkit xargs -P 3 -n 1 sh -c 'echo "$1"' sh | kos
 printf '1\n2\n3\n' | koshkit xargs -P 0 -n 1 sh -c 'exit $1' sh; echo "status=$?"
 printf '1\n255\n' | koshkit xargs -P 2 -n 1 sh -c 'exit $1' sh 2>/dev/null; echo "status=$?"
 printf '1\n2\n' | koshkit xargs -P 2 -n 1 sh -c 'kill -9 $$' sh 2>/dev/null; echo "status=$?"
+printf '137\n' | koshkit xargs -P 2 sh -c 'exit "$1"' sh; echo "status=$?"
+if [ "${OS-}" = Windows_NT ]; then
+  printf '2304\n' | koshkit xargs -P 2 cmd.exe /d /c exit /b
+  status=$?
+  [ "$status" = 123 ] || echo "unexpected native exit mapping: $status"
+fi
 printf '1\n2\n' | koshkit xargs -P 2 -n 1 ./no-such-program 2>/dev/null; echo "status=$?"
 printf 'echo script $1\n' > shebangless.sh
 koshkit chmod 755 shebangless.sh

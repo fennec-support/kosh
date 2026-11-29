@@ -165,16 +165,11 @@ else
 fi
 mkdir du-links
 printf x > du-links/a
-ln du-links/a du-links/b
+ln du-links/a du-links/b || exit 1
 du_links_report=$d/du-links.out
 "$BIN" -c 'koshkit du -s du-links/a du-links/b' > "$du_links_report"
 du_link_line_count=$(wc -l < "$du_links_report")
-if [ "${TARGET-}" = Windows_NT ]; then
-  expected_link_line_count=2
-else
-  expected_link_line_count=1
-fi
-if [ "$du_link_line_count" -eq "$expected_link_line_count" ]; then
+if [ "$du_link_line_count" -eq 1 ]; then
   echo "du-hardlinks=matched"
 else
   echo "du-hardlinks=wrong"
