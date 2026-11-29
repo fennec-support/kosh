@@ -2895,11 +2895,11 @@ complete(StringView                   source_line,
       .token_start                   = token_start + completion_offset,
       .token_end                     =
           replacement_token_end + completion_offset,
+      .preview_paths                 = steal(preview_paths),
       .is_command_position           = is_command,
       .is_tier_ranked                 = is_tier_ranked,
       .is_space_suppressed           =
           do_has_spec_option(completion_option::NoSpace),
-      .preview_paths                 = steal(preview_paths),
       .is_spec_completion            = is_spec_candidates,
       .is_initial_insert             = is_initial_insert,
       .can_search_paths              = is_for_listing && has_path_separator,

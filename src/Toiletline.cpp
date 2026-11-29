@@ -4635,8 +4635,7 @@ get_input(const String        &prompt,
         0,
         0,
         0,
-        0,
-        false};
+        0};
     COMPLETION_SESSION.attach_prompt(&*completion_base_directory,
                                      &*completion_storage);
   }

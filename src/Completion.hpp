@@ -102,14 +102,14 @@ struct completion_result
   usize             materialized_candidate_count;
   usize             token_start;
   usize             token_end;
-  bool              is_command_position;
-  bool              is_tier_ranked{false};
-  bool              is_space_suppressed{false};
   StringMap<Path>   preview_paths{heap_allocator()};
-  bool              is_spec_completion{false};
-  bool              is_initial_insert{false};
-  bool              can_search_paths{false};
-  bool              is_path_completion{false};
+  bool              is_command_position : 1 {false};
+  bool              is_tier_ranked : 1 {false};
+  bool              is_space_suppressed : 1 {false};
+  bool              is_spec_completion : 1 {false};
+  bool              is_initial_insert : 1 {false};
+  bool              can_search_paths : 1 {false};
+  bool              is_path_completion : 1 {false};
 };
 
 fn
