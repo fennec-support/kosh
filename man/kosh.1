@@ -1233,6 +1233,16 @@ Enter multi\-cursor editing mode.
 T}
 .TE
 .PP
+In both fuzzy file search menus, \f[CR]*\f[R], \f[CR]?\f[R], and bracket
+expressions switch the query to a case\-sensitive glob.
+A glob without a slash matches basenames at any depth.
+A glob with a slash matches paths relative to the search directory.
+For example, \f[CR]*.jpg\f[R] matches \f[CR].jpg\f[R] files anywhere
+under that directory.
+A query without glob operators still uses fuzzy matching.
+The path completion menu honors shell quoting for glob operators.
+The file picker takes the query as typed.
+.PP
 \f[CR]Ctrl\-X Ctrl\-F\f[R], \f[CR]M\-x find\-file\f[R], and Vi
 \f[CR]:fzf\f[R] open the same fuzzy file picker at the shell prompt and
 in \f[CR]slurp\f[R].

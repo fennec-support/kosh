@@ -1471,13 +1471,28 @@ clear_editor_path_matches(editor_path_search &search) wontthrow -> void
 static fn
 scan_editor_paths(editor_path_search &search,
                   StringView          query,
+                  const Bitset       &glob_active,
+                  usize               mask_offset,
                   usize              &work_count) throws -> u64
 {
   let const arena = completion_allocator();
   let const is_case_sensitive =
       os::IS_FILESYSTEM_CASE_SENSITIVE && utils::token_has_uppercase(query);
   let const should_match_path = os::has_directory_separator(query);
-  let const start_nanos       = os::monotonic_nanos();
+  bool      is_glob_pattern   = false;
+  bool      is_invalid_glob   = false;
+
+  for (usize position = 0; position < query.length; position++) {
+    let const byte = query[position];
+    if ((byte == '*' || byte == '?' || byte == '[') &&
+        glob_active[mask_offset + position])
+    {
+      is_glob_pattern = true;
+      break;
+    }
+  }
+
+  let const start_nanos = os::monotonic_nanos();
 
   /* Take input between slices. Match old entries before reading new ones so
      a query change never restarts filesystem traversal. */
@@ -1492,21 +1507,35 @@ scan_editor_paths(editor_path_search &search,
       let const id        = static_cast<u32>(search.scanned_count++);
       let      &entry     = search.entries[id];
       let       candidate = editor_path_basename(search, id);
-      if ((should_match_path || (search.is_raw && !query.is_empty())) &&
-          entry.parent_id != 0)
-      {
+      if (is_invalid_glob) continue;
+      if (should_match_path && entry.parent_id != 0) {
         search.relative.clear();
         append_editor_relative_path(search, id, search.relative,
                                     search.is_raw ? '/'
                                                   : os::DIRECTORY_SEPARATOR);
-        if (!search.is_raw || should_match_path)
-          candidate = search.relative.view();
+        candidate = search.relative.view();
       }
-      let tier =
-          candidate_match(query, candidate, is_case_sensitive, search.is_raw);
-      if (search.is_raw && !query.is_empty() && entry.parent_id != 0 &&
-          !should_match_path)
+      Maybe<match_tier> tier = None;
+
+      if (is_glob_pattern) {
+        try {
+          if (utils::glob_matches(query, candidate, glob_active, mask_offset,
+                                  extglob_mode::Disabled, glob_charset::Utf8))
+            tier = match_tier::exact_prefix;
+        } catch (const ErrorWithLocationAndDetails &) {
+          is_invalid_glob = true;
+        }
+      } else {
+        tier =
+            candidate_match(query, candidate, is_case_sensitive, search.is_raw);
+      }
+
+      if (!is_glob_pattern && search.is_raw && !query.is_empty() &&
+          entry.parent_id != 0 && !should_match_path &&
+          (!tier.has_value() || *tier != match_tier::exact_prefix))
       {
+        search.relative.clear();
+        append_editor_relative_path(search, id, search.relative, '/');
         let const path_tier = candidate_match(query, search.relative.view(),
                                               is_case_sensitive, true);
         if (path_tier.has_value() && (!tier.has_value() || *path_tier < *tier))
@@ -1610,7 +1639,8 @@ advance_editor_path_search(editor_path_search            &search,
 
   usize     work_count  = 0;
   let const start_nanos = scan_editor_paths(
-      search, text.substring(search.directory_length), work_count);
+      search, text.substring(search.directory_length), decoded.glob_active,
+      search.directory_length, work_count);
 
   if (search.scanned_count < search.entries.count() ||
       search.next_directory_index < search.directories.count() ||
@@ -1631,7 +1661,7 @@ search_raw_editor_paths(StringView          token,
                         editor_path_search &search) throws -> bool
 {
   let const scratch = ScopedCompletionScratch{};
-  let const decoded = utils::DecodedShellWord{completion_allocator()};
+  let       decoded = utils::DecodedShellWord{completion_allocator()};
   let const part    = token.substring_of_length(0, root_length);
   if (search.entries.is_empty() || search.raw_directory_length != root_length ||
       !search.query.view().starts_with(part))
@@ -1651,6 +1681,13 @@ search_raw_editor_paths(StringView          token,
       normalized.push(os::is_directory_separator(token[i]) ? '/' : token[i]);
     matching_token = normalized.view();
   }
+
+  decoded.glob_active.reserve(matching_token.length);
+
+  for (usize position = 0; position < matching_token.length; position++) {
+    decoded.glob_active.push(position >= root_length);
+  }
+
   let const spelling = part.is_empty() ? StringView{"./"} : part;
   return advance_editor_path_search(search, token, matching_token, decoded,
                                     spelling, part);
