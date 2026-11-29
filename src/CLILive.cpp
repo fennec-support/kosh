@@ -258,8 +258,10 @@ LiveView::LiveView(const ExecContext       &ec,
     : m_ec(ec), m_options(options),
       m_output_fd(ec.out_fd.value_or(KOSH_STDOUT)),
       m_input_fd(ec.in_fd.value_or(KOSH_STDIN)),
-      m_sample_interval_nanoseconds(
-          get_clamped_interval_nanoseconds(options.sample_interval_seconds)),
+      m_sample_interval_nanoseconds(options.sample_interval_seconds == 0.0
+                                        ? 0
+                                        : get_clamped_interval_nanoseconds(
+                                              options.sample_interval_seconds)),
       m_refresh_interval_nanoseconds(
           get_clamped_interval_nanoseconds(options.refresh_interval_seconds)),
       m_raw_input(os::is_fd_a_tty(m_output_fd) ? m_input_fd : KOSH_INVALID_FD),
