@@ -2170,6 +2170,14 @@ struct ScriptCursor
       let result =
           utils::read_line_from_fd(KOSH_STDIN, '\n', 0, heap_allocator());
 
+      if (result.did_read_fail) {
+        if (os::INTERRUPT_REQUESTED)
+          throw InterruptErrorWithLocation{SourceLocation{}};
+
+        throw Error{"Unable to read standard input: " +
+                    os::last_system_error_message()};
+      }
+
       if (!result.line.has_value()) return false;
 
       line = steal(*result.line);
