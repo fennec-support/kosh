@@ -299,20 +299,20 @@ FlagManyStrings::at_end() const wontthrow -> bool
 fn
 FlagManyStrings::request_listing(bool was_given_after_plus) wontthrow -> void
 {
-  m_was_listing_requested            = true;
-  m_was_listing_requested_after_plus = was_given_after_plus;
+  m_listing_request =
+      was_given_after_plus ? ListingRequest::Plus : ListingRequest::Minus;
 }
 
 pure fn
 FlagManyStrings::was_listing_requested() const wontthrow -> bool
 {
-  return m_was_listing_requested;
+  return m_listing_request != ListingRequest::None;
 }
 
 pure fn
 FlagManyStrings::was_listing_requested_after_plus() const wontthrow -> bool
 {
-  return m_was_listing_requested_after_plus;
+  return m_listing_request == ListingRequest::Plus;
 }
 
 fn
@@ -324,9 +324,8 @@ FlagManyStrings::reset() throws -> void
   m_positions.clear();
   m_locations.clear();
   m_plus_markers.clear();
-  m_value_position                   = 0;
-  m_was_listing_requested            = false;
-  m_was_listing_requested_after_plus = false;
+  m_value_position  = 0;
+  m_listing_request = ListingRequest::None;
 }
 
 FlagOptionalValue::FlagOptionalValue(char           short_name,
@@ -368,28 +367,26 @@ fn
 FlagOptionalValue::enable() wontthrow -> void
 {
   m_value.clear();
-  m_has_value  = false;
-  m_is_enabled = true;
+  m_state = State::WithoutValue;
 }
 
 fn
 FlagOptionalValue::set(StringView value) throws -> void
 {
-  m_value      = String{m_value.allocator(), value};
-  m_has_value  = true;
-  m_is_enabled = true;
+  m_value = String{m_value.allocator(), value};
+  m_state = State::WithValue;
 }
 
 pure fn
 FlagOptionalValue::is_enabled() const wontthrow -> bool
 {
-  return m_is_enabled;
+  return m_state != State::Disabled;
 }
 
 pure fn
 FlagOptionalValue::has_value() const wontthrow -> bool
 {
-  return m_has_value;
+  return m_state == State::WithValue;
 }
 
 pure fn
@@ -416,8 +413,7 @@ FlagOptionalValue::reset() throws -> void
   m_position       = 0;
   m_value_location = {};
   m_value.clear();
-  m_is_enabled = false;
-  m_has_value  = false;
+  m_state = State::Disabled;
 }
 
 FlagOperandValue::FlagOperandValue(char         short_name,

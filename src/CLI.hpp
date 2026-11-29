@@ -385,13 +385,19 @@ public:
   reset() throws -> void;
 
 private:
+  enum class ListingRequest : u8
+  {
+    None,
+    Minus,
+    Plus,
+  };
+
   ArrayList<String>         m_values{heap_allocator()};
   ArrayList<usize>          m_positions{heap_allocator()};
   ArrayList<SourceLocation> m_locations{heap_allocator()};
   ArrayList<bool>           m_plus_markers{heap_allocator()};
   usize                     m_value_position{0};
-  bool                      m_was_listing_requested{false};
-  bool                      m_was_listing_requested_after_plus{false};
+  ListingRequest            m_listing_request{ListingRequest::None};
 };
 
 class FlagOptionalValue : public Flag
@@ -449,12 +455,18 @@ public:
   reset() throws -> void;
 
 private:
-  bool           m_is_enabled{false};
-  bool           m_has_value{false};
+  enum class State : u8
+  {
+    Disabled,
+    WithoutValue,
+    WithValue,
+  };
+
   String         m_value{heap_allocator()};
   value_acceptor m_should_accept_value;
   StringView     m_value_name;
   ValuePlacement m_placement{ValuePlacement::AttachedOrNext};
+  State          m_state{State::Disabled};
 };
 
 /* a flag that a short cluster treats as a boolean and whose value is the
@@ -500,12 +512,18 @@ private:
 
 struct flag_parse_options
 {
-  bool       should_accept_negative_number_operand{false};
-  bool       should_accept_negative_decimal_operand{false};
-  bool       should_allow_options_after_operands{false};
-  bool       should_stop_at_first_operand{false};
-  bool       should_accept_unknown_flag_operand{false};
-  bool       should_omit_program_name{false};
+  bool should_accept_negative_number_operand{false};
+  bool should_accept_negative_decimal_operand{false};
+  bool should_allow_options_after_operands{false};
+  bool should_stop_at_first_operand{false};
+  bool should_accept_unknown_flag_operand{false};
+  bool should_omit_program_name{false};
+  /* a short operand flag attaches a value after '=', as in kosh -c=a, and a
+     -c, -c=value, --command, or --command=value word right after the value of
+     an operand flag adds another value, as kosh -c a -c b does. without it
+     '=' is a flag letter and the words after the value are operands, as
+     POSIX specifies. */
+  bool       should_extend_operand_values{false};
   StringView plus_letters{};
   /* short letters that take the next unused argument as their value, also
      inside a cluster, where the letters after them are still options, as in
@@ -514,12 +532,6 @@ struct flag_parse_options
   /* next value letters that request a listing when no argument remains for
      their value, as bash -o does. */
   StringView listing_letters{};
-  /* a short operand flag attaches a value after '=', as in kosh -c=a, and a
-     -c, -c=value, --command, or --command=value word right after the value of
-     an operand flag adds another value, as kosh -c a -c b does. without it
-     '=' is a flag letter and the words after the value are operands, as
-     POSIX specifies. */
-  bool should_extend_operand_values{false};
 };
 
 fn
