@@ -157,7 +157,8 @@ list_directory_status_bulk(StringView dir, Allocator allocator) throws
     -> Maybe<ArrayList<directory_status_entry>>
 {
   const String dir_string{heap_allocator(), dir};
-  let const    directory_descriptor = ::open(dir_string.c_str(), O_RDONLY);
+  let const    directory_descriptor =
+      ::open(dir_string.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 
   if (directory_descriptor < 0) return None;
   defer { ::close(directory_descriptor); };
