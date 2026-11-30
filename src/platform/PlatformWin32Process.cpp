@@ -2991,7 +2991,15 @@ imports_posix_runtime(process child) wontthrow -> bool
 {
   wchar_t image_path[32768];
   DWORD   length = sizeof(image_path) / sizeof(*image_path);
-  if (!QueryFullProcessImageNameW(child, 0, image_path, &length)) return false;
+  if (!QueryFullProcessImageNameW(child, 0, image_path, &length)) {
+    constexpr wchar_t prefix[]      = L"\\\\?\\GLOBALROOT";
+    constexpr DWORD   prefix_length = countof(prefix) - 1;
+    length                          = countof(image_path) - prefix_length;
+    if (!QueryFullProcessImageNameW(child, PROCESS_NAME_NATIVE,
+                                    image_path + prefix_length, &length))
+      return false;
+    __builtin_memcpy(image_path, prefix, prefix_length * sizeof(wchar_t));
+  }
   let const image =
       CreateFileW(image_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
                   nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);

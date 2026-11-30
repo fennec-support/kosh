@@ -143,14 +143,12 @@ ifeq ($(TARGET), Windows_NT)
 export TEST_PATH_SEPARATOR := ;
 export TEST_NULL_DEVICE := NUL
 export TEST_PATH_ENVIRONMENT_NAME := Path
-export TEST_SIGNAL_SHELL := $(shell cygpath -am /usr/bin/sh.exe)
 export MSYS2_ENV_CONV_EXCL := Path
 export HOME := $(USERPROFILE)
 else
 export TEST_PATH_SEPARATOR := :
 export TEST_NULL_DEVICE := /dev/null
 export TEST_PATH_ENVIRONMENT_NAME := PATH
-export TEST_SIGNAL_SHELL := /bin/sh
 endif
 export TEST_HOST_PATH_SEPARATOR := :
 export TEST_TEMP_DIRECTORY := .test-work
