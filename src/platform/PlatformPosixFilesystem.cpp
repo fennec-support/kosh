@@ -1446,8 +1446,8 @@ open_expected_directory(int                parent_descriptor,
   return directory;
 }
 
-/* lists a directory descriptor without consuming it. A false result means the
-   directory could not be opened for listing. A listing that fails midway keeps
+/* the caller keeps the descriptor, but listing advances its shared directory
+   offset. a failure before listing returns false. a later failure preserves
    the entries read so far and clears is_complete with errno set. */
 static fn
 read_directory_children(int                            directory,

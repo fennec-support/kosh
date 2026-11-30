@@ -943,6 +943,8 @@ create_process_utf8(StringView           application_path,
       do_place_inherited_fd(2, startup_info.hStdError);
     }
 
+    /* with 3>out 4>&3 3>&-, slot 4 retains the handle after slot 3 is
+       cleared. each duplication reads the table built by earlier actions. */
     if (stage_context != nullptr)
       stage_context->apply_nonstandard_routing(
           [&](os::descriptor file_fd, i32 target_fd) {
@@ -1681,6 +1683,9 @@ struct relay_operation
   bool                 was_immediate{false};
   usize                owner{0};
 };
+
+/* the completion port returns the address of the embedded OVERLAPPED. */
+static_assert(offsetof(relay_operation, overlapped) == 0);
 
 struct substitution_relay_client
 {
@@ -3158,16 +3163,7 @@ wait_for_child_state_change() wontthrow -> void
 fn
 reap_process_quietly(process p) -> i32
 {
-  defer { CloseHandle(p); };
-  if (WaitForSingleObject(p, INFINITE) != WAIT_OBJECT_0)
-    throw Error{"Could not wait for the process to finish: " +
-                last_system_error_message()};
-  record_child_process_usage(p);
-  note_child_reaped();
-  DWORD code = 1;
-  GetExitCodeProcess(p, &code);
-
-  return child_exit_status(p, code, nullptr);
+  return wait_and_monitor_process(p);
 }
 
 fn
@@ -3207,7 +3203,13 @@ poll_process(process              p,
   note_child_reaped();
 
   DWORD code = 0;
-  GetExitCodeProcess(p, &code);
+  if (!GetExitCodeProcess(p, &code)) {
+    status_out = 127;
+    CloseHandle(p);
+
+    return process_state::Lost;
+  }
+
   status_out = child_exit_status(p, code, termination_out);
   CloseHandle(p);
 

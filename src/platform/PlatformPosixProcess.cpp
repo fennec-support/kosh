@@ -1646,7 +1646,8 @@ wait_and_monitor_process(process              pid,
                          process_termination *termination_out) throws
     -> i32
 {
-  ASSERT(pid >= 0);
+  GUARANTEE(pid > 0);
+
   if (termination_out != nullptr) *termination_out = {};
 
   LOG(Debug, "waiting on process %lld", static_cast<long long>(pid));
@@ -1732,7 +1733,13 @@ suspend_until_child_state_change(bool should_stop_for_trapped_signal) wontthrow
 {
   sigset_t blocked_signals;
 
-  sigemptyset(&blocked_signals);
+  /* a trapped signal may arrive between the flag check and sigsuspend().
+     the caller's mask takes effect atomically when suspension begins. */
+  if (should_stop_for_trapped_signal)
+    blocked_signals = SIGNALS_WITH_TRAP_ACTION;
+  else
+    sigemptyset(&blocked_signals);
+
   sigaddset(&blocked_signals, SIGCHLD);
 
   for (let const signal_number : EXIT_TRAP_SIGNALS) {
@@ -1770,7 +1777,7 @@ wait_for_child_state_change() wontthrow -> void
 fn
 reap_process_quietly(process pid) throws -> i32
 {
-  ASSERT(pid >= 0);
+  GUARANTEE(pid > 0);
 
   LOG(Debug, "quietly reaping process %lld", static_cast<long long>(pid));
 
@@ -1840,10 +1847,14 @@ reap_unowned_children() wontthrow -> void
 
     if (::waitid(P_ALL, 0, &info, WEXITED | WNOHANG | WNOWAIT) != 0) break;
     if (info.si_pid == 0) break;
+
+    /* WNOWAIT leaves the status for the owner. another P_ALL probe could
+       return the same child until its owner consumes that status. */
     if (spawned_children.find(info.si_pid).has_value()) {
       ORPHAN_REAP_PENDING = 1;
       break;
     }
+
     if (::waitpid(info.si_pid, nullptr, WNOHANG) != info.si_pid) break;
 
     LOG(Info, "pid 1 reaped the orphan pid %d", static_cast<int>(info.si_pid));

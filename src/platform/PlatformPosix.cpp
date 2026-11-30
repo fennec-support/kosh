@@ -3714,7 +3714,11 @@ static constexpr int SYSTEM_CONFIGURATION_KEYS[] = {
     _SC_OPEN_MAX,
     _SC_PAGESIZE,
     _SC_GETPW_R_SIZE_MAX,
+#ifdef _SC_PASS_MAX
     _SC_PASS_MAX,
+#else
+    -1,
+#endif
     _SC_PHYS_PAGES,
     _SC_VERSION,
     _SC_NPROCESSORS_CONF,
@@ -4008,7 +4012,11 @@ static constexpr int PATH_CONFIGURATION_KEYS[] = {
     _PC_REC_XFER_ALIGN,
     _PC_SYMLINK_MAX,
     _PC_SYNC_IO,
+#ifdef _PC_2_SYMLINKS
     _PC_2_SYMLINKS,
+#else
+    -1,
+#endif
 #ifdef _PC_FALLOC
     _PC_FALLOC,
 #else

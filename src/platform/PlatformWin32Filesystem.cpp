@@ -3127,6 +3127,8 @@ finish_positioned_file_operation(const batched_syscall  &operation,
                                  overlapped_wait_mode    wait_mode)
     wontthrow -> void
 {
+  ASSERT(request.is_submitted);
+
   DWORD     transferred_byte_count = 0;
   let const should_wait =
       wait_mode == overlapped_wait_mode::Wait ? TRUE : FALSE;
@@ -3183,7 +3185,7 @@ execute_batch_operations(const batched_syscall  *operations,
   /* at this point: operations and results are non-null, and operation_count
      is not zero. */
 
-  constexpr usize REQUEST_COUNT = 64;
+  constexpr usize REQUEST_COUNT = MAXIMUM_WAIT_OBJECTS;
 
   let const do_mark_remaining = [&](usize first_index) wontthrow -> void {
     for (usize index = first_index; index < operation_count; index++)
@@ -3312,6 +3314,8 @@ execute_batch_operations(const batched_syscall  *operations,
       usize  request_positions[REQUEST_COUNT]{};
       DWORD  event_count = 0;
 
+      /* if only requests 2 and 7 are pending, wait slot 1 belongs to
+         request 7. the OVERLAPPED records keep their original addresses. */
       for (usize chunk_index = 0; chunk_index < chunk_count; chunk_index++) {
         let const &request = requests[chunk_index];
 
@@ -3355,13 +3359,11 @@ execute_batch_operations(const batched_syscall  *operations,
       let const chunk_index     = request_positions[event_index];
       let const operation_index = operation_start + chunk_index;
 
+      /* cancellation can race a successful transfer. the completed request
+         owns the final byte count even after CancelIoEx() returns. */
       finish_positioned_file_operation(
           operations[operation_index], results[operation_index],
           requests[chunk_index], overlapped_wait_mode::DoNotWait);
-      if (was_interrupted) {
-        results[operation_index] = {operations[operation_index].request_id, 0,
-                                    ERROR_OPERATION_ABORTED};
-      }
     }
 
     if (wait_error_number != 0) {
@@ -3375,8 +3377,8 @@ execute_batch_operations(const batched_syscall  *operations,
         finish_positioned_file_operation(operations[operation_index],
                                          results[operation_index], request,
                                          overlapped_wait_mode::Wait);
-        results[operation_index].error_number           = wait_error_number;
-        results[operation_index].transferred_byte_count = 0;
+        if (results[operation_index].error_number == ERROR_OPERATION_ABORTED)
+          results[operation_index].error_number = wait_error_number;
       }
     }
 

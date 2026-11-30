@@ -152,6 +152,7 @@ is_same_metadata_request(const batch_internal::batched_syscall &left,
 
   if (left_kind != batch_internal::BatchOperationAccess::get_kind(right))
     return false;
+
   switch (left_kind) {
   case BatchOperation::Kind::Lstat:
   case BatchOperation::Kind::Stat:
@@ -262,6 +263,8 @@ find_canonical_operation_positions(
   for (usize index = 0; index < operations.count(); index++)
     canonical_positions.push(index);
 
+  /* the mask wraps a linear probe at the end of the table. at most half
+     the buckets can be occupied, even when every metadata key differs. */
   usize bucket_count = 4;
 
   while (bucket_count < metadata_count * 2)
@@ -297,7 +300,8 @@ find_canonical_operation_positions(
           batch_internal::BatchOperationAccess::get_directory_descriptor(
               operation);
 
-      if (name == nullptr) continue;
+      GUARANTEE(name != nullptr);
+
       request_hash ^= hash_bytes(StringView{name});
       request_hash ^= batch_internal::encode_directory_descriptor(directory);
     }
@@ -371,6 +375,7 @@ Batch::execute(ArrayList<batch_result> &results,
     /* e.g. ops = [stat a, read fd, stat a, stat b], canonical = [0, 1, 0, 3]
        -> optimized = [stat a, read fd, stat b], canonical = [0, 1, 0, 2] */
     let const canonical_position = m_canonical_positions[index];
+    ASSERT(canonical_position <= index);
 
     if (canonical_position != index) {
       m_canonical_positions[index] = m_canonical_positions[canonical_position];
@@ -381,16 +386,22 @@ Batch::execute(ArrayList<batch_result> &results,
     m_optimized_operations.push(m_operations[index]);
   }
 
+  GUARANTEE(m_optimized_operations.count() == unique_operation_count);
+
   batch_internal::execute_batch_operations(m_optimized_operations.begin(),
                                            m_optimized_operations.count(),
                                            results.begin());
 
+  /* each compact result lies at or before its destination. expanding from
+     the end keeps the original result available to every earlier request. */
   for (usize remaining_count = m_operations.count(); remaining_count != 0;
        remaining_count--)
   {
     let const index              = remaining_count - 1;
     let const optimized_position = m_canonical_positions[index];
-    let       result             = results[optimized_position];
+
+    ASSERT(optimized_position <= index);
+    let result = results[optimized_position];
 
     result.request_id = index;
     results[index]    = result;

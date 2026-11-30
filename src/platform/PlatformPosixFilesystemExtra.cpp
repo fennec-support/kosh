@@ -472,7 +472,7 @@ fill_native_filesystem_identity(const String      &path,
   copy_type_name(status, linux_filesystem_type_name(status.type_id));
 }
 
-#elif K_PLATFORM_IS(K_APPLE | K_BSD)
+#elif K_PLATFORM_IS(K_APPLE | K_BSD) && K_PLATFORM_ISNT K_NETBSD
 
 static fn
 fill_native_filesystem_identity(const String      &path,
@@ -485,7 +485,7 @@ fill_native_filesystem_identity(const String      &path,
   copy_type_name(status, StringView{type_info.f_fstypename});
 }
 
-#else
+#elif K_PLATFORM_ISNT K_NETBSD
 
 static fn
 fill_native_filesystem_identity(const String &, filesystem_status &) wontthrow
@@ -511,7 +511,11 @@ stat_filesystem(StringView path, filesystem_status &status) wontthrow -> bool
   status.free_files       = info.f_ffree;
   status.name_max         = info.f_namemax;
   status.filesystem_id    = info.f_fsid;
+#if K_PLATFORM_IS K_NETBSD
+  copy_type_name(status, StringView{info.f_fstypename});
+#else
   fill_native_filesystem_identity(path_string, status);
+#endif
 
   return true;
 }
@@ -817,15 +821,25 @@ append_mounted_filesystems(ArrayList<mounted_filesystem> &result) throws
   populate_linux_volume_identity(result, canonical_sources, "/dev/disk/by-uuid",
                                  volume_identity_kind::Uuid);
 #elif K_PLATFORM_IS(K_APPLE | K_BSD)
-  struct statfs *entries     = nullptr;
-  let const      entry_count = getmntinfo(&entries, MNT_NOWAIT);
+#if K_PLATFORM_IS K_NETBSD
+  struct statvfs *entries = nullptr;
+#else
+  struct statfs *entries = nullptr;
+#endif
+  let const entry_count = getmntinfo(&entries, MNT_NOWAIT);
 
   for (int index = 0; index < entry_count; index++) {
+#if K_PLATFORM_IS K_NETBSD
+    let const flags = entries[index].f_flag;
+#else
+    let const flags = entries[index].f_flags;
+#endif
+
     let filesystem = mounted_filesystem{
         String{heap_allocator(), entries[index].f_mntfromname},
         String{heap_allocator(), entries[index].f_mntonname  },
         String{heap_allocator(), entries[index].f_fstypename },
-        describe_mount_flags(static_cast<u64>(entries[index].f_flags))
+        describe_mount_flags(static_cast<u64>(flags))
     };
 
     read_volume_identity(filesystem);
@@ -2175,6 +2189,9 @@ execute_native_batch(const batched_syscall  *operations,
     let const chunk_count = operation_count - operation_start > available_count
                                 ? available_count
                                 : operation_count - operation_start;
+
+    GUARANTEE(chunk_count > 0 && chunk_count <= IO_URING_ENTRY_COUNT);
+
     struct statx status_records[IO_URING_ENTRY_COUNT];
     bool         was_queued[IO_URING_ENTRY_COUNT]{};
     bool         was_completed[IO_URING_ENTRY_COUNT]{};
@@ -2336,8 +2353,15 @@ execute_native_batch(const batched_syscall  *operations,
       {
         let const &completion =
             ring.completion_entries[completion_head & *ring.completion_mask];
+        /* user_data holds the original operation index. only queued slots
+           in this chunk own a status record, and each completes once. */
+        GUARANTEE(completion.user_data >= operation_start &&
+                  completion.user_data - operation_start < chunk_count);
         let const operation_index = static_cast<usize>(completion.user_data);
         let const chunk_index     = operation_index - operation_start;
+
+        GUARANTEE(was_queued[chunk_index] && !was_completed[chunk_index]);
+
         let      &result          = results[operation_index];
         let const operation_kind =
             BatchOperationAccess::get_kind(operations[operation_index]);

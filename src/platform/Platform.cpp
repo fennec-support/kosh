@@ -719,7 +719,9 @@ fn
 divide_u128_by_u64(u64 high, u64 low, u64 divisor) wontthrow
     -> u128_division_result
 {
-  ASSERT(high < divisor);
+  /* the high limb is the initial remainder. this bound excludes division
+     by zero and ensures that the quotient fits in the low limb. */
+  GUARANTEE(high < divisor);
 
 #if (K_COMPILER_IS K_MSVC) && (K_ARCH_IS K_X86_64) && (K_COMPILER_ISNT K_CLANG)
   u64       remainder = 0;
@@ -733,6 +735,8 @@ divide_u128_by_u64(u64 high, u64 low, u64 divisor) wontthrow
   for (u32 bit_position = 64; bit_position > 0; bit_position--) {
     let const has_overflow = (remainder >> 63u) != 0;
 
+    /* the carry represents bit 64 of the doubled remainder. subtraction
+       restores a remainder below the divisor even when the shift wraps. */
     remainder = (remainder << 1u) | ((low >> (bit_position - 1)) & 1u);
     if (has_overflow || remainder >= divisor) {
       remainder -= divisor;
@@ -1374,6 +1378,7 @@ make_crc32c_shift_table(usize byte_length) -> crc32c_shift_table
 {
   let shift = crc32c_shift_operator{};
 
+  /* each column is the new crc of one input bit after one zero byte. */
   for (usize bit = 0; bit < 32; bit++) {
     u32 value = u32{1} << bit;
 
@@ -1383,6 +1388,7 @@ make_crc32c_shift_table(usize byte_length) -> crc32c_shift_table
     shift.columns[bit] = value;
   }
 
+  /* composing the operator with itself doubles its byte distance. */
   for (usize shifted_length = 1; shifted_length < byte_length;
        shifted_length *= 2)
   {
@@ -1397,6 +1403,7 @@ make_crc32c_shift_table(usize byte_length) -> crc32c_shift_table
 
   let table = crc32c_shift_table{};
 
+  /* the four byte positions contribute independently under xor. */
   for (usize byte_index = 0; byte_index < 4; byte_index++) {
     for (u32 byte = 0; byte < 256; byte++)
       table.entries[byte_index][byte] =
@@ -1530,11 +1537,14 @@ crc32c_update_streams(u32                       crc,
     __builtin_memcpy(&first_word, data + offset, 8);
     __builtin_memcpy(&middle_word, data + block_length + offset, 8);
     __builtin_memcpy(&last_word, data + 2 * block_length + offset, 8);
+
     first_crc  = Instructions::update_word(first_crc, first_word);
     middle_crc = Instructions::update_word(middle_crc, middle_word);
     last_crc   = Instructions::update_word(last_crc, last_word);
   }
 
+  /* only the first stream includes the incoming crc. each shift accounts
+     for the following block before its independently computed crc is added. */
   crc = shift_crc32c(table, static_cast<u32>(first_crc)) ^
         static_cast<u32>(middle_crc);
 
