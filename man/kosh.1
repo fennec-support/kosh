@@ -937,6 +937,11 @@ fuzzy file picker without accepting the highlighted completion.
 \f[CR]Ctrl\-Tab\f[R] requires a terminal that sends it as a distinct
 key; if the terminal sends an ordinary tab, use
 \f[CR]Ctrl\-X Ctrl\-F\f[R] instead.
+\f[CR]Escape\f[R] cancels the picker and returns to the same highlighted
+completion.
+A second \f[CR]Escape\f[R] closes the completion menu.
+If you opened the picker directly from the prompt, one \f[CR]Escape\f[R]
+returns to the command line.
 .IP \(bu 2
 \f[B]Fuzzy path search\f[R] \- When the native path menu says
 \f[CR]no matches. tab to fuzzy search\f[R], press \f[CR]Tab\f[R] again
