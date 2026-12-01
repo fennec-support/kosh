@@ -1233,14 +1233,27 @@ Enter multi\-cursor editing mode.
 T}
 .TE
 .PP
+The \f[CR]Ctrl\-X Ctrl\-F\f[R] file picker ignores ASCII letter case
+unless the editable query contains an uppercase letter.
+For example, \f[CR]readme\f[R] matches \f[CR]README\f[R], but
+\f[CR]Readme\f[R] does not.
+This rule also applies to globs: \f[CR]*.jpg\f[R] matches both
+\f[CR].jpg\f[R] and \f[CR].JPG\f[R], while \f[CR]*.JPG\f[R] matches only
+the uppercase extension.
+.PP
+As the picker finds matches, it puts whole filenames first, then
+filenames that start with the query, then path prefixes and
+subsequences.
+A whole filename that differs only in case ranks above a longer name
+that starts with the exact query.
+You can accept a match while the search is still running.
+.PP
 In both fuzzy file search menus, \f[CR]*\f[R], \f[CR]?\f[R], and bracket
-expressions switch the query to a case\-sensitive glob.
+expressions switch the query from fuzzy matching to glob matching.
 A glob without a slash matches basenames at any depth.
 A glob with a slash matches paths relative to the search directory.
-For example, \f[CR]*.jpg\f[R] matches \f[CR].jpg\f[R] files anywhere
-under that directory.
-A query without glob operators still uses fuzzy matching.
-The path completion menu honors shell quoting for glob operators.
+The path completion menu uses case\-sensitive globs and honors shell
+quoting for glob operators.
 The file picker takes the query as typed.
 .PP
 \f[CR]Ctrl\-X Ctrl\-F\f[R], \f[CR]M\-x find\-file\f[R], and Vi

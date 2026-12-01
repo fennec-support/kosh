@@ -1272,6 +1272,7 @@ def run_slurp_fuzzy_checks(binary, directory, command_directory, report):
                       has_row("nested picker buffer"))
         session.send(b":q\r")
         session.wait_until(is_line(""))
+        open(os.path.join(browser, "zSmartCase.JPG"), "w").close()
         run_shell_picker_checks(session, report)
         quoted_draft = 'printf \'<%s>\\n\' "old value"'
         session.send(quoted_draft.encode() + LEFT * len(' value"'))
@@ -1477,7 +1478,50 @@ def run_slurp_fuzzy_checks(binary, directory, command_directory, report):
                       session, has_short_window)
     finally:
         session.close()
+    run_streamed_picker_checks(binary, directory, command_directory, report)
 
+
+
+def run_streamed_picker_checks(binary, directory, command_directory, report):
+    tree = os.path.join(directory, "picker-tree")
+    project = os.path.join(tree, "Music", "Projects")
+    os.makedirs(project)
+    os.mkdir(os.path.join(project, "Revelator.logicx"))
+    open(os.path.join(project, "REVELATOR"), "w").close()
+    for index in range(20):
+        open(os.path.join(tree, "revelator-take-%02d" % index), "w").close()
+    rest = os.path.join(project, "unrelated")
+    os.mkdir(rest)
+    for index in range(8192):
+        open(os.path.join(rest, "track-%04d" % index), "w").close()
+
+    session = Session(binary, tree, command_directory, columns=120,
+                      extra_environment={"RPS1": "192K"})
+    try:
+        session.wait_until(has_text("192K"))
+        session.send(b"cat ./revelator" + CTRL_X_CTRL_F)
+        def has_ranked_match(screen):
+            lines = screen.get_lines()
+            return (has_picker_row(screen, "./Music/Projects/REVELATOR", True,
+                                   is_shell=True, query="./revelator")
+                    and any(row.strip() == "searching..." for row in lines)
+                    and sum(row.count("\u2022") for row in lines) == 1
+                    and lines[screen.row].endswith("192K"))
+
+        report.record("shell-picker-promotes-folded-basename-during-scan",
+                      session, has_ranked_match)
+        session.send(KITTY_ESCAPE)
+        session.wait_until(lambda screen: not has_text(SHELL_PICKER_HELP)(screen))
+        mark = len(session.raw)
+        session.send(b"-missing" + CTRL_X_CTRL_F)
+        loaded = report.record("shell-picker-completes-empty-stream", session,
+                               lambda screen: get_picker_query(
+                                   screen, "./revelator-missing") is not None
+                               and has_text("no matches")(screen))
+        report.check("shell-picker-leaves-unchanged-loading-view-alone", session,
+                     loaded and session.raw.count(b"searching...", mark) == 1)
+    finally:
+        session.close()
 
 
 def run_shell_picker_checks(session, report):
@@ -1521,6 +1565,23 @@ def run_shell_picker_checks(session, report):
                               screen, PICKER_DIRECTORY, False, is_shell=True)
                           and has_picker_row(screen, PICKER_CHILD, True,
                                              is_shell=True))
+            for query, matches in ((b"zsc", True), (b"zsC", False),
+                                   (b"zSC", True), (b"*.jpg", True),
+                                   (b"*.jPG", False), (b"*.JPG", True),
+                                   (b"a-*/?smartcase.[j-l]pg", True)):
+                session.send(query)
+                typed = "./" + query.decode()
+                if matches:
+                    predicate = lambda screen: has_picker_row(
+                        screen, "./a-browser/zSmartCase.JPG", True,
+                        is_shell=True, query=typed)
+                else:
+                    predicate = lambda screen: (get_picker_query(screen, typed)
+                                                is not None and
+                                                has_text("no matches")(screen))
+                report.record("shell-picker-smartcase-" + query.decode(),
+                              session, predicate)
+                session.send(BACKSPACE * len(query))
         session.send(b"dpspc")
         def has_filtered_picker(screen):
             return (has_picker_row(screen, PICKER_NESTED, True, is_shell=True,

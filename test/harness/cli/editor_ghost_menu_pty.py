@@ -1550,8 +1550,15 @@ def run_streaming_fuzzy_checks(session, report, directory):
                 or not has_caret_at(screen, len(query))
                 or screen.row - screen.get_top_row() != query_row):
             return False
-        first = screen.get_prompt_row() + 2
         lines = screen.get_lines()
+        first = screen.get_prompt_row() + 1
+        help_text = lines[first].strip()
+        first += 1
+        while help_text != FUZZY_PATH_HELP and first < len(lines):
+            help_text += " " + lines[first].strip()
+            first += 1
+            if not FUZZY_PATH_HELP.startswith(help_text):
+                return False
         return ([line.strip().split("  ", 1)[0]
                  for line in lines[first:first + len(body)]] == body
                 and all(not line.strip() for line in

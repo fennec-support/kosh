@@ -130,14 +130,26 @@ editor_path_search_start(StringView   token,
                          EvalContext &context,
                          const Path  &base_directory) throws -> usize;
 
+enum class editor_path_tier : u8
+{
+  Basename,
+  FoldedBasename,
+  Prefix,
+  FoldedPrefix,
+  PathPrefix,
+  FoldedPathPrefix,
+  Subsequence,
+  NoMatch,
+};
+
 struct editor_path_entry
 {
-  usize basename_start;
-  u32   parent_id;
-  u16   basename_length;
-  u8    tier;
-  bool  is_directory : 1;
-  bool  needs_quoting : 1;
+  usize            basename_start;
+  u32              parent_id;
+  u16              basename_length;
+  editor_path_tier tier;
+  bool             is_directory : 1;
+  bool             needs_quoting : 1;
 };
 
 struct editor_path_rank_block
@@ -146,12 +158,18 @@ struct editor_path_rank_block
   u32 first_id;
 };
 
+struct editor_path_tier_index
+{
+  ArrayList<editor_path_rank_block> blocks{heap_allocator()};
+  usize                             count{0};
+};
+
 struct editor_path_search
 {
   ArrayList<u32>                    directories{heap_allocator()};
   ArrayList<editor_path_entry>      entries{heap_allocator()};
   ArrayList<u32>                    matches{heap_allocator()};
-  ArrayList<editor_path_rank_block> rank_blocks{heap_allocator()};
+  editor_path_tier_index tiers[static_cast<usize>(editor_path_tier::NoMatch)];
   String                            basenames{heap_allocator()};
   String                            root{heap_allocator()};
   String                            directory{heap_allocator()};
@@ -168,8 +186,8 @@ struct editor_path_search
   usize                             heap_first{0};
   usize                             heap_count{0};
   u32                               directory_id{0};
-  u8                                best_tier{2};
-  bool                              is_sorting{false};
+  editor_path_tier                  best_tier{editor_path_tier::Subsequence};
+  bool                              is_sorted{false};
   bool                              is_raw{false};
 };
 

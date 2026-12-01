@@ -228,6 +228,8 @@ walks breadth-first with one resumable os::DirectoryCursor and does not follow
 directory symlinks. The file picker seeds its query from the shell token,
 recolors the unresolved query, and inserts the picked path instead of opening
 it when the host has no open callback.
+The picker indexes matches by tier during traversal. It keeps entry IDs stable
+while stronger matches move ahead of weaker ones and while it sorts ties.
 
 Inline hints use builtin and koshkit registrations, aliases, functions, manpage
 caches, and help caches. They do not search PATH or open files. The editor owns

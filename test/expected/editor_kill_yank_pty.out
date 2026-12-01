@@ -250,6 +250,13 @@ slurp-vi-fzf-opens-the-fuzzy-picker PASS
 slurp-vi-fzf-opens-a-nested-file-from-root PASS
 shell-ctrl-x-ctrl-f-shows-initial-picker-rows PASS
 shell-fuzzy-down-moves-highlight-and-colors-directory PASS
+shell-picker-smartcase-zsc PASS
+shell-picker-smartcase-zsC PASS
+shell-picker-smartcase-zSC PASS
+shell-picker-smartcase-*.jpg PASS
+shell-picker-smartcase-*.jPG PASS
+shell-picker-smartcase-*.JPG PASS
+shell-picker-smartcase-a-*/?smartcase.[j-l]pg PASS
 shell-ctrl-x-ctrl-f-filters-live-picker-rows PASS
 shell-ctrl-x-ctrl-f-keeps-the-prompt-without-running PASS
 shell-m-x-find-file-shows-initial-picker-rows PASS
@@ -287,6 +294,9 @@ slurp-fuzzy-session-returns-to-the-shell PASS
 shell-fuzzy-clips-styled-rows-at-narrow-width PASS
 shell-fuzzy-narrow-escape-restores-the-draft PASS
 shell-fuzzy-reduces-candidates-in-a-short-viewport PASS
+shell-picker-promotes-folded-basename-during-scan PASS
+shell-picker-completes-empty-stream PASS
+shell-picker-leaves-unchanged-loading-view-alone PASS
 slurp-tall-file-shows-the-rows-around-the-caret PASS
 slurp-tall-file-follows-the-caret-up PASS
 slurp-up-on-the-first-line-recalls-no-history PASS

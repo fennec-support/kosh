@@ -1229,28 +1229,35 @@ fn
 editor_path_row_id(const editor_path_search &search, usize row) wontthrow -> u32
 {
   if (row >= search.matches.count()) return 0;
-  if (!search.is_sorting) return search.matches[row];
+  if (search.is_sorted) return search.matches[row];
+
+  usize tier = 0;
+  while (row >= search.tiers[tier].count) {
+    row -= search.tiers[tier].count;
+    ++tier;
+  }
+  let const &index = search.tiers[tier];
+  if (search.heap_count == 0 && index.count == search.matches.count())
+    return search.matches[row];
 
   usize low  = 0;
-  usize high = search.rank_blocks.count();
+  usize high = index.blocks.count();
   while (high - low > 1) {
     let const middle = low + (high - low) / 2;
-    if (search.rank_blocks[middle].first_row <= row)
+    if (index.blocks[middle].first_row <= row)
       low = middle;
     else
       high = middle;
   }
-  let const block     = search.rank_blocks[low];
+  let const block     = index.blocks[low];
   let       remaining = row - block.first_row;
   let const block_end =
       (static_cast<usize>(block.first_id) / EDITOR_PATH_RANK_BLOCK_SIZE + 1) *
       EDITOR_PATH_RANK_BLOCK_SIZE;
-  for (usize id = block.first_id; id < search.entries.count() && id < block_end;
+  for (usize id = block.first_id; id < search.scanned_count && id < block_end;
        ++id)
   {
-    let const tier = search.entries[id].tier;
-    if (search.is_raw ? tier == MATCH_TIER_COUNT : tier != search.best_tier)
-      continue;
+    if (static_cast<usize>(search.entries[id].tier) != tier) continue;
     if (remaining == 0) return static_cast<u32>(id);
     --remaining;
   }
@@ -1262,14 +1269,40 @@ editor_path_row_of(const editor_path_search &search,
                    u32                       id,
                    usize                     previous_row) wontthrow -> usize
 {
-  if (id == 0) return 0;
+  if (id == 0 || id >= search.scanned_count) return 0;
   if (editor_path_row_id(search, previous_row) == id) return previous_row;
-  if (!search.is_sorting) {
-    for (usize row = 0; row < search.matches.count(); ++row) {
+
+  let const tier = search.entries[id].tier;
+  if (tier == editor_path_tier::NoMatch ||
+      (!search.is_raw && tier != search.best_tier))
+    return 0;
+  usize row = 0;
+  for (usize i = 0; i < static_cast<usize>(tier); ++i)
+    row += search.tiers[i].count;
+  let const &index = search.tiers[static_cast<usize>(tier)];
+  if (search.is_sorted) {
+    let const end = row + index.count;
+    for (; row < end; ++row) {
       if (search.matches[row] == id) return row;
     }
+    return 0;
   }
-  return 0;
+
+  usize low  = 0;
+  usize high = index.blocks.count();
+  while (high - low > 1) {
+    let const middle = low + (high - low) / 2;
+    if (index.blocks[middle].first_id <= id)
+      low = middle;
+    else
+      high = middle;
+  }
+  let const block = index.blocks[low];
+  row += block.first_row;
+  for (usize i = block.first_id; i < id; ++i) {
+    if (search.entries[i].tier == tier) ++row;
+  }
+  return row;
 }
 
 static fn
@@ -1329,8 +1362,8 @@ editor_path_row_name(editor_path_search &search, usize row) throws
   return search.candidate.c_str();
 }
 
-/* The heap and the sorted suffix share matches. Rank checkpoints and entry
-   tiers preserve the discovery order until the final heap slice finishes. */
+/* The heap and sorted suffix share matches. Per-tier checkpoints keep the
+   live rows in discovery order within each tier until the heap is finished. */
 static fn
 order_editor_paths(editor_path_search            &search,
                    usize                         &work_count,
@@ -1340,9 +1373,8 @@ order_editor_paths(editor_path_search            &search,
                    StringView                     directory_part,
                    StringView                     raw_directory) throws -> bool
 {
-  if (search.matches.count() < 2 || search.rank_blocks.is_empty()) return false;
-  if (!search.is_sorting) {
-    search.is_sorting = true;
+  if (search.matches.count() < 2 || search.is_sorted) return false;
+  if (search.heap_count == 0) {
     search.heap_count = search.matches.count();
     search.heap_first = search.heap_count / 2;
   }
@@ -1456,8 +1488,7 @@ order_editor_paths(editor_path_search            &search,
   }
   if (search.heap_count != 0) return true;
 
-  search.is_sorting = false;
-  search.rank_blocks.clear();
+  search.is_sorted = true;
   return false;
 }
 
@@ -1465,10 +1496,25 @@ static fn
 clear_editor_path_matches(editor_path_search &search) wontthrow -> void
 {
   search.matches.clear();
-  search.rank_blocks.clear();
-  search.is_sorting = false;
+  for (let &index : search.tiers) {
+    index.blocks.clear();
+    index.count = 0;
+  }
+  search.is_sorted  = false;
   search.heap_first = 0;
   search.heap_count = 0;
+}
+
+static pure fn
+editor_prefix_tier(match_tier tier, bool is_whole_basename) wontthrow
+    -> editor_path_tier
+{
+  if (tier == match_tier::subsequence) return editor_path_tier::Subsequence;
+  if (is_whole_basename)
+    return tier == match_tier::exact_prefix ? editor_path_tier::Basename
+                                            : editor_path_tier::FoldedBasename;
+  return tier == match_tier::exact_prefix ? editor_path_tier::Prefix
+                                          : editor_path_tier::FoldedPrefix;
 }
 
 static fn
@@ -1480,7 +1526,8 @@ scan_editor_paths(editor_path_search &search,
 {
   let const arena = completion_allocator();
   let const is_case_sensitive =
-      os::IS_FILESYSTEM_CASE_SENSITIVE && utils::token_has_uppercase(query);
+      (search.is_raw || os::IS_FILESYSTEM_CASE_SENSITIVE) &&
+      utils::token_has_uppercase(query);
   let const should_match_path = os::has_directory_separator(query);
   bool      is_glob_pattern   = false;
   bool      is_invalid_glob   = false;
@@ -1488,7 +1535,7 @@ scan_editor_paths(editor_path_search &search,
   for (usize position = 0; position < query.length; position++) {
     let const byte = query[position];
     if ((byte == '*' || byte == '?' || byte == '[') &&
-        glob_active[mask_offset + position])
+        (search.is_raw || glob_active[mask_offset + position]))
     {
       is_glob_pattern = true;
       break;
@@ -1510,6 +1557,7 @@ scan_editor_paths(editor_path_search &search,
       let const id        = static_cast<u32>(search.scanned_count++);
       let      &entry     = search.entries[id];
       let       candidate = editor_path_basename(search, id);
+      entry.tier = editor_path_tier::NoMatch;
       if (is_invalid_glob) continue;
       if (should_match_path && entry.parent_id != 0) {
         search.relative.clear();
@@ -1522,8 +1570,11 @@ scan_editor_paths(editor_path_search &search,
 
       if (is_glob_pattern) {
         try {
-          if (utils::glob_matches(query, candidate, glob_active, mask_offset,
-                                  extglob_mode::Disabled, glob_charset::Utf8))
+          if (search.is_raw
+                  ? utils::raw_glob_matches(query, candidate, is_case_sensitive)
+                  : utils::glob_matches(query, candidate, glob_active,
+                                        mask_offset, extglob_mode::Disabled,
+                                        glob_charset::Utf8))
             tier = match_tier::exact_prefix;
         } catch (const ErrorWithLocationAndDetails &) {
           is_invalid_glob = true;
@@ -1533,34 +1584,47 @@ scan_editor_paths(editor_path_search &search,
             candidate_match(query, candidate, is_case_sensitive, search.is_raw);
       }
 
-      if (!is_glob_pattern && search.is_raw && !query.is_empty() &&
-          entry.parent_id != 0 && !should_match_path &&
-          (!tier.has_value() || *tier != match_tier::exact_prefix))
+      if (tier.has_value()) {
+        let const whole_basename = search.is_raw && !should_match_path &&
+                                   !is_glob_pattern &&
+                                   candidate.length == query.length;
+        entry.tier = editor_prefix_tier(*tier, whole_basename);
+      }
+
+      /* A nested path can rescue a miss or improve a subsequence, but it
+         cannot outrank even a case-folded basename prefix. */
+      if (!is_glob_pattern && search.is_raw && entry.parent_id != 0 &&
+          !should_match_path && entry.tier >= editor_path_tier::Subsequence)
       {
         search.relative.clear();
         append_editor_relative_path(search, id, search.relative, '/');
         let const path_tier = candidate_match(query, search.relative.view(),
                                               is_case_sensitive, true);
-        if (path_tier.has_value() && (!tier.has_value() || *path_tier < *tier))
-          tier = path_tier;
+        if (path_tier.has_value()) {
+          if (*path_tier == match_tier::exact_prefix)
+            entry.tier = editor_path_tier::PathPrefix;
+          else if (*path_tier == match_tier::prefix)
+            entry.tier = editor_path_tier::FoldedPathPrefix;
+          else
+            entry.tier = editor_path_tier::Subsequence;
+        }
       }
-      entry.tier = tier.has_value() ? static_cast<u8>(*tier)
-                                    : static_cast<u8>(MATCH_TIER_COUNT);
-      if (search.is_raw) {
-        if (!tier.has_value()) continue;
-      } else {
+      if (entry.tier == editor_path_tier::NoMatch) continue;
+      if (!search.is_raw) {
         if (entry.tier > search.best_tier) continue;
         if (entry.tier < search.best_tier) {
           search.best_tier = entry.tier;
           clear_editor_path_matches(search);
         }
       }
-      if (search.rank_blocks.is_empty() ||
-          search.rank_blocks.back().first_id / EDITOR_PATH_RANK_BLOCK_SIZE !=
+      let &index = search.tiers[static_cast<usize>(entry.tier)];
+      if (index.blocks.is_empty() ||
+          index.blocks.back().first_id / EDITOR_PATH_RANK_BLOCK_SIZE !=
               id / EDITOR_PATH_RANK_BLOCK_SIZE)
       {
-        search.rank_blocks.push({static_cast<u32>(search.matches.count()), id});
+        index.blocks.push({static_cast<u32>(index.count), id});
       }
+      ++index.count;
       search.matches.push(id);
       continue;
     }
@@ -1588,8 +1652,9 @@ scan_editor_paths(editor_path_search &search,
       needs_quoting = needs_quoting || search.directory_id != 0;
 #endif
       search.entries.push({search.basenames.length(), search.directory_id,
-                           static_cast<u16>(name.length), MATCH_TIER_COUNT,
-                           is_directory, needs_quoting});
+                           static_cast<u16>(name.length),
+                           editor_path_tier::NoMatch, is_directory,
+                           needs_quoting});
       search.basenames.append(name);
       if (is_directory) search.directories.push(id);
       continue;
@@ -1619,7 +1684,7 @@ start_editor_path_search(editor_path_search &search,
   search.root.append(trim_editor_path_root(directory.view()));
   search.raw_directory_length = raw_length;
   search.directory_length     = decoded_length;
-  search.entries.push({0, 0, 0, MATCH_TIER_COUNT, true, false});
+  search.entries.push({0, 0, 0, editor_path_tier::NoMatch, true, false});
   search.scanned_count = 1;
   search.directories.push(0);
 }
@@ -1636,7 +1701,7 @@ advance_editor_path_search(editor_path_search            &search,
     search.query.clear();
     search.query.append(token);
     search.scanned_count = 1;
-    search.best_tier     = static_cast<u8>(match_tier::subsequence);
+    search.best_tier     = editor_path_tier::Subsequence;
     clear_editor_path_matches(search);
   }
 
@@ -1683,12 +1748,6 @@ search_raw_editor_paths(StringView          token,
     for (usize i = root_length; i < token.length; ++i)
       normalized.push(os::is_directory_separator(token[i]) ? '/' : token[i]);
     matching_token = normalized.view();
-  }
-
-  decoded.glob_active.reserve(matching_token.length);
-
-  for (usize position = 0; position < matching_token.length; position++) {
-    decoded.glob_active.push(position >= root_length);
   }
 
   let const spelling = part.is_empty() ? StringView{"./"} : part;
