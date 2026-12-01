@@ -28,12 +28,6 @@ namespace utils {
 
 /* inspiration taken from https://github.com/tsoding/glob.h
  * This fragment is under MIT License (c) Alexey Kutepov <reximkut@gmail.com> */
-static pure fn
-is_glob_char_active(const Bitset &glob_active, usize index) wontthrow -> bool
-{
-  return index < glob_active.count() && glob_active[index];
-}
-
 namespace {
 
 struct extglob_alternative
@@ -763,26 +757,22 @@ utf8_character_count(StringView text) wontthrow -> usize
   return character_count;
 }
 
-hot flatten fn
-glob_matches(StringView    glob,
-             StringView    str,
-             const Bitset &glob_active,
-             usize         mask_offset,
-             extglob_mode  mode,
-             glob_charset  charset) throws -> bool
+hot static fn
+basic_glob_matches(StringView    glob,
+                   StringView    str,
+                   const Bitset *glob_active,
+                   usize         mask_offset,
+                   glob_charset  charset,
+                   bool          should_fold_ascii) throws -> bool
 {
   let const is_utf8 = charset == glob_charset::Utf8;
 
-  if (mode == extglob_mode::Enabled) {
-    for (usize i = 0; i + 1 < glob.count(); i++) {
-      if (extglob_opens_group(glob, glob_active, mask_offset, i)) {
-        extglob_search search{};
-
-        return extglob_full_match(glob, str, glob_active, mask_offset, charset,
-                                  search);
-      }
-    }
-  }
+  let const do_is_active = [&](usize i) wontthrow -> bool {
+    return glob_active == nullptr || (*glob_active)[mask_offset + i];
+  };
+  let const do_subject_byte = [&](usize i) wontthrow -> char {
+    return should_fold_ascii ? ascii_to_lower(str[i]) : str[i];
+  };
 
   usize s                    = 0;
   usize g                    = 0;
@@ -793,8 +783,8 @@ glob_matches(StringView    glob,
     if (g >= glob.count()) goto retry_star;
     ASSERT(g < glob.count() && s < str.count());
 
-    if (!is_glob_char_active(glob_active, mask_offset + g)) {
-      if (glob[g] != str[s]) goto retry_star;
+    if (!do_is_active(g)) {
+      if (glob[g] != do_subject_byte(s)) goto retry_star;
       g++;
       s++;
       continue;
@@ -807,9 +797,7 @@ glob_matches(StringView    glob,
     } break;
 
     case '*': {
-      while (g < glob.count() && glob[g] == '*' &&
-             is_glob_char_active(glob_active, mask_offset + g))
-      {
+      while (g < glob.count() && glob[g] == '*' && do_is_active(g)) {
         g++;
       }
 
@@ -823,7 +811,7 @@ glob_matches(StringView    glob,
           let const position = g + literal_length;
           let const byte     = glob[position];
           if ((byte == '*' || byte == '?' || byte == '[') &&
-              is_glob_char_active(glob_active, mask_offset + position))
+              do_is_active(position))
           {
             break;
           }
@@ -836,7 +824,10 @@ glob_matches(StringView    glob,
           if (!is_utf8 ||
               (static_cast<u8>(str[suffix_position]) & 0xc0) != 0x80)
           {
-            return str.substring(suffix_position) == glob.substring(g);
+            let const suffix = glob.substring(g);
+            return should_fold_ascii
+                       ? ends_with_ascii_ignoring_case(str, suffix)
+                       : str.substring(suffix_position) == suffix;
           }
         }
       }
@@ -859,10 +850,6 @@ glob_matches(StringView    glob,
   };
       /* clang-format on */
 
-      let const do_is_active = [&](usize index) wontthrow -> bool {
-        return is_glob_char_active(glob_active, mask_offset + index);
-      };
-
       let const do_is_close_at = [&](usize index) wontthrow -> bool {
         return glob[index] == ']' && do_is_active(index);
       };
@@ -884,7 +871,10 @@ glob_matches(StringView    glob,
         return decoded;
       };
 
-      let const subject = do_get_character_at(str, s);
+      let subject = do_get_character_at(str, s);
+      if (should_fold_ascii && subject.value < 0x80) {
+        subject.value = static_cast<u8>(do_subject_byte(s));
+      }
 
       let const do_get_class_end_past =
           [&](usize index) wontthrow -> Maybe<usize> {
@@ -942,7 +932,7 @@ glob_matches(StringView    glob,
       }
 
       if (!has_closing_bracket) {
-        if (glob[g] != str[s]) goto retry_star;
+        if (glob[g] != do_subject_byte(s)) goto retry_star;
         g++;
         s++;
         break;
@@ -1038,7 +1028,7 @@ glob_matches(StringView    glob,
     } break;
 
     default:
-      if (glob[g] != str[s]) goto retry_star;
+      if (glob[g] != do_subject_byte(s)) goto retry_star;
       g++;
       s++;
     }
@@ -1060,13 +1050,40 @@ retry_star:
 
   if (s < str.count()) return false;
 
-  while (g < glob.count() && glob[g] == '*' &&
-         is_glob_char_active(glob_active, mask_offset + g))
-  {
+  while (g < glob.count() && glob[g] == '*' && do_is_active(g)) {
     g++;
   }
 
   return g >= glob.count();
+}
+
+hot fn
+glob_matches(StringView    glob,
+             StringView    str,
+             const Bitset &glob_active,
+             usize         mask_offset,
+             extglob_mode  mode,
+             glob_charset  charset) throws -> bool
+{
+  if (mode == extglob_mode::Enabled) {
+    for (usize i = 0; i + 1 < glob.count(); i++) {
+      if (extglob_opens_group(glob, glob_active, mask_offset, i)) {
+        extglob_search search{};
+        return extglob_full_match(glob, str, glob_active, mask_offset, charset,
+                                  search);
+      }
+    }
+  }
+  return basic_glob_matches(glob, str, &glob_active, mask_offset, charset,
+                            false);
+}
+
+hot fn
+raw_glob_matches(StringView glob, StringView str, bool is_case_sensitive)
+    throws -> bool
+{
+  return basic_glob_matches(glob, str, nullptr, 0, glob_charset::Utf8,
+                            !is_case_sensitive);
 }
 
 } /* namespace utils */
