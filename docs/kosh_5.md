@@ -161,7 +161,7 @@ Shell settings are inspected and mutated via `set`, `shopt`, and `koshconf`, and
 | 3 | i | `editor.hints.show_command_synopsis` |  | Boolean (`on` or `off`). |
 | 4 | i | `editor.hints.show_live_diagnostics` |  | Boolean (`on` or `off`). |
 | 5 | i | `editor.auto_close_brackets_and_quotes` |  | Boolean (`on` or `off`). |
-| 7 | i | `editor.request_extended_key_reports` |  | Boolean (`on` or `off`). |
+| 7 | i | `editor.request_extended_key_reports` |  | On POSIX, `on` requests distinct modified keys and base-layout keys from terminals that support them. `off` leaves the terminal's keyboard reporting unchanged; shortcuts that send identical bytes then share a binding. |
 | 8 | i | `editor.history.arrow_keys_search_by_typed_prefix` |  | Boolean (`on` or `off`). |
 | 9 | i | `editor.history.file_path` |  | UTF-8 path string; maps to `KOSH_HISTORY_FILE`. |
 | 10 | i | `editor.history.max_entries` |  | Integer `0` to `2147483647`; maps to `KOSH_HISTORY_SIZE`. |

@@ -741,6 +741,21 @@ Disable protocol requests via
 On the Windows console, both \f[CR]Ctrl\-Z\f[R] and
 \f[CR]Ctrl\-Shift\-Z\f[R] undo, and \f[CR]Ctrl\-\(ha\f[R] redoes.
 .IP \(bu 2
+\f[B]Keyboard layouts\f[R] \- On POSIX terminals that report alternate
+keys through the kitty keyboard protocol, \f[CR]Ctrl\f[R] and
+\f[CR]Alt\f[R] shortcuts use the active layout first, then the reported
+base\-layout key.
+This also works for chords such as \f[CR]Ctrl\-X Ctrl\-F\f[R].
+If shortcuts work in the terminal\(aqs legacy mode but not with extended
+reports, set \f[CR]editor.request_extended_key_reports\f[R] to
+\f[CR]off\f[R].
+Shortcuts such as \f[CR]Ctrl\-A\f[R] then work across layouts if the
+terminal sends the same control byte for each layout, at the cost of
+losing bindings the terminal no longer reports distinctly: for example,
+\f[CR]Ctrl\-Tab\f[R] may act as \f[CR]Tab\f[R], and
+\f[CR]Ctrl\-Shift\-Z\f[R] may undo instead of redo.
+Neither mode changes the layout used for typing or pasting.
+.IP \(bu 2
 \f[B]Prefix history recall and auto\-pairing\f[R] \- With
 \f[CR]editor.history.arrow_keys_search_by_typed_prefix=on\f[R]
 (default), pressing \f[CR]Up\f[R] on a non\-empty line recalls only

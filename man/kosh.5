@@ -977,7 +977,10 @@ T}@T{
 \f[CR]editor.request_extended_key_reports\f[R]
 T}@T{
 T}@T{
-Boolean (\f[CR]on\f[R] or \f[CR]off\f[R]).
+On POSIX, \f[CR]on\f[R] requests distinct modified keys and base\-layout
+keys from terminals that support them.
+\f[CR]off\f[R] leaves the terminal\(aqs keyboard reporting unchanged;
+shortcuts that send identical bytes then share a binding.
 T}
 T{
 8
