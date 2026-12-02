@@ -140,9 +140,9 @@ BumpArena::unregister_live() wontthrow -> void
 }
 
 /* memory: none.
-   time:   O(A + B) for A live arenas and their B blocks, scanned
-           while IS_LIVE_ARENAS_LOCKED is held. the lock spins until it is
-           acquired. */
+   time:   the scan takes O(A + B) for A live arenas and their B blocks. it
+           spins until it acquires IS_LIVE_ARENAS_LOCKED and holds the lock
+           throughout the scan. */
 fn
 BumpArena::find_live_owner(const opaque *pointer) wontthrow -> BumpArena *
 {

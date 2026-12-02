@@ -627,9 +627,9 @@ Compgen::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
     action_mask |= compgen_action_bit(*resolved);
   }
 
-  /* at this point: variable_name, when set, is a valid identifier that is
-     not an associative array and not read-only. action_mask holds only the
-     letter flags and the validated -A actions. */
+  /* at this point: if variable_name is set, it is a valid identifier and names
+     neither an associative array nor a read-only variable. action_mask holds
+     only the letter flags and the validated -A actions. */
   let const wordlist     = FLAG_COMPGEN_WORDLIST.is_set()
                                ? Maybe<StringView>{FLAG_COMPGEN_WORDLIST.value()}
                                : None;

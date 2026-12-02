@@ -844,9 +844,10 @@ behavior.
 alias for \f[CR]assoc_expand_once\f[R].
 .IP \(bu 2
 \f[CR]completion.*\f[R] and \f[CR]editor.hints.*\f[R] affect the shell
-prompt and the minibuffers; a \f[CR]slurp\f[R] document completes
-nothing, shows no hint rows, and takes \f[CR]Tab\f[R] as literal text in
-Emacs and Vi insert mode.
+prompt and minibuffers.
+In a \f[CR]slurp\f[R] document, the editor offers no completion or hint
+rows.
+In Emacs and Vi insert mode, \f[CR]Tab\f[R] inserts a literal tab.
 \f[CR]editor.wrap_width\f[R] and
 \f[CR]editor.auto_close_brackets_and_quotes\f[R] still apply in
 \f[CR]slurp\f[R].
@@ -977,10 +978,11 @@ T}@T{
 \f[CR]editor.request_extended_key_reports\f[R]
 T}@T{
 T}@T{
-On POSIX, \f[CR]on\f[R] requests distinct modified keys and base\-layout
-keys from terminals that support them.
-\f[CR]off\f[R] leaves the terminal\(aqs keyboard reporting unchanged;
-shortcuts that send identical bytes then share a binding.
+On POSIX, \f[CR]on\f[R] asks the terminal to report modified keys
+distinctly and to identify base\-layout keys if it supports these
+reports.
+With \f[CR]off\f[R], keyboard reporting does not change.
+If two shortcuts send identical bytes, they then share a binding.
 T}
 T{
 8
@@ -1249,8 +1251,9 @@ T}@T{
 \f[CR]editor.prompt_in_koshconf_env\f[R]
 T}@T{
 T}@T{
-Boolean, default \f[CR]off\f[R].
-Include and accept prompt templates in \f[CR]KOSHCONF\f[R].
+With \f[CR]on\f[R], the shell includes and accepts prompt templates in
+\f[CR]KOSHCONF\f[R].
+The default is \f[CR]off\f[R].
 T}
 .TE
 .SS Shared Bash and POSIX settings
@@ -2164,13 +2167,20 @@ by the \f[CR]kosh\f[R] mood.
 Unrecognized option lines from newer or custom versions are preserved at
 the bottom of the rewritten file.
 .IP \(bu 2
-\f[B]Template generation (\f[CB]koshconf create\f[B])\f[R] \- The
-generated file contains active \f[CR]name=value\f[R] assignments for the
-selected preset.
-It omits settings without a fixed default and lets the \f[CR]kosh\f[R]
-mood supply its locked settings.
+\f[B]Template generation (\f[CB]koshconf create\f[B])\f[R] \-
+\f[CR]koshconf create\f[R] writes active \f[CR]name=value\f[R]
+assignments for the selected preset.
+It skips a setting if it has no fixed default and lets the
+\f[CR]kosh\f[R] mood supply its locked settings.
 Remove a user assignment to inherit that setting from the system file.
 \f[CR]koshconf list\f[R] shows the effective settings.
+.PP
+The Cosmopolitan build cannot verify system template ACLs on macOS or
+FreeBSD.
+Use a native build to install system templates there.
+On Windows, keep the user configuration path separate from the system
+templates; \f[CR]\-\-force\f[R] does not allow a user preset to replace
+either system file.
 .SS Settings file error handling
 .nf
 \&
@@ -2232,11 +2242,11 @@ See Startup files for invocation flags that replace or skip
 \f[CR]rc.kosh\f[R], and Bash and POSIX startup files for compatibility
 mood startup paths.
 .PP
-When the user \f[CR]scripts/rc.kosh\f[R] is missing,
-\f[CR]koshconf create\f[R] generates the following default script.
+If the user \f[CR]scripts/rc.kosh\f[R] does not exist,
+\f[CR]koshconf create\f[R] writes the default script below.
 The separate system \f[CR]rc.kosh\f[R] template contains only a shebang
 and a comment; it does not source personal startup files.
-Neither script is overwritten.
+\f[CR]koshconf create\f[R] never overwrites either script.
 .IP
 .EX
 \f[I]#!/usr/bin/env kosh\f[R]
@@ -2265,18 +2275,18 @@ Direct user assignments to \f[CR]KOSHCONF\f[R] are ignored; reading or
 exporting \f[CR]KOSHCONF\f[R] dynamically generates the current session
 payload.
 .PP
-Prompt transfer requires \f[CR]editor.prompt_in_koshconf_env=on\f[R] in
-both shells.
+Both shells must set \f[CR]editor.prompt_in_koshconf_env=on\f[R] to
+transfer prompts.
 By default, the sender omits prompt records and the receiver ignores
-them, including during \f[CR]koshconf load\f[R].
+them even during \f[CR]koshconf load\f[R].
 The payload cannot enable this setting.
 Enable it only for trusted senders because rendering a prompt can run
 command substitutions.
 .PP
-The payload also carries the literal values of \f[CR]PS1\f[R] and
-\f[CR]RPS1\f[R] when set, including empty strings.
-Neither prompt needs to be exported.
-Unset prompts and namerefs are omitted.
+When the sender opts in, it includes the literal values of
+\f[CR]PS1\f[R] and \f[CR]RPS1\f[R], even empty strings.
+You need not export either prompt.
+The sender skips unset prompts and namerefs.
 The wire IDs are 65536 for \f[CR]PS1\f[R] and 65537 for \f[CR]RPS1\f[R].
 These records do not add settings to \f[CR]kosh.conf\f[R].
 .IP \(bu 2

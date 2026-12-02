@@ -318,10 +318,9 @@ public:
     return m_aliases.read().count() != 0;
   }
 
-  /* the aliases whose bodies are being evaluated, each with the nesting
-     depth of its body. an alias does not expand inside its own body, but a
-     command substitution that the command reaches is deeper and expands it
-     again. */
+  /* m_expanding_aliases records the nesting depth of each active alias body.
+     an alias does not expand inside its own body. a command substitution that
+     the command reaches expands it again at a greater depth. */
   pure fn
   is_alias_expanding(StringView name, usize depth) const wontthrow -> bool
   {
@@ -397,7 +396,7 @@ public:
 
   /* memory: a HashSet in heap_allocator() with one entry per alias. the caller
              owns the set and frees it on destruction.
-     time:   n insertions into a hash table, each hashing its alias key. */
+     time:   n hash table insertions. each insertion hashes its alias key. */
   fn
   alias_names() const throws -> HashSet
   {
@@ -444,8 +443,8 @@ public:
   apply_wire(ArrayList<ArrayList<local_binding>> local_scopes) throws
       -> void
   {
-    /* every inherited frame has a saved shell options slot, as
-       enter_function_scope() gives one. */
+    /* enter_function_scope() gives every frame a slot for saved shell options.
+       inherited frames each have one too. */
     m_saved_scope_shell_options.clear();
     for (usize i = 0; i < local_scopes.count(); i++)
       m_saved_scope_shell_options.push(None);
@@ -1314,9 +1313,9 @@ enum class arithmetic_text_kind : u8
   ShellSource,
 };
 
-/* whether arithmetic source holds a subscript that expands a parameter or a
-   command or holds a double-quoted run, either of which can carry brackets
-   that do not close the subscript. */
+/* a parameter expansion, a command expansion, or a double-quoted run in an
+   arithmetic subscript can contain brackets that do not close the subscript.
+   this check detects those forms. */
 fn
 has_expanded_arithmetic_subscript(StringView source) throws -> bool;
 
@@ -2950,8 +2949,8 @@ public:
     return m_parameter_expansion_depth;
   }
 
-  /* a nonzero depth means a subscript taken from data is being expanded
-     again, and a substitution that runs commands is refused. */
+  /* a nonzero depth means the shell is expanding a subscript from data again.
+     it refuses substitutions that run commands during that expansion. */
   fn
   data_expansion_depth() wontthrow -> usize &
   {

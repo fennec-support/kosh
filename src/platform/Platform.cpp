@@ -1134,7 +1134,7 @@ without_repeated_basic_stars(StringView pattern) throws -> String
   return result;
 }
 
-/* memory: a heap copy of pattern, freed on return. the expansion guard
+/* memory: the heap copy of pattern is freed on return. the expansion guard
            temporarily stores one size per open group in heap_allocator().
            on success, compiled.re holds the regcomp() allocation until
            free_regex() releases it.

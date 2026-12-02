@@ -1,8 +1,8 @@
 unset KOSH_FLAGS KOSHCONF
-# --persist writes through a symlinked kosh.conf to its target, keeps
-# the mode of an existing file, give a new file 0644 less the umask, leave no
-# temporary file behind, and serialize writers so that two concurrent persists
-# of different options both survive.
+# If kosh.conf is a symlink, --persist writes to its target. It preserves an
+# existing file's mode and creates new files with mode 0644 minus the umask.
+# It leaves no temporary files and serializes writers so concurrent changes
+# to different options both survive.
 config=$(mktemp -d)
 trap '[ -n "$config" ] && "$BIN_DIR/invoke-koshkit" rm -rf -- "$config"' EXIT
 export XDG_CONFIG_HOME="$config/user"

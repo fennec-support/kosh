@@ -518,11 +518,11 @@ struct flag_parse_options
   bool should_stop_at_first_operand{false};
   bool should_accept_unknown_flag_operand{false};
   bool should_omit_program_name{false};
-  /* a short operand flag attaches a value after '=', as in kosh -c=a, and a
-     -c, -c=value, --command, or --command=value word right after the value of
-     an operand flag adds another value, as kosh -c a -c b does. without it
-     '=' is a flag letter and the words after the value are operands, as
-     POSIX specifies. */
+  /* when should_extend_operand_values is set, a short operand flag accepts a
+     value after '=', as in kosh -c=a. if -c, -c=value, --command, or
+     --command=value immediately follows an operand flag's value, it adds
+     another value, as in kosh -c a -c b. with the option off, POSIX treats '='
+     as a flag letter and the words after the value as operands. */
   bool       should_extend_operand_values{false};
   StringView plus_letters{};
   /* short letters that take the next unused argument as their value, also

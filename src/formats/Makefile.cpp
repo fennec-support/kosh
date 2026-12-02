@@ -272,9 +272,9 @@ recipe_prefix_source(StringView source) throws -> prefixed_source
 }
 
 /* memory: recipe_prefix_source() copies the n source bytes when .RECIPEPREFIX
-           sets a prefix, and that copy is freed on return. each range that adds
-           a fragment stores an analysis source and a shell_source copy in
-           document, which owns them.
+           sets a prefix. that copy is freed on return. for each range that
+           adds a fragment, document owns both the analysis source and the
+           shell_source copy.
    time:   O(n) for recipe_prefix_source(), collect_shell_moods(), and
            has_oneshell(). recipe_mood() scans back to the previous range's
            line or to the recipe header, so the scans cost O(n) in total.

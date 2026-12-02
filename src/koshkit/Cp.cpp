@@ -202,8 +202,8 @@ link_file(const ExecContext &ec,
 
   bool did_create = do_create_link(destination);
 
-  /* A private directory keeps the temporary link ours even when rename
-     leaves both names in place because they link to the same inode. */
+  /* The private directory keeps the temporary link under our control even if
+     rename leaves both names in place because they refer to the same inode. */
   if (!did_create && should_replace &&
       (destination_path.exists() || destination_path.is_symbolic_link()))
   {

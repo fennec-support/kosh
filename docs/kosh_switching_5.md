@@ -49,7 +49,7 @@ Run a Bash script under the `bash` mood when the default `kosh` mood rejects its
 kosh --mood bash script.bash
 ```
 
-The `--mood bash` flag selects the Bash compatibility mood for that execution. `bash script.bash` uses the first `bash` in `PATH`; use the original Bash executable's absolute path to bypass a Koshka link. A script with a `#!/bin/bash` shebang still runs `/bin/bash`, unless mimicry (`-I`) runs the script inside Koshka.
+`--mood bash` selects Bash compatibility for this run. `bash script.bash` uses the first `bash` in `PATH`; use the original Bash executable's absolute path to bypass a Koshka link. If the script starts with `#!/bin/bash`, it still runs under `/bin/bash` unless mimicry (`-I`) runs it inside Koshka.
 
 ## Run Koshka under the name bash
 
@@ -63,11 +63,11 @@ A configured `mood` does not override the link name, but `init_moods=kosh,bash` 
 
 ## Use Koshka as a Bash-compatible login shell
 
-On Unix, install Koshka under `/usr/local/bin/kosh` and select `/usr/local/bin/bash` as your login shell to start Koshka in the `bash` mood. Leave the system Bash binary intact. Keep your current Bash session open, and record the absolute path of your current login shell (`printf '%s\n' "$SHELL"` in the original login session) for rollback.
+On Unix, install Koshka at `/usr/local/bin/kosh` and select `/usr/local/bin/bash` as your login shell to start Koshka in the `bash` mood. Leave the system Bash binary intact. Keep your current Bash session open. In your original login session, run `printf '%s\n' "$SHELL"` and record the absolute path so you can restore your login shell.
 
-**Safety prerequisite:** Before changing the login shell, verify that you can log in as `root` with its password and restore your account's previous shell. If direct root login is disabled, as on a default macOS installation, verify that you can log in to a separate administrator account and use `sudo` there. Do not proceed if your only recovery path depends on the account whose shell you are changing.
+Before changing your login shell, verify that you can log in as `root` with its password and restore your account's previous shell. If your system disables direct root login (the macOS default), verify that you can log in to a separate administrator account and use `sudo` there. Do not proceed if you can recover only through your own account.
 
-1. Copy the verified executable into `/usr/local/bin`, or link to a stable executable in a directory managed by the system administrator. Create `/usr/local/bin` first if it does not exist. If `/usr/local/bin/kosh` is already a trusted Koshka installation, reuse it. Do not overwrite existing files or links at either destination.
+1. Copy the verified executable into `/usr/local/bin`, or link to a stable executable in a directory the system administrator manages. Create `/usr/local/bin` first if it does not exist. Reuse `/usr/local/bin/kosh` if it already contains a trusted Koshka installation. Do not overwrite existing files or links at either destination.
 
 ```sh
 sudo mkdir -p /usr/local/bin
@@ -80,7 +80,7 @@ To link instead of copying, use this command in place of `install`:
 sudo ln -s /absolute/path/to/kosh /usr/local/bin/kosh
 ```
 
-2. Create the `bash` link and check its version and interactive login startup before changing your account.
+2. Create the `bash` link. Before changing your login shell, check the version and start an interactive login shell through the link.
 
 ```sh
 sudo ln -s /usr/local/bin/kosh /usr/local/bin/bash
@@ -88,14 +88,14 @@ sudo ln -s /usr/local/bin/kosh /usr/local/bin/bash
 /usr/local/bin/bash -l -i
 ```
 
-At the trial shell prompt, run the following commands. The version must end in `-kosh`. Exit the trial shell to continue.
+At the trial shell prompt, check that `BASH_VERSION` ends in `-kosh`, then exit the trial shell.
 
 ```sh
 printf '%s\n' "$BASH_VERSION"
 exit
 ```
 
-3. Add the login shell path to `/etc/shells` if it is not already listed, then change your own login shell. Open a new login session to verify that it starts Koshka before closing your original session.
+3. If `/etc/shells` does not list the login shell path, add it. Then change your own login shell. Before closing your original session, open a new login session and verify that it starts Koshka.
 
 ```sh
 (grep -Fxq /usr/local/bin/bash /etc/shells ||
@@ -103,7 +103,7 @@ exit
   chsh -s /usr/local/bin/bash
 ```
 
-This changes the login shell for your account. If `/usr/local/bin` also precedes the directory containing the original Bash in `PATH`, it changes what `bash` and `#!/usr/bin/env bash` resolve to. It does not change an absolute shebang such as `#!/bin/bash`.
+This changes your account's login shell. When `/usr/local/bin/bash` is the first `bash` in `PATH`, both `bash` and `#!/usr/bin/env bash` use the Koshka link. An absolute shebang such as `#!/bin/bash` still uses its original path.
 
 ## Set Koshka as the default login shell
 
@@ -126,20 +126,20 @@ chsh -s "$(command -v kosh)"
 
 ## Revert the login shell to Bash
 
-1. Keep the original Bash executable installed. From an active session, confirm that the original shell's absolute path is present in `/etc/shells`, then use that path with `chsh`. Do not use `command -v bash` for rollback: it may return the Koshka link. The following example assumes that the original shell was `/bin/bash`.
+1. Keep the original Bash executable installed. From an active session, check that `/etc/shells` lists the original shell's absolute path, then use that path with `chsh`. Do not use `command -v bash` for rollback: it may return the Koshka link. This example assumes your original shell was `/bin/bash`.
 
 ```sh
 chsh -s /bin/bash
 ```
 
-If the new shell prevents you from logging in, log in as `root` and restore the recorded shell for the affected account. From a separate administrator account, run the same command with `sudo`. Replace `your_username` and `/bin/bash` with the affected account name and the previous shell's absolute path.
+If the new shell prevents you from logging in, log in as `root` and restore the previous shell for the affected account. From a separate administrator account, run the same command with `sudo`. Replace `your_username` with the affected account name and `/bin/bash` with the absolute path you recorded.
 
 ```sh
 chsh -s /bin/bash your_username
 ```
 
 2. Open a new login session and verify that it starts the original Bash.
-3. If no account or terminal profile uses the Koshka link, remove `/usr/local/bin/bash` and its `/etc/shells` entry if you added them. Remove any direct Koshka startup commands from terminal profiles before deleting the `kosh` binary.
+3. If no account or terminal profile uses the Koshka link, remove `/usr/local/bin/bash` and its `/etc/shells` entry if you added them. Before deleting the `kosh` binary, remove any terminal profile commands that start Koshka directly.
 
 ## Uninstall the Koshka binary
 

@@ -34,15 +34,16 @@ each source path. A pattern recipe passes that path to `test/bin/run-test`.
 The runner prints the status, invokes the process model runner, and appends
 diagnostics to `failed.diff`.
 
-`run-harness-script` serves Kosh, CLI, completion, and highlight tests. It
-launches Kosh sources with `-WWW` and other sources with the host shell,
-compares complete output with `expected/<name>.out`, and removes the temporary
-output. Refill uses the same execution path.
+`run-harness-script` runs Kosh, CLI, completion, and highlight tests. It runs
+Kosh sources with `-WWW` and other sources with the host shell. It compares the
+full output with `expected/<name>.out`, then removes the temporary output.
+Refill runs the sources the same way.
 
-`run-harness-compat` selects dash or Bash from the source extension, launches
-the reference shell and Kosh, compares output and exit status, and compares
-stderr presence unless the source requests exact stderr. A timeout fails the
-test even if the partial output matches. `run-test` owns skip checks.
+`run-harness-compat` chooses dash or Bash by file extension and runs both the
+reference shell and Kosh. It compares their output and exit status. For stderr,
+it checks whether each shell wrote anything unless the source requests an exact
+comparison. A timeout fails the test even if the partial output matches.
+`run-test` decides which tests to skip.
 
 The final `test` recipe fails when `failed.diff` is nonempty. Test preparation
 creates that file and clears the temporary directory. Koshkit provides the
@@ -50,10 +51,10 @@ timeout, file, and cleanup commands used by the runners.
 
 ## Refill
 
-`make -C test refill` runs `test/bin/run-refill`, which visits Kosh, CLI,
-completion, and highlight sources except those in `SKIPPED_TESTS`. `REFILL`
-limits the visit to the given stems. A failed host script or a timeout leaves
-the existing golden unchanged.
+`make -C test refill` runs `test/bin/run-refill` on Kosh, CLI, completion, and
+highlight sources. It skips `SKIPPED_TESTS`. Set `REFILL` to select specific
+stems. If a host script fails or a test times out, refill keeps the existing
+golden file.
 
 ## Focused validation
 

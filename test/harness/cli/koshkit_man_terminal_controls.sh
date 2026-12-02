@@ -13,7 +13,7 @@ printf 'NAME\n  \033]0;PWNED-TITLE\007\033[44mblue\033[2J page text\n' > man1/in
 MANPATH="$dir" "$BIN" --no-diagnostics -c 'koshkit man injected' > raw.out
 echo "status=$?"
 cat raw.out
-# A terminal sees every control byte in caret or replacement form.
+# On a terminal, man displays each control byte in caret or replacement form.
 KOSH_BIN="$BIN" MAN_DIR="$dir" python3 - <<'EOF'
 import os, pty, select, subprocess, sys
 

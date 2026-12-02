@@ -386,13 +386,13 @@ add_recipe_fragment(const parser_format_input &input,
 
 } /* namespace */
 
-/* memory: global_names and exported_names are heap ArrayList<String> freed on
-           return. each recipe body fragment stores clones of the exported
-           variables in document.
-   time:   source scanning and collect_justfile_variables(), plus the bytes
-           cloned from global names per header and exported names per body
-           line. parser_format_masked_template_source() adds its own scans,
-           including rescans for unterminated template openers. */
+/* memory: global_names and exported_names release their heap
+           ArrayList<String> storage on return. each recipe body fragment
+           stores clones of the exported variables in document.
+   time:   the parser scans the source and calls collect_justfile_variables().
+           it copies global name bytes per header and exported name bytes per
+           body line. parser_format_masked_template_source() scans templates
+           and rescans unterminated openers. */
 fn
 parse_justfile_format(const parser_format_input &input,
                       parsed_format_document    &document) throws -> void

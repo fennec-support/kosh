@@ -1,8 +1,8 @@
 unset KOSH_FLAGS
-# type reports how a name resolves in the shell's own order, a keyword, an alias,
-# a function, then a builtin. The -t form prints the class word, the default form
-# spells it out, and -a lists every location. -p is silent for a non-file
-# resolution. -t is silent for a missing name.
+# type follows the shell's lookup order: keywords, aliases, functions, then
+# builtins. By default it describes how the name resolves. With -t it prints
+# the class word, or nothing if the name is missing. With -a it lists every
+# location. With -p it prints nothing unless the name resolves to a file.
 echo "== -t keyword:"; "$BIN" -c 'type -t for'
 echo "== -t builtin:"; "$BIN" -c 'type -t echo'
 echo "== -t alias:"; "$BIN" -c 'alias g=git; type -t g'

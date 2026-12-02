@@ -84,9 +84,9 @@ pub fn build(b: *std.Build) void {
     run_step.dependOn(&run_cmd.step);
 }
 
-/// each mood becomes a relative link beside the executable on non-Windows
-/// targets, where scripts/link-moods.sh rejects unrelated existing files.
-/// Windows installs a copy named MOOD.exe.
+/// On non-Windows targets, scripts/link-moods.sh creates a relative link for
+/// each mood beside the executable and refuses to replace unrelated files.
+/// On Windows, each mood gets its own MOOD.exe copy.
 fn addMoodLinks(b: *std.Build, install_exe: *std.Build.Step.InstallFile, executable: std.Build.LazyPath, exe_name: []const u8, list: []const u8, is_windows: bool) void {
     var moods: std.ArrayList([]const u8) = .empty;
     var names = std.mem.splitScalar(u8, list, ',');

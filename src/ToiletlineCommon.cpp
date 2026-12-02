@@ -684,11 +684,11 @@ prompt_status_style_to_sv(prompt_status_style style) wontthrow -> StringView
   return {};
 }
 
-/* the checksum of the full hostname picks the starting hue and the direction
-   of the gradient, so a host keeps its colors in every session. A truecolor
-   terminal draws the exact colors, a 256-color terminal the nearest color of
-   the color cube, and another terminal seven colors ordered by hue that
-   exclude the status reds and greens. */
+/* the checksum of the full hostname selects the starting hue and gradient
+   direction, so a host keeps its colors across sessions. a truecolor terminal
+   draws the exact colors. a 256-color terminal uses the nearest color in the
+   color cube. other terminals use seven colors in hue order and exclude the
+   status reds and greens. */
 static fn
 append_colored_hostname(String    &out,
                         StringView host,
@@ -1314,8 +1314,8 @@ struct PromptCache
     }
 
     /* at this point: is_valid is true and prompt_template equals
-       current_template, and every input matches its stored value, or is
-       unset in both. */
+       current_template. each input either matches its stored value or is unset
+       in both. */
     return true;
   }
 
@@ -1406,7 +1406,8 @@ scan_prompt_template_inputs_or_report_impure(
 
     usize j = i + 1;
 
-    /* $1x refers to $1 followed by x, so a digit is one parameter. */
+    /* in $1x, $1 is the parameter and x follows it. only one digit belongs to
+       the parameter. */
     if (j < text.length && text[j] >= '0' && text[j] <= '9') {
       j++;
     } else {

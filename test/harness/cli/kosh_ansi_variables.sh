@@ -1,7 +1,7 @@
 unset KOSH_FLAGS
 # The KOSH_ANSI_ color variables expose the SGR escapes a prompt template uses.
-# the harness redirects stdout to a file, and colors::stdout_wants_color()
-# is false. ${!ref-MISSING} distinguishes recognized empty values from
+# When the harness redirects stdout to a file, colors::stdout_wants_color()
+# returns false. ${!ref-MISSING} distinguishes recognized empty values from
 # unknown names without requiring a terminal.
 
 

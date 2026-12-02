@@ -174,11 +174,11 @@ parse_od_byte_count(StringView text, bool has_unit_suffix) throws
   return parsed.value() * multiplier;
 }
 
-/* memory: output, type_requests, formats, and input_operands come from
-           cxt.scratch_allocator(), a bump arena whose allocations are not
-           freed one at a time. chunk is a 64 KiB stack array. output is
-           printed and cleared once it holds at least 64 KiB.
-   time:   O(skip_count + byte_limit) bytes read, capped at the end of input.
+/* memory: output, type_requests, formats, and input_operands use
+           cxt.scratch_allocator(). this bump arena does not free individual
+           allocations. chunk is a 64 KiB stack array. once output holds at
+           least 64 KiB, it is printed and cleared.
+   time:   reading takes O(skip_count + byte_limit) and stops at end of input.
            each emitted row costs O(formats.count() * row_byte_count). */
 fn
 Od::execute(const ExecContext               &ec,

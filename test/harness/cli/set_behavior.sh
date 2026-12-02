@@ -15,8 +15,8 @@ unset KOSH_FLAGS
 echo "rc=$?"
 
 unset KOSH_FLAGS
-# set -o posix selects bash-posix. set +o posix selects bash only when
-# the posix option is on. otherwise it leaves the mood unchanged.
+# set -o posix selects bash-posix. If the posix option is on, set +o posix
+# selects bash. Otherwise it leaves the mood unchanged.
 
 echo "== set -o posix enters posix mood:"
 "$BIN" -c 'set -o posix; set -o | grep posix'

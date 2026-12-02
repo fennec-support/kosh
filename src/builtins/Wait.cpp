@@ -72,9 +72,9 @@ Wait::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
   return status;
 }
 
-/* memory: the operand and location lists live in the scratch arena, which is
-           released when the enclosing command ends. finished_before_ids is
-           heap-owned and freed on return.
+/* memory: the scratch arena holds the operand and location lists until the
+           enclosing command ends. finished_before_ids releases its heap
+           storage on return.
    time:   a job wait can block until termination or a stop. the -n branch
            polls while other_pids is nonempty. each pass scans other_pids,
            calls table.update_jobs(), and scans jobs with a linear job_ids

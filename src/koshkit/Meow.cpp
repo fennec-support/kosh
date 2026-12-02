@@ -1742,9 +1742,9 @@ append_colors(String &frame,
 /* memory: cells and styles each hold cell_count entries. pixels holds
            2 * cell_count entries. the frame arena of the live view releases
            them when the frame ends. frame grows by the appended text.
-   time:   O(cell_count), with cell_count = column_count * row_count, in the
-           starfield, fill, and output loops. cats, explosions, and particles
-           add work bounded by their fixed counts. */
+   time:   the starfield, fill, and output loops take O(cell_count), where
+           cell_count = column_count * row_count. fixed counts limit the work
+           for cats, explosions, and particles. */
 fn
 render_scene(String      &frame,
              scene_state &scene,

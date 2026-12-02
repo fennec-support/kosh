@@ -1,9 +1,9 @@
 set -e
 
-# the highlight scan records eligible line starts at least 4096 bytes apart.
-# a resumed scan must color the remaining text exactly as a scan from the start,
-# including functions and variables defined before the point and constructs
-# that span several lines.
+# The highlighter records eligible line starts at intervals of at least 4096
+# bytes. Restarting there must give the remaining text the same colors as a
+# full scan, even when it uses earlier function or variable definitions or a
+# construct spans several lines.
 script='early_fn() { echo "$1"; }
 assigned_early=1
 '

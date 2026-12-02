@@ -42,7 +42,7 @@ def run_watch(one_file_system):
     def await_event(path):
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
-            # Repeated size changes are observable even if startup was slow.
+            # Keep changing the size so even a slow-starting watcher can see it.
             with open(path, "ab") as handle:
                 handle.write(b"x")
             if select.select([process.stdout], [], [], 0.1)[0]:
@@ -59,7 +59,7 @@ def run_watch(one_file_system):
         await_event(os.path.join(root, "local-ready"))
         with open(mounted_file, "wb"):
             pass
-        # A local event after creation proves the watcher scanned again.
+        # Wait for a local event to confirm a scan after mounted_file was created.
         await_event(os.path.join(root, "local-barrier"))
         if not one_file_system and not saw_event(mounted_file):
             await_event(mounted_file)

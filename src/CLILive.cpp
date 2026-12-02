@@ -1839,8 +1839,8 @@ private:
     }
   }
 
-  /* a search pattern is read after / or ?. an empty pattern repeats the
-     previous one. */
+  /* the pager reads a search pattern after / or ?. an empty pattern repeats
+     the previous one. */
   fn
   read_search(bool is_forward) throws -> pager_action
   {

@@ -70,9 +70,9 @@ REGISTER_KOSHKIT_UTIL_FLAGS(Realpath);
 
 namespace koshka::koshkit {
 
-/* memory: candidate, spliced, and remaining use allocator. resolved may own
-           a heap-backed canonical path, which its Path destructor frees.
-           each component other than . and .. allocates one candidate Path.
+/* memory: candidate, spliced, and remaining use allocator. if resolved owns
+           a canonical path on the heap, its Path destructor frees it. each
+           component other than . and .. allocates one candidate Path.
    time:   one canonical_path() call per component until the first missing
            component. at most MAXIMUM_LINK_COUNT link splices, and each splice
            adds the components of its target to the walk. */
@@ -153,7 +153,7 @@ resolve_with_missing_components(StringView          operand,
                    : Maybe<String>{};
 
       /* e.g. resolved = "/w", remaining = "l/c", position = 1, and l targets
-         "../v/x", whose v component is missing. */
+         "../v/x". the v component is missing. */
       if (link_target.has_value()) {
         link_count++;
 

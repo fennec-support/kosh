@@ -474,9 +474,9 @@ EvalContext::variable_names(Allocator result_allocator) const throws
   return names;
 }
 
-/* memory: a miss creates a FunctionBodyHandle sized for the action length, and
-           cached_bodies() holds that handle until a later cache miss replaces
-           that condition's cached body or the trap store is destroyed.
+/* memory: on a miss, the action length determines the size of the new
+           FunctionBodyHandle. cached_bodies() holds it until a later miss
+           replaces that condition's cached body or the trap store is destroyed.
            a hit returns the cached handle.
    time:   a hit costs one hash lookup and an O(action length) byte compare. a
            miss adds one parse of the action. */

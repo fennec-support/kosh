@@ -136,8 +136,8 @@ set_status(const char *status) -> void;
 fn
 get_last_prompt() -> koshka::StringView;
 
-/* lays the editor out over the whole terminal for editing a file, with the
-   status, key coaching and command prompts on the last rows. */
+/* in full-screen mode the file editor uses the whole terminal. the last rows
+   show the status, key coaching and command prompts. */
 fn
 set_full_screen(bool is_enabled) -> void;
 

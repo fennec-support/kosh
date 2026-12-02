@@ -89,10 +89,11 @@ followed by internal.
 
 src/EvalRuntime.hpp owns runtime option values and command identities.
 src/EvalStores.hpp owns evaluator store declarations and their supporting types.
-src/Eval.hpp owns the evaluator interface and per-executor store composition.
+src/Eval.hpp defines the evaluator interface and the stores each executor owns.
 EvalTypes.hpp, EvalSnapshot.hpp, and ExecContext.hpp include their runtime
-prerequisites directly. A localized option save stores its option mask and
-explicit-nounset flag in one optional record, including in scope snapshots.
+prerequisites directly. When a scope saves local options, one optional record
+holds the option mask and the explicit-nounset flag. Scope snapshots preserve
+that record.
 
 src/Options.cpp owns the option registry. set, shopt, koshconf, the -o test,
 SHELLOPTS, BASHOPTS, and $- read and write through it. Koshka settings without a
@@ -124,11 +125,11 @@ correct subshell scope.
 
 The lexer stores a ParameterReference on each VariableReference segment in the
 slot that other segment kinds use for their eval cache. The record holds the
-form, name, subscript, and operator offsets, the routes that expand_word takes,
-and the operand parsed into a Word whose substitutions use the segment caches.
-Copies rebuild the record or share it in the same arena. Text that changes at
-runtime, such as a nameref target or a brace expansion copy, is analyzed again
-on each expansion.
+form, name, subscript, operator offsets, and expansion routes for expand_word.
+It also holds the operand as a Word. Substitutions in that Word use the segment
+caches. Copies rebuild the record or share it in the same arena. Each expansion
+reanalyzes text that can change at runtime, such as a nameref target or a brace
+expansion copy.
 
 Runtime diagnostics retain source frames, function calls, embedded sources, and
 trap definitions. Source locations use 32-bit positions and interned source
@@ -142,10 +143,10 @@ src/util. src/platform/Platform.cpp selects POSIX or Windows code. Platform
 calls and types stay behind src/platform/Platform.hpp and os wrappers. Routed
 platform fragments compile through platform/Platform.o. Windows path
 conversion and named-pipe behavior stay behind the platform wrappers.
-Recursive chmod, chown, and chgrp walk through os::walk_tree, which addresses
-each entry through its parent directory descriptor. Directory traversal that
-outlives one call uses os::DirectoryCursor, which owns its handle and exposes
-one DirectoryChild per next() call.
+Recursive chmod, chown, and chgrp call os::walk_tree. It addresses each entry
+through its parent directory descriptor. When traversal spans several calls,
+os::DirectoryCursor owns the directory handle. Each next() call exposes one
+DirectoryChild.
 Platform.hpp owns platform, architecture, and compiler detection. Platform
 branches use K_PLATFORM_IS or K_PLATFORM_ISNT with bits such as K_POSIX and
 K_WIN32. Architecture branches use K_ARCH_IS or K_ARCH_ISNT with K_X86_64,
@@ -196,11 +197,11 @@ or a file with another shebang in that mood and restores the kosh mood
 afterwards.
 
 A koshkit utility runs through run_as_multicall before shell startup. The chunk
-loop uses ScriptCursor, InteractiveSession, and LintRun. For an interactive
-shell over a script operand or a stdin that is not a terminal, ScriptCursor
-takes one complete command at a time, and count_complete_commands decides when
-a command is complete. run_script_contents parses, analyzes, and evaluates one
-script run plan.
+loop uses ScriptCursor, InteractiveSession, and LintRun. When an interactive
+shell reads a script operand or reads from nonterminal stdin, ScriptCursor
+takes one command at a time. count_complete_commands determines where each
+command ends. run_script_contents parses, analyzes, and evaluates one script
+run plan.
 
 ## Completion and editor
 
@@ -216,9 +217,9 @@ gathers use the pending protocol and the 24 millisecond menu debounce. TAB,
 navigation keys, and row acceptance gather immediately. An argument with an at
 sign is highlighted as a URL when the command takes ssh or teleport targets.
 
-The completion_origin type separates a fresh Tab, a menu reload, and ghost or
-other callers. A listing from a fresh Tab or menu reload matches the whole
-token; other callers match to the caret.
+A fresh Tab or menu reload matches the whole token. For ghost text and other
+callers, completion matches only up to the caret. The completion_origin type
+distinguishes these cases.
 
 The native path menu opens directories with Right, goes to the parent with
 Ctrl-Left, and previews details or up to 15 directory entries in a right pane.
@@ -226,10 +227,9 @@ A preview follows a symlink for display, reports a dangling or unavailable
 target, and identifies special files without opening them. The fuzzy search
 walks breadth-first with one resumable os::DirectoryCursor and does not follow
 directory symlinks. The file picker seeds its query from the shell token,
-recolors the unresolved query, and inserts the picked path instead of opening
-it when the host has no open callback.
-The picker indexes matches by tier during traversal. It keeps entry IDs stable
-while stronger matches move ahead of weaker ones and while it sorts ties.
+recolors the unresolved query, and inserts the selected path if the host has
+no callback to open it. During traversal the picker indexes matches by tier.
+Entry IDs stay the same as the picker promotes stronger matches and sorts ties.
 
 Inline hints use builtin and koshkit registrations, aliases, functions, manpage
 caches, and help caches. They do not search PATH or open files. The editor owns
@@ -246,7 +246,7 @@ prompt itself have run.
 
 Kosh maps Toiletline assertions and allocation failures to GUARANTEE in every
 build mode. The editor registers its emergency exit hook before initialization
-can enter raw mode, including when Calc or Slurp starts the editor.
+can enter raw mode. Calc and Slurp follow the same rule when they start the editor.
 
 ## Data and process behavior
 
@@ -289,25 +289,24 @@ to the corresponding Make variables. Make owns source selection, compiler
 flags, platform libraries, and generated baked scripts. Linux and macOS CI
 share scripts/verify-test-toolchain.sh. CI regenerates manual pages, baked
 scripts, and utility completions and rejects differences from committed files.
-The Zig adapter rejects architecture selections the Make toolchains cannot
-honor. An explicit Windows ABI must match the selected compiler target.
-NO_TOILETLINE=1 make test runs the noninteractive history contract through
-the ordinary failure aggregator; editor-only PTY cases are excluded.
+The Zig adapter rejects architectures that the Make toolchain cannot target.
+An explicit Windows ABI must match the selected compiler target.
+NO_TOILETLINE=1 make test checks noninteractive history and reports failures
+through the usual test runner. It skips editor-only PTY tests.
 
 NO_TOILETLINE=1 make and NO_KOSHKIT=1 make use separate object directories.
 GUARANTEE(condition) and GUARANTEE(condition, "literal reason") evaluate the
-condition once. A failed guarantee attempts to write a source-located fatal
-diagnostic, then traps in debug or exits the current process with status 1 in
-release. The literal reason replaces the condition text when it is nonempty.
+condition once. If a guarantee fails, it tries to report the source location
+of the failure. Debug builds then trap; release builds exit the current process
+with status 1. A nonempty literal reason replaces the condition text.
 The diagnostic ends with "Exiting after a catastrophic failure." and colors
 only "fatal" in bold bright red when stdin and stderr are terminals, NO_COLOR
 is empty or unset, TERM is not dumb, and a Windows console already has virtual
 terminal output enabled. Failure handling does not allocate, unwind C++
-objects, or run shell EXIT traps. The owning interactive process restores its
-terminal before the diagnostic attempt. The diagnostic uses one best-effort
-write of at most 4096 bytes, and a blocking stderr can delay exit.
-Container and allocator precondition guarantees are always enabled in every
-build mode.
+objects, or run shell EXIT traps. The interactive process that owns the
+terminal restores it before attempting to write the diagnostic. It attempts
+one write of at most 4096 bytes. If stderr blocks, exit can take longer.
+All build modes enforce container and allocator preconditions.
 make pgo-profile runs scripts/pgo.sh, which trains an instrumented release build,
 trains a context-sensitive instrumented build that uses the first profile, and
 merges both into pgo/kosh.profdata. make pgo also builds ./kosh with that

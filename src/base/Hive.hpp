@@ -2,9 +2,9 @@
  *    This file is a part of the Koshka shell, (c) toiletbril, 2026
  *    See the top-level LICENSE file for the licensing information.
  *
- * This file implements the hive, a container with stable element storage. It
- * stores elements in fixed blocks, so a pointer to an element and its index
- * stay valid until that element is erased or the allocator changes.
+ * The hive provides stable element storage in fixed blocks. A pointer to an
+ * element and its index stay valid until the hive erases that element or the
+ * allocator changes.
  */
 
 #pragma once

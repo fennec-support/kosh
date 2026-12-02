@@ -91,8 +91,8 @@ run_depth_case "$TEST_TEMP_DIRECTORY/deep-function-recursion.sh"
 grep -c "nested too deeply" "$depth_output"
 check_error_status
 
-# Parse-only nesting must stop before native-stack exhaustion in sanitized
-# builds too. Test complete and incomplete words, quote scans, and subshells.
+# Even in sanitized builds, parse-only mode must stop before nesting exhausts
+# the native stack. Test complete and incomplete words, quote scans, and subshells.
 do_check_parse_depth() {
   "$BIN" --mood bash -n -c "$2" > "$TEST_TEMP_DIRECTORY/depth.err" 2>&1
   status=$?
@@ -124,8 +124,8 @@ paren_close=$(printf ') %.0s' $(seq 1 200))
 "$BIN" --mood bash -n -c "$paren_open:$paren_close" >/dev/null 2>&1
 echo "reasonable subshell depth: status=$?"
 
-# Collection clears older pending heredocs, so a queue length cannot identify
-# entries registered in a function arena that error recovery later discards.
+# Collecting heredocs clears older queue entries. Queue length alone cannot
+# identify which entries belong to a function arena if error recovery discards it.
 echo "== failed function heredocs do not outlive their arenas:"
 for source in \
   'f() }' \
@@ -153,7 +153,7 @@ INNER
   fi
 done
 
-# Direct and mutual calls share the existing function-call depth guard.
+# Direct and mutual calls share the function-call depth guard.
 echo "== direct and mutual function recursion are guarded:"
 for source in 'f() { f; }; f' 'f() { g; }; g() { f; }; f'; do
   "$BIN" --mood bash -c "$source" \
@@ -168,8 +168,8 @@ for source in 'f() { f; }; f' 'f() { g; }; g() { f; }; f'; do
   fi
 done
 
-# Negative star precision is omitted for every standard conversion, including
-# the minimum integer, and still consumes exactly its own operand.
+# For every standard conversion, printf consumes exactly one precision operand
+# but omits star precision if its value is negative, even at the minimum integer.
 echo "== negative star precision is omitted without losing operands:"
 "$BIN" --mood bash -c '
 printf "[%.*s][%.*d][%.*f]\\n" -1 abc -1 42 -1 1.5

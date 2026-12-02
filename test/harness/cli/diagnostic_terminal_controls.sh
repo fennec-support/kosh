@@ -7,10 +7,10 @@ start=$PWD
 trap 'cd "$start" && rm -rf "$dir"' EXIT
 cd "$dir" || exit 1
 
-# macOS filenames require valid UTF-8; raw invalid bytes use runtime operands.
+# macOS requires UTF-8 filenames, so the test passes invalid bytes as runtime operands.
 name=$(printf 't\033]0;PWNED\007\033[44m\r\n\177\302\233X.kosh')
 if [ "$TEST_PATH_SEPARATOR" = ';' ]; then
-  # Windows rejects filenames containing ASCII control bytes.
+  # Windows rejects ASCII control bytes in filenames.
   name=$(printf 't\177\302\233X.kosh')
 fi
 printf 'echo (\n' > "$name" || exit 1

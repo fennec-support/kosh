@@ -105,7 +105,7 @@ report_exec_resolution_error(ExecContext   &ec,
   return report_exec_error(ec, cxt, error, command_status);
 }
 
-/* memory: argv copies on heap_allocator(), owned by command.
+/* memory: command owns the argv copies in heap_allocator().
    time:   copying depends on argument bytes, plus path resolution and
            delegated execution. the process-replacement path saves three
            descriptors; confined stages return before those saves. */

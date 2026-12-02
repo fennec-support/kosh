@@ -4458,9 +4458,9 @@ FileWatcher::watch(StringView path) wontthrow -> void
 #endif
 }
 
-/* memory: no heap allocation. the Linux read buffer is a 4096 byte stack
+/* memory: no heap allocation. the Linux read buffer is a 4096-byte stack
            array.
-   time:   waits in slices of at most FILE_WATCHER_SLICE_SECONDS. Linux
+   time:   each wait lasts at most FILE_WATCHER_SLICE_SECONDS. Linux
            delegates polling to wait_for_fd_readable() and drains queued events
            with repeated 4096-byte read() calls before returning true. BSD and
            macOS return after kevent() reports an event. */

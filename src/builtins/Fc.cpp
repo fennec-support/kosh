@@ -146,7 +146,7 @@ report_fc_selection_error(const ExecContext    &ec,
   return 1;
 }
 
-/* memory: result String in allocator, owned by the caller.
+/* memory: the caller owns the result String. it uses allocator.
    time:   O(source.length * max(1, pattern.length) + output bytes). each
            position compares at most pattern.length bytes; an empty pattern
            appends replacement once per source byte. */
@@ -519,8 +519,8 @@ edit_fc_commands(const ExecContext                          &ec,
   return status;
 }
 
-/* memory: every history event and its command string in
-           cxt.scratch_allocator(), freed when the scratch arena resets.
+/* memory: cxt.scratch_allocator() holds each history event and its command
+           string. resetting the scratch arena releases them.
    time:   decoding depends on record bytes, plus the initial file load.
            resolve_fc_selection() scans command prefixes per specification.
            editing and execution add their own costs. */

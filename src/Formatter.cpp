@@ -2301,11 +2301,11 @@ format_bash_function_source(StringView source) throws -> String
   return formatted;
 }
 
-/* memory: steal(candidates) moves the list into sorted_candidates, which is
-           freed on return. unique and nonconflicting are heap_allocator()
-           lists. nonconflicting is returned, and the caller owns it.
-   sorting k candidates takes O(k log k) comparisons, followed by O(k)
-   deduplication and grouping checks. comparisons of expected and replacement
+/* memory: steal(candidates) moves the list into sorted_candidates. its
+           storage is freed on return. unique and nonconflicting use
+           heap_allocator(). the caller owns the returned nonconflicting list.
+   sorting k candidates takes O(k log k) comparisons. deduplication and
+   grouping then take O(k) checks. comparisons of expected and replacement
    text also scan their shared prefixes. */
 fn
 select_nonconflicting_source_edits(

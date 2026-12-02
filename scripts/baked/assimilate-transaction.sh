@@ -315,8 +315,8 @@ while [ -n "$REMAINING_MOODS" ]; do
     koshkit link "$INTENT" "$LINK_PATH" || cleanup 1
   fi
 done
-# recover_stale_lock() uses the durable committed marker to keep the installed
-# target after interruption. the marker precedes removal of rollback data.
+# Write the durable committed marker before removing rollback data so
+# recover_stale_lock() keeps the installed target after an interruption.
 trap '' HUP INT TERM
 if ! : > "$LOCK/committed"; then
   cleanup 1

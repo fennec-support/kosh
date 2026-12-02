@@ -1006,9 +1006,12 @@ basic_glob_matches(StringView    glob,
         {
           let const upper = do_get_element_at(range_dash + 1);
 
-          is_matched |= (lower.value <= literal && literal <= upper.value) ||
-                        (lower.value <= subject.value &&
-                         subject.value <= upper.value);
+          is_matched |= lower.value <= subject.value &&
+                        subject.value <= upper.value;
+          if (should_fold_ascii && literal >= 'a' && literal <= 'z') {
+            let const alternate = subject.value ^ 0x20u;
+            is_matched |= lower.value <= alternate && alternate <= upper.value;
+          }
           g = range_dash + 1 + upper.length;
         } else {
           is_matched |= lower.value == literal;

@@ -3,74 +3,82 @@
 #    This file is a part of the Koshka shell, (c) toiletbril, 2026
 #    See the top-level LICENSE file for the licensing information.
 #
-# Drives the interactive editor through a real PTY and checks the readline
-# editing keys from the text on screen. The checks cover the kill ring filled by
-# Ctrl-K and consecutive Ctrl-W kills, Ctrl-Y and Alt-Y, Ctrl-T and Alt-T,
-# Backspace keeping a skin tone emoji whole, the Alt-. walk through the last
-# words of history, and Ctrl-X Ctrl-E through a VISUAL script that rewrites the line without running it. A VISUAL script that
-# stops itself is continued and its temporary file removed, one stopped by a
-# terminal read or stopped again more times than the shell continues is ended
-# with its stop status, and one that writes
-# control bytes leaves them drawn in caret notation and out of the history
-# file. A trailing backslash continues the line unless it is itself escaped,
-# the shell joins it only
-# outside quotes, and history keeps both physical lines. A lone Ctrl-X lists
-# its chords on the hint rows until the next key resolves it, and Ctrl-X before
-# an arrow keeps the arrow. Ctrl-Z undoes at the prompt and leaves the shell
-# running, Ctrl-Shift-Z in its kitty and xterm encodings redoes, and
-# Alt-T keeps trailing blanks in place. In vi mode :s with g replaces every
-# match, and :u undoes it. Alt-X opens the M-x minibuffer, whose
-# hint lists the commands, Tab completes a command, replace-string replaces
-# every occurrence, Ctrl-X z repeats it, and M-x undo undoes the repeat.
-# Vi mode ignores Ctrl-X, :e opens the line in VISUAL there, and Ctrl-X
-# Ctrl-C ends the shell in emacs mode. At the prompt Shift-Left selects text
-# that typing replaces, and Ctrl-V from a selection gives each new cursor a row
-# holding a copy of it. Shift-Right at the line end accepts the ghost without
-# selecting it, and Shift-Up that recalls history drops the stale ghost.
-# slurp starts a new line on Enter, saves on Ctrl-X s and keeps editing,
-# saves and leaves on :wq, leaves the file on :q!, rewrites a file in a shared
-# directory in place and removes its backup, refuses to write over a file
-# that another file replaced while it was open and keeps editing, and refuses
-# a binary file. The Slurp buffer has no completion, ghost text, or hint rows:
-# Tab inserts a literal tab in Emacs and Vi insert mode, does nothing in Vi
-# normal mode, and Shift-Tab and Ctrl-Space trigger no completion, whichever
-# the file type and completion.on_tab, and a tab draws as blank columns. The
-# M-x, :set, and fuzzy picker minibuffers keep Tab completion and their hint
-# rows. A colon command opened from a vi visual
-# selection acts on the selected lines only, and o, j, J, and } edit the lines
-# of a file. Ctrl-X s does nothing at the shell prompt. Alt-U, Alt-C, and Alt-L
-# change the case of the next word, also from a kitty report, and Alt-\ deletes
-# the spaces around the cursor. A save keeps the file mode, and a save that
-# cannot write its replacement beside the file leaves the original unchanged. A
-# file taller than the terminal shows a window of rows that follows the caret,
-# Up on its first line recalls no shell history, and saving keeps every line.
-# In a file larger than 64 KiB Tab inserts a tab and Ctrl-G keeps the line,
-# and Ctrl-X i shows no word hint. M-x get-option in slurp on a text file
-# shows the option,
-# and M-x format-buffer leaves the text file as it is. Ctrl-R and Ctrl-S find
-# text backward and forward, Alt-< and Ctrl-End
-# go to the start and the end of the file, vi / and n find it, a closed ? find
-# keeps the direction of n, and gqq wraps a long line at 80 columns or at the
-# width that editor.wrap_width sets, and . repeats a visual gq. :set turns an
-# option off with a no prefix, shows it with a question mark, and completes the
-# option with Tab, and M-x set-option lists the matching options, completes the
-# option with Tab, and sets it. :format
-# formats the row, and M-x format leaves a source that does not parse and
-# reports it. A pasted script longer than 16
-# kilobytes runs whole. The prompt asks for the kitty and
-# xterm extended keys and withdraws them before a command's output and around
-# the external editor, and the option turns the request off. Every editing Ctrl
-# and Alt key in the table, with Ctrl-X Ctrl-U, produces the line the table
-# lists from its legacy bytes, which a terminal that ignores the request sends,
-# its kitty form, and its modifyOtherKeys form, with Ctrl-^ as the legacy redo. PROMPT_COMMAND sees the terminal in its usual
-# mode, and the request follows its output. Kitty-encoded Enter, Ctrl-C, Ctrl-X,
-# and Escape act as their legacy bytes in the line, the menu, the chord, and vi
-# mode, a bracketed paste still
-# arrives, and Ctrl-D on an empty line ends the shell after the withdrawal. A
-# shell that dies of SIGABRT or SIGSEGV at the prompt still withdraws the
-# requests and restores the terminal modes. The terminal model and session come
-# from the ghost and menu probe. Each check prints one stable PASS line for the
-# golden output.
+# This test checks readline editing keys against the screen of a real PTY.
+# Ctrl-K and consecutive Ctrl-W kills fill the kill ring. The test checks
+# Ctrl-Y and Alt-Y, Ctrl-T and Alt-T, and Backspace on a skin tone emoji.
+# Backspace deletes the whole emoji. Alt-. walks through the last words of
+# history entries. Ctrl-X Ctrl-E runs a VISUAL script that rewrites the line
+# without executing it. If the script stops itself, the shell continues it
+# and removes its temporary file. If a terminal read stops the script or it
+# stops too many times, the shell ends it with its stop status. If it writes
+# control bytes, the shell displays them in caret notation and omits them
+# from the history file.
+#
+# An unescaped trailing backslash continues the line. The shell joins the
+# lines only outside quotes, and history keeps both physical lines. A lone
+# Ctrl-X lists its chords on the hint rows until the next key resolves it.
+# An arrow still works after Ctrl-X. At the prompt Ctrl-Z undoes an edit
+# without suspending the shell. Ctrl-Shift-Z redoes it in both kitty and
+# xterm encodings. Alt-T preserves trailing blanks. In vi mode, :s with g
+# replaces every match and :u undoes it. Alt-X opens the M-x minibuffer. Its
+# hint lists the commands and Tab completes a command. After replace-string
+# replaces every occurrence, Ctrl-X z repeats it and M-x undo undoes the
+# repeat. Vi mode ignores Ctrl-X and uses :e to edit the line in VISUAL.
+# Ctrl-X Ctrl-C ends the shell in Emacs mode.
+#
+# At the prompt, typing replaces a Shift-Left selection. Ctrl-V gives each
+# new cursor a row with a copy of the selection. At the end of the line,
+# Shift-Right accepts the ghost without selecting it. If Shift-Up recalls
+# history, the stale ghost disappears. Alt-U, Alt-C, and Alt-L change the case
+# of the next word, including when the terminal sends a kitty key report.
+# Alt-\ deletes the spaces around the cursor. Ctrl-X s does nothing at the
+# shell prompt.
+#
+# In Slurp, Enter starts a new line. Ctrl-X s saves and continues editing;
+# :wq saves and quits, and :q! quits without saving. Slurp rewrites a file
+# in place in a shared directory and removes its backup. If another file
+# replaces the open file, Slurp refuses to overwrite it and continues editing.
+# It refuses binary files. Saving preserves the file mode. If Slurp cannot
+# write its replacement beside the file, the original stays unchanged.
+# When a file exceeds the terminal height, the visible rows follow the caret.
+# Up on the first line recalls no shell history, and saving keeps every line.
+#
+# The Slurp buffer has no completion, ghost text, or hint rows. In Emacs or
+# Vi insert mode, Tab inserts a literal tab. In Vi normal mode it does nothing.
+# Neither Shift-Tab nor Ctrl-Space triggers completion, regardless of file type
+# or completion.on_tab. Tabs display as blank columns. The M-x, :set, and fuzzy
+# picker minibuffers retain Tab completion and their hints. A colon command
+# acts only on the selected lines if it starts from a vi visual selection.
+# The keys o, j, J, and } edit file lines. When a file exceeds 64 KiB, Tab
+# inserts a tab, Ctrl-G keeps the line, and Ctrl-X i shows no word hint. In a
+# text file M-x get-option shows the option and M-x format-buffer leaves the
+# file unchanged.
+#
+# Ctrl-R and Ctrl-S search backward and forward. Alt-< and Ctrl-End go to the
+# start and end of the file. In vi mode, / searches and n repeats the search.
+# Closing a ? search preserves the direction of n. By default gqq wraps a long
+# line at 80 columns; editor.wrap_width can specify another width. The . key
+# repeats a visual gq. In :set, the no prefix turns an option off, a question
+# mark shows it, and Tab completes its name. M-x set-option lists matching
+# options, completes a name with Tab, and sets the option. :format formats
+# the row. If the source does not parse, M-x format reports the error and
+# leaves the source alone. The shell runs a pasted script in full even when it
+# exceeds 16 kilobytes.
+#
+# At the prompt the shell requests kitty and xterm extended keys. It withdraws
+# the requests before command output and around the external editor. An option
+# disables the requests. The table gives the expected line for every editing
+# Ctrl and Alt key and for Ctrl-X Ctrl-U. Each must produce that line from its
+# kitty, modifyOtherKeys, or legacy encoding. Terminals that ignore the request
+# send legacy bytes; Ctrl-^ is the legacy redo key. PROMPT_COMMAND sees the
+# usual terminal mode, and the shell requests extended keys after its output.
+# Kitty-encoded Enter, Ctrl-C, Ctrl-X, and Escape act like their legacy bytes
+# in the line, menu, chord, and vi mode. Bracketed paste still works. Ctrl-D
+# on an empty line ends the shell after it withdraws its requests. If SIGABRT
+# or SIGSEGV kills the shell at the prompt, it still withdraws the requests
+# and restores terminal modes. The test uses the terminal model and session
+# from the ghost and menu probe. Each check prints one stable PASS line for
+# the golden output.
 
 import os
 import re
@@ -83,7 +91,7 @@ import termios
 import time
 
 from editor_ghost_menu_pty import (BACKSPACE, DOWN, LEFT, RIGHT, WAIT_SECONDS,
-                                   Report, Session, clear_line, did_exit_cleanly,
+                                   Report, Screen, Session, clear_line, did_exit_cleanly,
                                    has_hint, get_state, is_line, settle, UP, ESCAPE)
 
 
@@ -1522,8 +1530,23 @@ def run_streamed_picker_checks(binary, directory, command_directory, report):
                     and sum(row.count("\u2022") for row in lines) == 1
                     and lines[screen.row].endswith("192K"))
 
+        # A PTY read can contain both a promotion and the final frame.
+        replay = Screen(session.screen.height)
+        offset = 0
+        frame_end = b"\x1b[?2026l"
+
+        def saw_ranked_frame(_):
+            nonlocal offset
+            while (end := session.raw.find(frame_end, offset)) >= 0:
+                end += len(frame_end)
+                replay.feed(bytes(session.raw[offset:end]))
+                offset = end
+                if has_ranked_match(replay):
+                    return True
+            return False
+
         report.record("shell-picker-promotes-folded-basename-during-scan",
-                      session, has_ranked_match)
+                      session, saw_ranked_frame)
         session.send(KITTY_ESCAPE)
         session.wait_until(lambda screen: not has_text(SHELL_PICKER_HELP)(screen))
         mark = len(session.raw)
@@ -1563,7 +1586,8 @@ def run_shell_picker_checks(session, report):
             has_picker_hint = session.wait_until(
                 lambda screen: has_text("pressed ctrl-x")(screen)
                 and has_text("ctrl-f to fuzzy file search")(screen))
-            session.send(keys[len(CTRL_X):])
+            # Active Ctrl-T transposes on its own but has no Ctrl-X binding.
+            session.send(b"\x1b[116::102;5u")
         else:
             session.send(keys)
         report.record("shell-" + name + "-shows-initial-picker-rows", session,
@@ -1584,6 +1608,7 @@ def run_shell_picker_checks(session, report):
                                    (b"*.jPG", False), (b"*.JPG", True),
                                    (b"z[[:upper:]]martcase.jpg", True),
                                    (b"z[0-_]martcase.jpg", True),
+                                   (b"zsm[0-_]rtcase.jpg", True),
                                    (b"a-*/?smartcase.[j-l]pg", True)):
                 session.send(query)
                 typed = "./" + query.decode()

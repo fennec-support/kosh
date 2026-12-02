@@ -158,9 +158,9 @@ class BorrowedStringSet
 {
 public:
   /* memory: slots holds a table of slot in completion_allocator(). grow()
-             allocates a table with twice the capacity, or 16 slots when empty.
-     time:   place() probes linearly from hash & mask. grow() rehashes every
-             slot, O(capacity), when adding would reach 3/4 of capacity. */
+             doubles its capacity or starts with 16 slots if it is empty.
+     time:   place() probes linearly from hash & mask. if the next entry would
+             reach 3/4 of capacity, grow() rehashes every slot in O(capacity). */
   fn
   add(StringView value) throws -> bool
   {
@@ -1161,8 +1161,8 @@ editor_path_search_start(StringView   token,
   let const root_length = os::path_root_length(text);
   usize     prefix_end  = 0;
 
-  /* Stop at the first unavailable component or symlink, including an
-     intermediate component. */
+  /* Stop at the first unavailable component or symlink even if it occurs
+     before the end of the path. */
   for (usize end = 1; end <= text.length; ++end) {
     if (!os::is_directory_separator(text[end - 1])) continue;
     if (end < root_length) continue;
@@ -1544,8 +1544,8 @@ scan_editor_paths(editor_path_search &search,
 
   let const start_nanos = os::monotonic_nanos();
 
-  /* Take input between slices. Match old entries before reading new ones so
-     a query change never restarts filesystem traversal. */
+  /* Handle input between batches of work. Match old entries before reading new
+     ones so a query change never restarts filesystem traversal. */
   while (work_count < EDITOR_PATH_SLICE_WORK_COUNT) {
     if (work_count != 0 && (work_count & 31) == 0 &&
         os::monotonic_nanos() - start_nanos >= EDITOR_PATH_SLICE_NANOS)
@@ -1591,8 +1591,9 @@ scan_editor_paths(editor_path_search &search,
         entry.tier = editor_prefix_tier(*tier, whole_basename);
       }
 
-      /* A nested path can rescue a miss or improve a subsequence, but it
-         cannot outrank even a case-folded basename prefix. */
+      /* Checking the nested path can find a match that the basename missed or
+         improve a subsequence match. Even a case-folded basename prefix ranks
+         higher. */
       if (!is_glob_pattern && search.is_raw && entry.parent_id != 0 &&
           !should_match_path && entry.tier >= editor_path_tier::Subsequence)
       {

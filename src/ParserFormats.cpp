@@ -757,7 +757,8 @@ parser_format_masked_template_source(
        is_in_double_quote is true. "{{x}}" ends at 11 and has length 5.
        the quoted branch appends "${1#", zero padding bytes, and '}'.
        masks records "{{x}}" with placeholder "${1#}", and position becomes 11.
-       the closing quote produces echo "${1#}", still twelve bytes. */
+       the closing quote produces echo "${1#}". its length remains twelve
+       bytes. */
     if (is_value && !has_newline && length >= 4) {
       if (is_in_double_quote && length >= 5) {
         analysis_source.append("${1#");
@@ -1479,8 +1480,8 @@ heredoc_delimiter_at(StringView line, usize &position) throws
   return None;
 }
 
-/* memory: a copy of source is returned when no line is rewritten. otherwise
-           rewritten, which reserves source.length bytes, is returned.
+/* memory: rewritten reserves source.length bytes. the function returns it
+           if it rewrites any lines and a copy of source otherwise.
    time:   line scanning plus heredoc classification, which can rescan a line
            prefix per operator. copying also depends on source.length. */
 static fn

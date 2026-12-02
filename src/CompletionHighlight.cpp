@@ -1836,11 +1836,11 @@ internal::scan_highlight_range(
                                  decoded_path_spans))
           return false;
 
-        /* at this point: decoded.text contains a directory separator, the
-           opaque ranges are empty or only the leading tilde, and
-           decoded_path_spans holds the path roles of decoded.text. */
-        /* e.g. raw a\ b/c decodes to a b/c. decoded [0,4) maps through
-           raw_positions to raw [0,5), including the backslash. */
+        /* at this point: decoded.text contains a directory separator. the
+           opaque ranges cover at most the leading tilde. decoded_path_spans
+           holds the path roles of decoded.text. */
+        /* e.g. raw a\ b/c decodes to a b/c. raw_positions maps decoded [0,4)
+           to raw [0,5). the raw range includes the backslash. */
         for (let const &decoded_span : decoded_path_spans) {
           ASSERT(decoded_span.end < decoded.raw_positions.count());
 

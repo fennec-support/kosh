@@ -68,14 +68,13 @@ argo_source_mood(StringView source, usize line_start, usize indent) wontthrow
   return None;
 }
 
-/* memory: this function allocates nothing itself. the extractors add fragments
-           to document, which owns them.
-   time:   parser_format_extract_yaml_exec_keys() plus an O(n) line scan over
-           n source bytes. each .sh key line walks
-           upward through the lines before it until a line with less
-           indentation, which is O(n) per key, so O(n * k) for k such keys.
-           argo_source_mood() walks the surrounding block, which is O(n) for
-           each source: line. */
+/* memory: this function allocates nothing itself. document owns the fragments
+           that the extractors add.
+   time:   after parser_format_extract_yaml_exec_keys(), the line scan takes
+           O(n) for n source bytes. at each .sh key, the scan moves up to a
+           line with less indentation. this costs O(n) per key and O(n * k)
+           for k keys. argo_source_mood() scans the surrounding block in O(n)
+           for each source: line. */
 fn
 parse_kubernetes_format(const parser_format_input &input,
                         parsed_format_document    &document) throws -> void

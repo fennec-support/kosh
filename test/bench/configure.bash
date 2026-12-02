@@ -24,7 +24,7 @@ PASS_COUNT=0
 FAIL_COUNT=0
 WORK_UNITS=0
 
-# these configuration values stay unchanged throughout the workload.
+# These settings stay constant throughout the benchmark.
 CONFIG_TRACE=0
 CONFIG_PROFILE=0
 CONFIG_PARANOID=0
@@ -67,7 +67,7 @@ probe_coprime_field() {
             if ((a == 1)); then
                 coprime=$((coprime + 1))
             fi
-            # the trace branch and literal-false branch stay inactive.
+            # Neither the trace test nor the literal comparison succeeds.
             if [ "$CONFIG_TRACE" -eq 1 ]; then
                 printf 'trace: pair %d %d\n' "$i" "$j"
             fi
@@ -466,8 +466,8 @@ EOF
     check "here string" "$hs" "here string"
 }
 
-# configuration guards, literal tests, false, and a never-entered loop
-# exercise inactive paths. the release path adds one per iteration.
+# The configuration checks, literal tests, and false command skip their
+# branches. The loop body never runs. The release branch adds one per iteration.
 probe_dead_configuration() {
     announce "the dead branches"
     local i live=0 limit=$((SCALE * SCALE / 2))

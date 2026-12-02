@@ -661,7 +661,7 @@ Xargs::execute(const ExecContext               &ec,
   }
   reader.set_item_byte_limit(item_byte_limit);
 
-  /* reader uses the -a descriptor when present, otherwise ec.in_fd or
+  /* reader uses the -a descriptor if present. otherwise it uses ec.in_fd or
      KOSH_STDIN. base holds the command and its fixed arguments, and the three
      limits are positive and fit in usize. */
   let   deferred_value       = String{heap_allocator()};

@@ -244,8 +244,8 @@ create_system_templates(const ExecContext &ec,
   let const conf_ok = install(*path, settings);
   let       script  = path->parent_or_current();
   script.append("rc.kosh");
-  // The user rc sources personal startup files. Never do that from a
-  // system-wide script, which also runs for the superuser.
+  // The user rc sources personal startup files. A system-wide script also runs
+  // for the superuser and must never source those files.
   let const rc_ok = install(script, "#!/usr/bin/env kosh\n"
                                     "# System-wide Koshka startup commands.\n");
   return conf_ok && rc_ok;

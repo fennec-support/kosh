@@ -91,8 +91,8 @@ run_command_not_found_handler(EvalContext             &cxt,
   return cxt.execution_store().last_exit_status();
 }
 
-/* memory: command is a heap_allocator() String freed on return. the replace
-           path quits before command is built.
+/* memory: command releases its heap_allocator() storage on return. process
+           replacement exits before command is built.
    time:   command construction scans the argument bytes for background or
            interactive foreground jobs. spawned external programs use
            os::execute_program(). foreground children are waited for, while
@@ -554,10 +554,10 @@ bind_stage_stream(ExecContext   &ec,
            heap_allocator() and are freed on return. pipe_status moves into
            publish_pipe_statuses(). job_command uses scratch storage for a
            title alone and heap storage for a job label.
-   time:   O(stage_count) for the stage loop, plus O(total argument bytes) to
-           build job_command for a background pipeline. one os::make_pipe()
-           call is made per stage except the last, and one wait is made per
-           child in order. */
+   time:   the stage loop takes O(stage_count). building job_command for a
+           background pipeline takes O(total argument bytes). each stage
+           except the last needs one os::make_pipe() call. the caller waits
+           once per child in order. */
 fn
 execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
                             EvalContext             &cxt,

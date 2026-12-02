@@ -28,7 +28,8 @@ fn
 allocate_aligned(usize length, usize alignment) wontthrow -> opaque *;
 fn
 free_aligned(opaque *pointer) wontthrow -> void;
-/* a stack address mixed with platform random bytes where available. */
+/* get_startup_random() mixes a stack address with random bytes if the platform
+   supplies them. */
 fn
 get_startup_random() wontthrow -> u64;
 } /* namespace os */
@@ -158,8 +159,8 @@ private:
   static constexpr usize MAX_BLOCKS_PER_CLASS         = 512;
   static constexpr usize MAX_RETAINED_BYTES_PER_CLASS = 64 * 1024;
 
-  /* a freed block stores its next pointer xored with its own address shifted
-     right by 12 and with a startup secret. */
+  /* a freed block encodes its next pointer with XOR. it uses the block address
+     after a right shift of 12 bits and a startup secret. */
   struct pool_node
   {
     uintptr mangled_next;

@@ -4745,8 +4745,8 @@ parse_makefile_shell_sources(StringView source,
   return steal(ranges).make_sorted(sort_order::ascending);
 }
 
-/* memory: returns one byte for each source byte in the range, reserved from
-           heap_allocator(). the caller owns the returned String.
+/* memory: the result String reserves one byte from heap_allocator() for each
+           source byte in the range. the caller owns the result.
    time:   scans back to the first line start, then advances through the range.
            each dollar expansion scans for its end and rescans its line prefix.
            unmatched or out-of-range expansions can scan to the end of source.
@@ -5311,8 +5311,8 @@ Make::execute(const ExecContext               &ec,
   }
 
   StringMap<bool> active_targets{cxt.scratch_allocator()};
-  /* completed_target_results records whether each target was out of date,
-     including query and dry runs. failures leave through exceptions. */
+  /* completed_target_results records whether each target was out of date even
+     during query and dry runs. failures throw exceptions. */
   StringMap<bool> completed_target_results{cxt.scratch_allocator()};
   let const       options = make_build_options{
       runtime_flags.should_always_make,

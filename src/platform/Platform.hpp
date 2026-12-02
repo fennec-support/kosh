@@ -2130,7 +2130,7 @@ cold fn
 list_directory_typed(StringView dir, Allocator allocator) throws
     -> Maybe<ArrayList<Path::DirectoryChild>>;
 
-/* Owns one native directory stream. */
+/* DirectoryCursor owns one native directory stream. */
 class DirectoryCursor
 {
 public:
@@ -2146,8 +2146,8 @@ public:
   fn
   open(const Path &directory, bool should_follow_symlink = false) throws
       -> void;
-  /* Each returned name uses allocator. End of directory or a native read
-     failure closes the stream and returns None. */
+  /* Each returned name uses allocator. At the end of the directory or after a
+     native read failure, next() closes the stream and returns None. */
   fn
   next(Allocator allocator) throws -> Maybe<Path::DirectoryChild>;
   fn
@@ -2696,8 +2696,9 @@ struct system_file_reading
 
 fn
 read_system_owned_file(const Path &path) throws -> system_file_reading;
-/* Installs a missing template without replacing any existing entry. Returns
-   false if already present; throws if it cannot be installed securely. */
+/* create_system_template() installs a missing template without replacing any
+   existing entry. it returns false if the entry exists and throws if it cannot
+   install the template securely. */
 fn
 create_system_template(const Path &path, StringView contents) throws -> bool;
 

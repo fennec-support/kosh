@@ -2,18 +2,17 @@
 
 ## Supported versions
 
-Only the `master` branch and the latest release receive security fixes, unless
-explicitly states otherwise.
+Unless the maintainers announce an exception, only the `master` branch and
+the latest release receive security fixes.
 
 ## Reporting a vulnerability
 
-Report vulnerabilities privately through the GitHub security advisory form at
-<https://github.com/fennec-support/kosh/security/advisories/new>, and do not
-open a public issue.
+Report vulnerabilities privately through the [GitHub security advisory form](https://github.com/fennec-support/kosh/security/advisories/new).
+Do not open a public issue.
 
-Reports will be acknowledged. When a release includes a fix, the fix and its
-advisory will be published together, and the reporter will be credited unless
-they ask not to be.
+The maintainers acknowledge reports. When a release includes a fix, they
+publish the fix and its advisory together. They credit the reporter unless
+the reporter asks them not to.
 
 ## In scope
 

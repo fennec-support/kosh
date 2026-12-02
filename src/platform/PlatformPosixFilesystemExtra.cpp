@@ -1466,8 +1466,8 @@ struct DirectoryStatusNameComparator
   }
 };
 
-/* Temporary parent paths, operation indices, and directory listings use heap
-   storage released on return. Small groups scan the listing by exact name.
+/* Temporary parent paths, operation indices, and directory listings release
+   their heap storage on return. Small groups scan the listing by exact name.
    Larger groups sort once and use binary lookup. Singleton requests and
    missing statuses use direct calls. */
 static fn
@@ -2133,13 +2133,13 @@ io_uring_batch_supports_operations(const IoUringBatch    &ring,
 }
 
 /* memory: status_records, was_queued, and was_completed are stack arrays of
-           IO_URING_ENTRY_COUNT entries per chunk. the mappings belong to the
-           static thread_local ring, closed when the owning process changes or
-           the thread exits.
+           IO_URING_ENTRY_COUNT entries per chunk. the static thread_local
+           ring owns the mappings. it closes when the owning process changes
+           or the thread exits.
    time:   validation takes O(operation_count^2) in the worst case for
-           WriteCurrent requests. queueing and completion scan each operation,
-           with one io_uring_enter() per submit or wait round. an unsupported
-           operation falls back to a direct syscall. no locks. */
+           WriteCurrent requests. queueing and completion scan each operation
+           and call io_uring_enter() once per submit or wait round. unsupported
+           operations use direct syscalls. no locks. */
 static fn
 execute_native_batch(const batched_syscall  *operations,
                      usize                   operation_count,

@@ -402,7 +402,7 @@ send_quoted_input()
     wait_for_editor "$d/quoted-ready" || fail "$LINENO"
     printf "cd '%s'\n" "$d/quoted-completion"
     sleep 0.2
-    # Tab matches the whole token, including the bytes after the caret.
+    # Tab matches bytes on both sides of the caret against the whole token.
     printf "printf '<%%s>\\\\n' 'spa'\033[D\033[D\t\n"
     sleep 0.2
     printf "printf '<%%s>\\\\n' plai\033[D\t\n"

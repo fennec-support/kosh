@@ -192,7 +192,8 @@ fi
 [[ ab =~ a(b) && ab == ab ]] && echo 'and-boundary'
 [[ ab == ab && ( ab =~ a(b) ) ]] && echo 'paren-boundary'
 
-# the [[ ]] operators short-circuit, and a bad dead branch does not error.
+# The [[ ]] operators short-circuit, so an invalid branch can go unevaluated
+# without raising an error.
 
 [[ 0 -eq 0 || x -eq y ]] && echo or-shortcircuit
 [[ 1 -eq 2 && x -eq y ]] || echo and-shortcircuit

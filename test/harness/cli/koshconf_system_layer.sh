@@ -1,7 +1,7 @@
 unset KOSH_FLAGS KOSHCONF KOSH_DEBUG_SYSTEM_KOSHCONF
-# All system creations below use a private /etc. Verify both the privileged
-# installer (no user files) and the unprivileged user whose preset overrides
-# system defaults but cannot modify the system files.
+# These tests create system files under a private /etc. A privileged installer
+# creates no user files. An unprivileged user's preset overrides the system
+# defaults, but that user cannot modify the system files.
 unshare -rm /bin/sh -ec '
   mount -t tmpfs -o mode=755 tmpfs /etc
   export HOME=/etc/home XDG_CONFIG_HOME=/etc/user
@@ -16,11 +16,12 @@ unshare -rm /bin/sh -ec '
   "$1" -c "koshconf create --force sh"
   cmp /etc/original /etc/kosh/kosh.conf
   grep -Fx "# custom" /etc/kosh/rc.kosh
-  # Neither an existing dangling leaf nor a redirected parent may be used.
+  # The installer must not follow a dangling file symlink or a parent symlink.
   rm /etc/kosh/rc.kosh
   ln -s /etc/victim /etc/kosh/rc.kosh
   "$1" -c "koshconf create --force sh"
-  [ -L /etc/kosh/rc.kosh ] && [ ! -e /etc/victim ]
+  [ -L /etc/kosh/rc.kosh ]
+  [ ! -e /etc/victim ]
   mv /etc/kosh /etc/kept
   mkdir /etc/other
   ln -s /etc/other /etc/kosh

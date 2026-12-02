@@ -808,7 +808,7 @@ _koshkit_util_flags ()
 }
 # END GENERATED KOSHKIT FLAGS
 
-# options parsed outside the registered utility flag lists.
+# Some utilities parse options outside their registered flag lists.
 _koshkit_util_extra_flags ()
 {
   case $1 in

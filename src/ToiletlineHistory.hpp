@@ -28,7 +28,7 @@ inline constexpr usize HISTORY_RECORD_MAX_DECODED_BYTE_COUNT =
 /* the longest command the history keeps, with and without the editor. */
 inline constexpr usize HISTORY_ENTRY_MAX_BYTE_COUNT = 2048;
 
-/* Bytes needed to finish an imported record without consuming an unpaired
+/* These bytes finish an imported record without consuming an unpaired
    backslash or mistaking an escaped newline for a record separator. */
 fn
 history_import_terminator(koshka::StringView contents) -> koshka::StringView;

@@ -1,5 +1,5 @@
 #!/bin/sh
-# return ends a sourced file and propagates through eval. continue in a
+# A return ends a sourced file and propagates through eval. A continue in a
 # sourced file reaches the enclosing loop.
 
 

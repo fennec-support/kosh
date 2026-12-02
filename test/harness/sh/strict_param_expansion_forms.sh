@@ -131,7 +131,7 @@ left:right:extra
 HD
 echo "[$p][$q]"
 
-# the prefixed reads restore the colon IFS, and the later read keeps spaces.
+# The prefixed reads restore the colon IFS, so the later read keeps spaces.
 
 printf 'one two three\n' | { read first rest; echo "[$first][$rest]"; }
 

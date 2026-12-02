@@ -943,8 +943,8 @@ create_process_utf8(StringView           application_path,
       do_place_inherited_fd(2, startup_info.hStdError);
     }
 
-    /* with 3>out 4>&3 3>&-, slot 4 retains the handle after slot 3 is
-       cleared. each duplication reads the table built by earlier actions. */
+    /* with 3>out 4>&3 3>&-, slot 4 keeps the handle after slot 3 is cleared.
+       each duplication reads the table as earlier actions left it. */
     if (stage_context != nullptr)
       stage_context->apply_nonstandard_routing(
           [&](os::descriptor file_fd, i32 target_fd) {
@@ -1277,8 +1277,8 @@ get_command_processor_path() throws -> Maybe<String>
   return path;
 }
 
-/* the status of the last spawn that failed, taken by
-   take_spawn_failure_status(). */
+/* take_spawn_failure_status() takes the status of the most recent failed
+   spawn. */
 static Maybe<i32> SPAWN_FAILURE_STATUS{};
 
 /* memory: the returned process handle belongs to the caller, which closes it.
@@ -1602,7 +1602,7 @@ make_subshell_transport(const SubshellBootstrap &bootstrap,
   return transport;
 }
 
-/* memory: wide_path is heap_allocator() storage released on return.
+/* memory: wide_path releases its heap_allocator() storage on return.
    time:   connection polling checks a 5000 ms deadline and child exit.
            WaitNamedPipeW() waits up to 50 ms per attempt, and failed attempts
            sleep 1 ms. after connecting, write_all() sends content synchronously
@@ -4522,9 +4522,9 @@ utf8_to_absolute_wide_path(StringView path, Allocator allocator) throws
 
 /* memory: all queries share one scratch image buffer. users gains one entry
            for each process that is not a duplicate within its query.
-   time:   per query, up to 9 RmGetList() calls, one OpenProcess() per
-           process, and an O(M^2) duplicate check for M processes, since each
-           one scans the users added for that query. */
+   time:   each query makes up to 9 RmGetList() calls and one OpenProcess()
+           call per process. duplicate checks scan the earlier users from the
+           same query and cost O(M^2) for M processes. */
 fn
 scan_process_file_users(const ArrayList<process_file_query> &queries,
                         ArrayList<process_file_user>        &users,

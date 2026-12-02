@@ -206,11 +206,12 @@ masked_section_source(StringView source, usize start, usize end) throws
   return analysis;
 }
 
-/* memory: none held by the loop. each masked_section_source() String is
-           owned by the document after parser_format_add_fragment() takes it.
-   time:   O(N) line scanning plus masked_section_source() per known script
-           section. malformed repeated openers can rescan a line for each
-           opener, as described by masked_section_source(). */
+/* memory: the loop retains no storage. the document owns each
+           masked_section_source() String once parser_format_add_fragment()
+           takes it.
+   time:   O(N) to scan the lines, plus one masked_section_source() call per
+           known script section. that function can rescan a line for each
+           malformed repeated opener. */
 fn
 parse_rpm_spec_format(const parser_format_input &input,
                       parsed_format_document    &document) throws -> void

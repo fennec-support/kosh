@@ -673,11 +673,18 @@ create_system_template(const Path &path, StringView contents) throws
   }
   if (!path.is_absolute()) throw Error{"system template path is not absolute"};
 
+#if K_PLATFORM_IS K_COSMO
+  if (IsXnu() || IsFreebsd()) {
+    throw Error{"this build cannot verify ACLs on the system template path"};
+  }
+#endif
+
   let directory = DirectoryReference{::open("/", TEMPLATE_DIRECTORY_FLAGS)};
   if (!directory.is_valid()) throw Error{last_system_error_message()};
-  /* A private /etc mount in a Linux user namespace may sit directly on a /
-     whose owner is unmapped. Accept only an existing, separately mounted,
-     trusted first component in that case. Never create anything in such /. */
+  /* In a Linux user namespace, / may have an unmapped owner and a private /etc
+     mount directly below it. In that case, accept the first component only if
+     it already exists, has its own mount, and is trusted. Never create
+     anything in that root directory. */
   let const root =
       check_template_location(directory.get(), (K_PLATFORM_IS K_LINUX) != 0);
   bool      need_mount = root.st_uid != 0;
@@ -690,15 +697,11 @@ create_system_template(const Path &path, StringView contents) throws
     if (part.text == ".") continue;
     if (part.text == "..") throw Error{"system template path contains '..'"};
     let const name = String{heap_allocator(), part.text};
-#if K_PLATFORM_IS(K_APPLE | K_COSMO)
-    if (part.start == 1 && part.text == "etc"
-#if K_PLATFORM_IS K_COSMO
-        && IsXnu()
-#endif
-    )
-    {
-      /* macOS ships /etc -> private/etc. Inspect the link in the pinned root;
-         open its two known components separately, never an arbitrary target. */
+#if K_PLATFORM_IS K_APPLE
+    if (part.start == 1 && part.text == "etc") {
+      /* macOS ships /etc -> private/etc. Inspect the link in the pinned root
+         and open its two known components separately. Never open an arbitrary
+         target. */
       char      target[sizeof("/private/etc")];
       let const count =
           ::readlinkat(directory.get(), "etc", target, sizeof(target));
@@ -750,8 +753,9 @@ create_system_template(const Path &path, StringView contents) throws
     return false;
   if (errno != ENOENT) throw Error{last_system_error_message()};
 
-  /* Stage beside the destination. linkat publishes only the complete, closed
-     file, and loses harmlessly if another creator got there first. */
+  /* Stage beside the destination. linkat() publishes the file only after it is
+     complete and closed. If another creator installs the destination first,
+     its file stays in place. */
   char temporary[48];
   int  fd;
   for (u64 nonce = get_startup_random();; ++nonce) {
@@ -784,9 +788,9 @@ create_system_template(const Path &path, StringView contents) throws
 
 /* memory: read_fd_to_string() allocates the contents in heap_allocator(), and
            the caller frees them. the descriptor is closed on return.
-   time:   open(), fstat(), and stat() on the directory, followed by read_fd()
-           calls requesting up to 16384 bytes until EOF. short reads and EINTR
-           can increase the read() syscall count. */
+   time:   open(), fstat(), and stat() on the directory precede the read loop.
+           each read_fd() requests up to 16384 bytes until EOF. short reads
+           and EINTR can increase the read() syscall count. */
 fn
 read_system_owned_file(const Path &path) throws -> system_file_reading
 {
@@ -1666,8 +1670,8 @@ open_expected_directory(int                parent_descriptor,
 }
 
 /* the caller keeps the descriptor, but listing advances its shared directory
-   offset. a failure before listing returns false. a later failure preserves
-   the entries read so far and clears is_complete with errno set. */
+   offset. a failure before listing returns false. a later failure keeps the
+   entries already in the list, clears is_complete, and leaves errno set. */
 static fn
 read_directory_children(int                            directory,
                         Allocator                      allocator,

@@ -208,8 +208,8 @@ public:
 
   /* memory: directory listings and temporary paths use the evaluator scratch
              arena and are released at their enclosing walk or child mark.
-             unknown-type probes reuse heap buffers owned by this walker.
-             batched exec paths remain heap-owned until run_batch().
+             this walker owns reusable heap buffers for unknown-type probes.
+             batched exec paths remain on the heap until run_batch().
      time:   each visited directory lists and sorts its children. unknown child
              types require one lstat() each. matching, output, and exec actions
              add their own work for each selected entry. */

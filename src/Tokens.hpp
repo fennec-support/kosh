@@ -574,9 +574,9 @@ public:
   /* the text and cache allocations come from allocator. ~WordSegment() frees
      heap allocations, and the destination arena owns arena allocations.
      clone_to() copies the segment text and any unshared arithmetic tree nodes
-     and stored text. variable references call build_parameter_reference(),
-     including operand parsing when needed, unless the destination arena
-     already owns the record. */
+     and stored text. unless the destination arena already owns the record,
+     clone_to() calls build_parameter_reference() for variable references
+     and parses the operand if necessary. */
   cold fn
   clone_to(Allocator allocator) const throws -> WordSegment
   {

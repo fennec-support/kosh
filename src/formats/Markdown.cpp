@@ -198,9 +198,9 @@ session_heredoc(StringView line) throws -> Maybe<lexer::PendingHeredoc>
   return None;
 }
 
-/* memory: String of end - start bytes from heap_allocator(), reserved up
-           front and owned by the document after
-           parser_format_add_indented_fragment() takes it.
+/* memory: the String reserves end - start bytes from heap_allocator() up
+           front. the document owns it once parser_format_add_indented_fragment()
+           takes it.
    time:   direct line scanning plus prompt, placeholder, and heredoc helpers.
            heredoc classification can rescan a line prefix per operator. */
 static fn

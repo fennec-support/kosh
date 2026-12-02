@@ -826,8 +826,8 @@ path_component_owner(
     usize expanded_component_index)
     wontthrow -> Maybe<path_component_owner_range>
 {
-  /* raw_components is [pre, $X, end], with only $X opaque, and
-     expanded_components is [pre, a, b, end]. expanded_component_index is 2. */
+  /* raw_components is [pre, $X, end]. only $X is opaque. expanded_components
+     is [pre, a, b, end], and expanded_component_index is 2. */
   usize raw_left_index      = 0;
   usize expanded_left_index = 0;
 
@@ -858,8 +858,8 @@ path_component_owner(
     raw_right_index--;
     expanded_right_index--;
   }
-  /* the suffix scan leaves raw_right_index at 2 and expanded_right_index at
-     3. the middle belongs to raw range [1, 2), the $X component. */
+  /* the suffix scan leaves raw_right_index at 2 and expanded_right_index at 3.
+     raw range [1, 2) covers the middle and contains only $X. */
 
   if (expanded_component_index >= expanded_left_index &&
       expanded_component_index < expanded_right_index &&

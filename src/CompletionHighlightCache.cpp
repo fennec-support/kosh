@@ -533,7 +533,7 @@ ShellHighlightCache::spans_for_line(usize line_start,
                                     usize line_end) throws
     -> const ArrayList<highlight_span> *
 {
-  /* m_pieces holds the pieces of m_source sorted by start. No piece has a
+  /* m_pieces orders the pieces of m_source by start position. No piece has a
      newline before its last byte. */
   usize first_piece = 0;
   usize piece_limit = m_pieces.count();
@@ -698,8 +698,8 @@ debug_diagnostic_cache_is_stable(EvalContext &context) throws -> bool
   }
 
   {
-    /* the same-size allocation takes the address of the freed buffer, so
-       the old cache rule would reuse the keyword spans of "if true". */
+    /* the same-size allocation reuses the freed buffer address. an address and
+       length check alone would reuse the keyword spans of "if true". */
     let replaced_source = heap_allocator().alloc_array<char>(8);
 
     memcpy(replaced_source, "xx true", 8);

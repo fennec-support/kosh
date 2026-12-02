@@ -1,7 +1,6 @@
-# The make completion drops a target that denotes a build artifact, a name that
-# exists on disk, repeats a makefile name, or carries a slash, and skips a :=
-# assignment, so a tab offers the phony goals rather than the artifacts. The
-# bundled make parser also resolves a $(VAR) target name to its real text.
+# Tab offers phony make goals. It skips := assignments and omits targets that
+# denote build products, exist on disk, repeat a makefile name, or contain a
+# slash. The bundled make parser also expands $(VAR) in a target name.
 
 
 dir=$(mktemp -d)

@@ -3,9 +3,10 @@
 #    This file is a part of the Koshka shell, (c) toiletbril, 2026
 #    See the top-level LICENSE file for the licensing information.
 #
-# Drives an interactive shell through a real PTY and interrupts utilities and
-# a subshell with Ctrl-C. The next prompt waits for child terminal cleanup and
-# keeps cursor-key editing in raw mode. Each check prints one stable PASS line.
+# This test sends Ctrl-C through a real PTY to interrupt interactive utilities
+# and a subshell. The shell waits for the child to clean up the terminal before
+# the next prompt and handles cursor keys in raw mode. Each check prints one
+# stable PASS line.
 
 import fcntl
 import os

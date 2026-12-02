@@ -1,6 +1,6 @@
 unset KOSH_FLAGS KOSHCONF
-# MODE=dbg supplies the system path override. A regular file as parent makes
-# installation fail independently of host privileges, without touching /etc.
+# MODE=dbg supplies the system path override. Using a regular file as the
+# parent prevents installation even with root privileges and leaves /etc alone.
 config=$(mktemp -d)
 trap '[ -n "$config" ] && "$BIN_DIR/invoke-koshkit" rm -rf -- "$config"' EXIT
 export XDG_CONFIG_HOME="$config/user"
@@ -12,8 +12,8 @@ script="$XDG_CONFIG_HOME/kosh/scripts/rc.kosh"
 for mood in kosh bash sh; do
   "$BIN" -c "koshconf create --force $mood" 2>"$config/warnings" || exit 1
   echo "== $mood preset:"
-  # Both the warning and its nonempty reason refer to the attempted path;
-  # normalize Windows separators, but do not assume an English system locale.
+  # Check the attempted path and the nonempty reason in each warning. Normalize
+  # Windows separators without assuming that the system messages use English.
   for name in kosh.conf rc.kosh; do
     tr '\\' / <"$config/warnings" |
       grep -E "warning: .*Unable to create system template '.*not-a-directory/$name': [^.]" >/dev/null || exit 1
@@ -26,16 +26,16 @@ for mood in kosh bash sh; do
   if [ "$mood" = bash ]; then
     grep -q '^bash.interpreter.aliases_expand=' "$conf" && exit 1
   fi
-  # Compare complete registries, including settings intentionally omitted
-  # from the preset because their value is determined by the session.
+  # Compare the full registries. The preset deliberately omits settings whose
+  # values depend on the session, but those settings must also match.
   KOSH_DEBUG_SYSTEM_KOSHCONF="$config/absent/kosh.conf" XDG_CONFIG_HOME="$config/empty" \
     "$BIN" --mood "$mood" -c 'koshconf list' >"$config/defaults" || exit 1
   KOSH_DEBUG_SYSTEM_KOSHCONF="$config/absent/kosh.conf" \
     "$BIN" -c 'koshconf list' >"$config/loaded" || exit 1
   diff -u "$config/defaults" "$config/loaded" || exit 1
   if [ "$mood" = kosh ]; then
-    # Mood-implied nounset permits an unset operand in a test. Writing it
-    # as an explicit option would turn this into an expansion error.
+    # When the mood implies nounset, a test can use an unset operand. Writing
+    # nounset explicitly would cause an expansion error here.
     "$BIN" -WWW -c 'unset x; [ -z "$x" ]' || exit 1
     head -1 "$script"
     printf 'echo mine\n' >"$script"
@@ -53,7 +53,7 @@ XDG_CONFIG_HOME="$config/blocked" "$BIN" -c 'koshconf create --force kosh' \
   2>"$config/blocked-warning" && exit 1
 grep -q 'before replacing it:' "$config/blocked-warning" || exit 1
 
-# The user preset retains its existing write-through and backup policy.
+# Creating a user preset through a symlink updates its target and keeps a backup.
 if [ "$TARGET" != Windows_NT ]; then
   mv "$conf" "$config/link-target"
   ln -s "$config/link-target" "$conf" || exit 1

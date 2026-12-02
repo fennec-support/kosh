@@ -249,10 +249,11 @@ check_template_security(HANDLE handle, bool directory) throws -> void
   }
 }
 
-/* Win32's path-based creates can follow a replaced ancestor. NtCreateFile
-   accepts one component relative to an already checked directory handle. The
-   LSA string/object attributes have the native ABI; using them avoids mixing
-   the conflicting ntsecapi.h and winternl.h types in this translation unit. */
+/* Win32 can follow a replaced ancestor when it creates a file by path.
+   NtCreateFile takes one component and resolves it relative to a directory
+   handle that has already passed the checks. The LSA string and object
+   attributes use the native ABI so this translation unit need not mix the
+   conflicting ntsecapi.h and winternl.h types. */
 static fn
 open_template_component(HANDLE               parent,
                         LSA_UNICODE_STRING  &name,
@@ -296,7 +297,7 @@ open_template_component(HANDLE               parent,
   let const creating = security != nullptr;
   let       access   = SYNCHRONIZE | FILE_READ_ATTRIBUTES;
   if (directory) access |= READ_CONTROL | FILE_TRAVERSE;
-  if (creating) access |= DELETE | (directory ? 0 : FILE_GENERIC_WRITE);
+  if (creating && !directory) access |= DELETE | FILE_GENERIC_WRITE;
   let const share =
       directory  ? FILE_SHARE_READ | FILE_SHARE_WRITE
       : creating ? 0
@@ -357,9 +358,10 @@ create_system_template(const Path &path, StringView contents) throws
     throw Error{"volume does not enforce file permissions"};
   check_template_security(root.get(), true);
 
-  /* ProgramData can grant users the right to add children. Assign the owner
-     and a protected DACL at creation, never by fixing up an existing entry.
-     Windows refuses an owner SID the caller is not entitled to assign. */
+  /* ProgramData can grant users the right to add children. Set the owner and a
+     protected DACL at creation. Never modify an existing entry to set them.
+     Windows refuses an owner SID if the caller lacks the right to assign it.
+     */
   PSECURITY_DESCRIPTOR security = nullptr;
   if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
           L"O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;WD)",
@@ -367,18 +369,10 @@ create_system_template(const Path &path, StringView contents) throws
     throw Error{last_system_error_message()};
   defer { LocalFree(security); };
 
-  struct directory_entry_handle
-  {
-    HANDLE handle;
-    bool   created;
-  };
-  ArrayList<directory_entry_handle> directories{heap_allocator()};
-  bool                              installed = false;
+  ArrayList<HANDLE> directories{heap_allocator()};
   defer {
     while (!directories.is_empty()) {
-      let const entry = directories.back();
-      if (!installed && entry.created) discard_template_entry(entry.handle);
-      CloseHandle(entry.handle);
+      CloseHandle(directories.back());
       directories.pop_back();
     }
   };
@@ -409,10 +403,8 @@ create_system_template(const Path &path, StringView contents) throws
       CloseHandle(handle);
       return false;
     }
-    bool created = false;
     if (error == ERROR_FILE_NOT_FOUND && directory) {
-      error   = open_template_component(parent, name, security, true, handle);
-      created = error == ERROR_SUCCESS;
+      error = open_template_component(parent, name, security, true, handle);
       if (error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS) {
         error = open_template_component(parent, name, nullptr, true, handle);
       }
@@ -436,13 +428,14 @@ create_system_template(const Path &path, StringView contents) throws
       throw Error{last_system_error_message()};
     }
     if (directory) {
-      directories.push({handle, created});
+      directories.push(handle);
       check_template_security(handle, true);
       parent = handle;
       part   = end + 1;
       continue;
     }
 
+    bool installed = false;
     defer {
       if (!installed) discard_template_entry(handle);
       CloseHandle(handle);
@@ -451,7 +444,8 @@ create_system_template(const Path &path, StringView contents) throws
     if (!write_all(handle, contents.data, contents.length) ||
         !FlushFileBuffers(handle))
       throw Error{last_system_error_message()};
-    /* Publish relative to the pinned directory, without replacing a winner. */
+    /* Publish relative to the pinned directory. If another creator installs
+       the entry first, leave it in place. */
     let const info_size = sizeof(FILE_RENAME_INFO) + bytes;
     let       storage   = ArrayList<u8>{heap_allocator()};
     storage.reserve(info_size);
@@ -1376,10 +1370,10 @@ DirectoryCursor::is_open() const wontthrow -> bool
   return m_handle != INVALID_HANDLE_VALUE;
 }
 
-/* memory: one String per entry and the entries list, both from allocator.
-           the caller owns them.
+/* memory: allocator supplies the entries list and one String per entry. the
+           caller owns both.
    time:   one FindFirstFileW() call, then one FindNextFileW() call per entry.
-           O(entries), with no sorting. */
+           the listing takes O(entries) and does not sort. */
 cold fn
 list_directory_typed(StringView dir, Allocator allocator) throws
     -> Maybe<ArrayList<Path::DirectoryChild>>

@@ -30,7 +30,7 @@ namespace koshka {
 /* memory: the --list output and signal_error are allocated in
            scratch_allocator() and are released when the scratch arena is reset.
    time:   one signal_process() call per scalar target. job targets visit each
-           active process, with a second CONT pass for stopped TERM/HUP jobs.
+           active process. stopped TERM/HUP jobs require a second CONT pass.
            forget_waited_jobs() runs once. */
 fn
 Kill::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32

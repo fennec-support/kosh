@@ -382,10 +382,36 @@ resolve_koshconf_target(const Path &path) throws -> Path
 }
 
 fn
-prepare_koshconf_target(const Path &path) throws -> Path
+prepare_koshconf_target(const Path &path, bool is_template = false) throws -> Path
 {
   let       target    = resolve_koshconf_target(path);
   let const directory = target.parent_or_current();
+
+#if K_PLATFORM_IS K_WIN32
+  if (is_template) {
+    if (let system = find_system_koshconf_path(); system.has_value()) {
+      let const system_dir = system->parent_or_current();
+      let       script     = system_dir;
+      script.append("rc.kosh");
+      let const is_template_name = utils::equals_ascii_ignoring_case(
+          target.filename(), system->filename()) ||
+          utils::equals_ascii_ignoring_case(target.filename(), "rc.kosh");
+      if (os::paths_are_same_file(target.view(), system->view()) ||
+          os::paths_are_same_file(target.view(), script.view()) ||
+          (is_template_name &&
+           (os::paths_are_same_file(directory.view(), system_dir.view()) ||
+            (utils::equals_ascii_ignoring_case(directory.filename(),
+                                               system_dir.filename()) &&
+             os::paths_are_same_file(directory.parent_or_current().view(),
+                                     system_dir.parent_or_current().view())))))
+      {
+        throw Error{"The user configuration path overlaps a system template"};
+      }
+    }
+  }
+#else
+  unused(is_template);
+#endif
 
   if (!koshkit::make_directories(directory, KOSHCONF_DIRECTORY_MODE)) {
     throw Error{"Unable to create the directory '" + directory.text() +
@@ -1064,8 +1090,8 @@ read_koshconf_blob(StringView encoded, koshconf_reading &reading) throws
     decoded.push(koshconf_setting{option, steal(*value)});
   }
 
-  /* all record framing is valid. decoded settings and warnings become visible
-     to reading only after the complete blob passes validation. */
+  /* all records have valid framing. readers can see the decoded settings and
+     warnings only after the entire blob passes validation. */
   for (let &setting : decoded)
     reading.settings.push(steal(setting));
 
@@ -1384,7 +1410,7 @@ write_koshconf_file(const Path &path,
                     StringView  contents,
                     bool        replace) throws -> bool
 {
-  let const target = prepare_koshconf_target(path);
+  let const target = prepare_koshconf_target(path, true);
   let const lock = lock_koshconf_directory(target);
 
   defer { os::release_process_lock(lock); };
@@ -1455,8 +1481,8 @@ persist_koshconf_snapshot(const Path        &path,
   replace_koshconf_target(target, contents.view(), existing);
 }
 
-/* memory: heap strings for the existing file contents, the replacement line,
-           and the rewritten text, all freed on return.
+/* memory: heap strings hold the existing file contents, the replacement
+           line, and the rewritten text. all three release storage on return.
    time:   O(N) for an N-byte file: one scan for the setting line, one rewrite
            pass, and one replace_koshconf_target() call that writes N bytes.
            the directory lock covers the existing-file read, rewrite, backup,

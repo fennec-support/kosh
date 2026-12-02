@@ -302,9 +302,9 @@ parse_package_json_scripts(StringView text) throws -> ArrayList<String>
 /* memory: the returned hosts list owns its strings. the seen set is freed on
            return. the config and known_hosts contents are each freed at the
            end of their block.
-   time:   O(B) for B total bytes of ~/.ssh/config and ~/.ssh/known_hosts, both
-           read with read_data_file() after its type and size checks. each host
-           costs one expected O(1) seen.add(). */
+   time:   read_data_file() checks the type and size of ~/.ssh/config and
+           ~/.ssh/known_hosts before reading them. reading B bytes in total
+           costs O(B). each host costs one expected O(1) seen.add(). */
 static fn
 collect_ssh_hosts() throws -> ArrayList<String>
 {

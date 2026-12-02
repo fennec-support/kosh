@@ -15,7 +15,7 @@ PASS_COUNT=0
 FAIL_COUNT=0
 WORK_UNITS=0
 
-# these configuration values stay unchanged throughout the workload.
+# These settings stay constant throughout the benchmark.
 CONFIG_TRACE=0
 CONFIG_PROFILE=0
 CONFIG_PARANOID=0
@@ -167,8 +167,8 @@ ackermann() {
     ackermann $(( $1 - 1 )) "$ACK"
 }
 
-# power_mod() with (5, 3, 13) starts at (result, exponent, base)=(1, 3, 5).
-# the iterations produce (5, 1, 12), then (8, 0, 1), giving POWMOD=8.
+# For arguments (5, 3, 13), power_mod() starts with (result, exponent, base)
+# at (1, 3, 5). The next two iterations give (5, 1, 12) and (8, 0, 1), so POWMOD=8.
 power_mod() {
     pm_base=$1
     pm_exponent=$2
@@ -213,7 +213,7 @@ probe_prime_density() {
     while [ "$k" -le "$limit" ]; do
         is_prime "$k"
         found=$(( found + PRIME ))
-        # the trace branch stays inactive with CONFIG_TRACE=0.
+        # CONFIG_TRACE=0 disables tracing.
         if [ "$CONFIG_TRACE" -eq 1 ]; then
             note "trace: $k scored $PRIME"
         fi
@@ -236,7 +236,7 @@ probe_gcd_field() {
             if [ "$GCD" -eq 1 ]; then
                 coprime=$(( coprime + 1 ))
             fi
-            # the profile branch and literal-false branch stay inactive.
+            # Neither the profile test nor the literal comparison succeeds.
             if [ "$CONFIG_PROFILE" -eq 1 ]; then
                 note "profile: pair $a $b"
             fi
@@ -398,8 +398,8 @@ probe_ackermann() {
 probe_sieve() {
     report_check "positional sieve"
     limit=$(( SCALE + 30 ))
-    # positional parameters exercise argument-vector growth.
-    # prime counts come from is_prime().
+    # The positional parameters exercise argument-vector growth. The prime
+    # count comes from is_prime().
     set --
     i=0
     while [ "$i" -le "$limit" ]; do
@@ -455,8 +455,8 @@ probe_dead_configuration() {
     dc_limit=$(( SCALE * SCALE / 2 ))
     dc_i=1
     while [ "$dc_i" -le "$dc_limit" ]; do
-        # configuration guards, literal tests, false, and a never-entered
-        # loop exercise inactive paths on each workload iteration.
+        # On each iteration the configuration checks, literal tests, and false
+        # command skip their branches. The inner loop body never runs.
         if [ "$CONFIG_TRACE" -eq 1 ]; then
             note "trace: iteration $dc_i"
             dc_live=$(( dc_live + 1000 ))
@@ -474,7 +474,7 @@ probe_dead_configuration() {
         while [ 0 -ne 0 ]; do
             dc_live=$(( dc_live + 1 ))
         done
-        # the release configuration selects the arithmetic tail.
+        # The release configuration selects the final arithmetic expression.
         if [ "$CONFIG_RELEASE" -eq 0 ]; then
             dc_live=$(( dc_live - 1 ))
         elif [ "$CONFIG_PROFILE" -eq 1 ]; then

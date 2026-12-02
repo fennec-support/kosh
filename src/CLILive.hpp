@@ -2,10 +2,10 @@
  *    This file is a part of the Koshka shell, (c) toiletbril, 2026
  *    See the top-level LICENSE file for the licensing information.
  *
- * This file declares the shared live view driver for the Evil utilities, which
- * owns terminal handling, sample and refresh timing, interrupts, and one write
- * per frame. It also declares the pager behind more and less, the retained row
- * update, and LiveReportOptions, which parses --live and --cumulative.
+ * The Evil utilities share a live view driver that handles the terminal,
+ * times samples and refreshes, handles interrupts, and writes each frame once.
+ * This file also declares the pager for more and less and the retained row
+ * update. LiveReportOptions parses --live and --cumulative.
  */
 
 #pragma once
@@ -413,8 +413,9 @@ run_pager(const ExecContext           &ec,
           const ArrayList<StringView> &sources,
           const pager_options         &options) throws -> i32;
 
-/* escapes control bytes in ^ notation and invalid UTF-8 and C1 controls as
-   the replacement character. Line feeds can be preserved. */
+/* escape_terminal_text() writes control bytes in ^ notation and uses the
+   replacement character for invalid UTF-8 and C1 controls. it can preserve
+   line feeds. */
 fn
 escape_terminal_text(Allocator  allocator,
                      StringView text,
@@ -441,10 +442,10 @@ struct NoRetainedUpdate
   {}
 };
 
-/* the temporary sorted index uses index_allocator and covers rows present
-   at entry. heap-backed index storage is freed on return, and arena-backed
-   storage is reclaimed with its arena. storage supplied by do_make_row()
-   must remain valid for the lifetime of the retained row. */
+/* the temporary sorted index uses index_allocator and covers the rows that
+   exist at entry. the index releases heap storage on return. the arena
+   reclaims its own storage. any storage that do_make_row() supplies must last
+   as long as the retained row. */
 template <class Row,
           class Items,
           class DoGetKey,

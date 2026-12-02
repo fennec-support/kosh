@@ -259,6 +259,7 @@ shell-picker-smartcase-*.jPG PASS
 shell-picker-smartcase-*.JPG PASS
 shell-picker-smartcase-z[[:upper:]]martcase.jpg PASS
 shell-picker-smartcase-z[0-_]martcase.jpg PASS
+shell-picker-smartcase-zsm[0-_]rtcase.jpg PASS
 shell-picker-smartcase-a-*/?smartcase.[j-l]pg PASS
 shell-ctrl-x-ctrl-f-filters-live-picker-rows PASS
 shell-ctrl-x-ctrl-f-keeps-the-prompt-without-running PASS

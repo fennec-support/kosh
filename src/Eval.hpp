@@ -798,7 +798,8 @@ public:
                                             StringView value) throws
       -> bool;
   /* The oldest shadow holds the global binding. Exchange it with the visible
-     binding for one declaration operand, including attribute checks. */
+     binding for the duration of one declaration operand and its attribute
+     checks. */
   class GlobalBindingScope
   {
   public:

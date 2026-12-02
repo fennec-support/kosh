@@ -545,8 +545,7 @@ execute_program(ExecContext                     &ec,
   if (should_hand_off_controlling_terminal_before_start) {
     /* the child waits on start_pipe until the parent hands off the terminal.
        successful exec closes outcome_pipe through close-on-exec. an allowed
-       script fallback writes 'f' and leaves ec descriptors owned by the
-       caller. */
+       script fallback writes 'f'. the caller still owns the ec descriptors. */
     let const start_pipe   = os::make_pipe();
     let const outcome_pipe = os::make_pipe();
 
@@ -3373,9 +3372,9 @@ set_priority(i64 id, i32 priority, priority_target target) wontthrow -> bool
                      priority) == 0;
 }
 
-/* memory: the parent uses stack storage apart from PID 1 child tracking,
-           which can grow the heap-allocated spawned-child list. the child
-           keeps its copy of the parent's memory until exec() or _exit().
+/* memory: the parent uses stack storage except when it tracks children as
+           PID 1. that list can grow on the heap. the child keeps its copy of
+           the parent's memory until exec() or _exit().
    time:   blocks on read() until the child calls exec() or exits, then blocks
            on waitpid() until the child exits. */
 template <typename PrepareChild>

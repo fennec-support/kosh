@@ -2122,8 +2122,8 @@ read_kubernetes_metadata(StringView name, Allocator allocator) throws
 }
 
 /* memory: rows, report tables, and their strings use allocator. execute()
-           supplies its scratch arena, whose storage remains until that arena
-           is released. the report text grows in output.
+           supplies its scratch arena. the storage lasts until the arena is
+           released. the report text grows in output.
    time:   read_kubernetes_metadata() costs one open, read, and close. the row
            loop scans the R rows for each of the E evidence entries, O(E * R).
            the detail loop scans earlier entries of each process, O(sum of

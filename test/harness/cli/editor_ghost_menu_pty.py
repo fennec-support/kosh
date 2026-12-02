@@ -3,64 +3,69 @@
 #    This file is a part of the Koshka shell, (c) toiletbril, 2026
 #    See the top-level LICENSE file for the licensing information.
 #
-# Drives the interactive editor through a real PTY of fixed size and checks the
-# ghost suggestion and the completion menu from parsed terminal state. A small
-# terminal model replays the escape sequences the editor writes and tracks which
-# cells are drawn in the dim ghost color. The checks cover the ghost appearing
-# without Tab, its acceptance through Right, End, and Ctrl-E, a cd operand
-# found under CDPATH once a pause has indexed it, Tab listing a file created
-# after the prompt, an empty Enter refreshing the listings the ghost shows,
-# menu narrowing and widening on every keystroke, Ctrl-W and Alt-Backspace
-# refreshing an open menu down to an empty line, Escape and Ctrl-C afterwards,
-# and session functions and aliases in ghost and Tab completion. A complete -C
-# command runs once while a filter narrows and widens its menu, and again below
-# the gathered token. A -C reply the shell does not rank narrows to every row
-# the token opens in either case. complete -E serves only a line that holds
-# nothing, runs once,
-# and keeps its own list after Tab inserts its common prefix. A fresh -I
-# completion at the start of a command inserts before it. Other explicit
-# completion matches text on both sides of the caret and replaces the whole
-# word. With the space-after option on, a spec completion takes
-# a space unless the spec has nospace, and a nosort reply keeps its order in
-# the menu. Fresh Tab completes a sole path without a space and opens the
-# menu. Tab in the open menu still appends a space when configured, and
-# Ctrl-Z undoes the accepted file and its space. It also covers word-wise ghost
-# acceptance through Ctrl-Right and Alt-F, and prefix history search on Up and
-# Down with its option switched off, a Ctrl-R menu that flags a miss and cuts
-# a long entry with an ellipsis, and the inline synopsis rows for a command and
-# the flag under the caret, a word without a description left out, a koshconf
-# option that Tab finds by subsequence, an open menu that finds one after a
-# byte that matched nothing, their synopsis header and the
-# two-column indent, their absence inside the command word, for an uncached
-# command, and for a bundled utility that a PATH program shadows unless the
-# word follows koshkit, their yielding to the menu, their erasure on submit,
-# and their option. A path menu lists the last component of each path. A
-# narrow terminal keeps every synopsis row within its width and a submit erases
-# them, wraps the menu help without losing a word, starts the menu at the left
-# edge when the token is too far
-# right for its help text to keep two rows, and a short
-# terminal keeps the input on screen with fewer rows. A pause loads
-# the --help usage, flag forms, and subcommand usage of a trusted allowlisted
-# command once per key and never runs one from a world-writable directory. A
-# slow manpath started by a pause leaves typed keys served while it runs, and
-# Tab adopts that run instead of forking another. The
-# row shows the command of the command substitution under the caret, flags an
-# unterminated double quote and returns to the synopsis rows once the quote
-# closes,
-# and reports a misplaced closing keyword after the word and at its end.
-# Caret moves onto matched brackets keep the line and the caret,
-# so a key typed there lands in place. The auto-pair option inserts a
-# closer, steps over it, erases an empty pair on Backspace, keeps a quote after
-# a word single, leaves brackets and quotes plain inside quoted text, pairs $(
-# and ${ inside a double quote it closed itself, and types a case pattern end
-# before the closer of its subshell while a parenthesized pattern steps over
-# its own. A file name with control bytes completes in the
-# $'...' form, and neither the ghost nor the menu writes those bytes raw to the
-# terminal. A koshconf option menu keeps narrowing when the first letter typed
-# after Tab matches nothing alone, as q or a does. Every wait polls for the
-# expected final
-# state under a deadline, so a failure reports the last screen instead of
-# hanging. Each check prints one stable PASS line for the golden output.
+# This test drives the editor through a real PTY at a fixed size. A terminal
+# model replays the editor's escape sequences, tracks cells in the dim ghost
+# color, and checks the ghost suggestion and completion menu on screen.
+#
+# A ghost can appear without Tab. Right, End, and Ctrl-E accept it; Ctrl-Right
+# and Alt-F accept one word at a time. After an idle pause indexes CDPATH, the
+# ghost can suggest a cd operand from there. Tab lists a file even if the file
+# appeared after the prompt. Enter on an empty line refreshes ghost listings.
+# Ghost and Tab completion both recognize session functions and aliases.
+#
+# The menu narrows or widens on each keystroke. Ctrl-W and Alt-Backspace
+# refresh the open menu even when they erase the whole line. The test then
+# checks Escape and Ctrl-C. A complete -C command runs only once as the filter
+# narrows and widens its menu. It runs again if an edit shortens the original
+# token beyond the point where completion ran. For an unranked -C reply, the
+# filter keeps every prefix match regardless of letter case. complete -E runs
+# only on an empty line. It runs once and keeps its list after Tab inserts the
+# common prefix. At the start of a command, a fresh -I completion inserts text
+# before the command. Other explicit completions match both sides of the caret
+# and replace the whole word. If the space-after option is on, a completion
+# spec adds a space unless it sets nospace. The menu keeps the order of a
+# nosort reply. With a single path, the first Tab completes the path without
+# a space and opens the menu. Tab in the menu appends a space if the option
+# calls for one. Ctrl-Z undoes both the accepted filename and its space.
+#
+# The test checks Up and Down in prefix history search and also checks recall
+# with that option off. The Ctrl-R menu reports a miss and truncates a long
+# entry with an ellipsis. Inline synopsis rows describe the command and the
+# flag under the caret unless a word lacks a description. The tests check the
+# synopsis header and two-column indent, the option that controls the rows,
+# and how the rows disappear when the menu opens or the user submits the
+# line. No synopsis appears inside a command word or for an uncached command.
+# If a PATH program shadows a bundled utility, the utility's synopsis appears
+# only when its name follows koshkit. Tab can find a koshconf option by
+# subsequence. Its open menu keeps narrowing even if the first byte after Tab
+# has no match on its own, as with q or a. A path menu shows only the last
+# component of each path.
+#
+# On a narrow terminal, synopsis rows fit within the width and disappear on
+# submit. The menu wraps its help without dropping words. If the token starts
+# too far right for the help to fit on two rows, the menu starts at the left
+# edge. On a short terminal it uses fewer rows to keep the input on screen.
+# During an idle pause the editor loads --help usage, flag forms, and subcommand
+# usage once per key for a trusted allowlisted command. It never runs one from
+# a world-writable directory. If a pause starts a slow manpath, the editor
+# continues to handle keystrokes and Tab reuses that process.
+#
+# The hint row shows the command inside the command substitution at the caret.
+# It reports an unterminated double quote and restores the synopsis when the
+# quote closes. It reports a misplaced closing keyword both at the end of the
+# word and after it. Moving onto matching brackets preserves the line and the
+# caret position for the next keystroke. With auto-pair on, the editor inserts
+# a closer, steps over it, and erases an empty pair on Backspace. It leaves a
+# quote unpaired after a word and treats brackets and quotes literally inside
+# quoted text. It pairs $( and ${ inside double quotes if it supplied the
+# closing quote. In a case pattern it inserts the terminator before the
+# subshell closer; in a parenthesized pattern it steps over the pattern's own
+# closer. Filenames with control bytes complete in $'...' form. Neither the
+# ghost nor the menu writes the raw control bytes to the terminal.
+#
+# Every wait polls for the expected screen until a deadline. On failure the
+# test reports the last screen. Each check prints one stable PASS line for
+# the golden output.
 
 import fcntl
 import os
@@ -262,9 +267,9 @@ class Screen:
             self.row = self.get_top_row()
             self.column = 0
 
-    # e.g. feed(b"ab\x1b[") draws "ab" at column 2 and keeps b"\x1b[" pending.
-    # feed(b"1DX") completes cursor-left and replaces "b" with "X".
-    # the row becomes "aX", and the column is 2.
+    # For example, feed(b"ab\x1b[") draws "ab", leaves the cursor at column 2,
+    # and saves b"\x1b[". Then feed(b"1DX") completes cursor-left and replaces
+    # "b" with "X". The row reads "aX" and the cursor is back at column 2.
     def feed(self, data):
         data = self.pending + data
         index = 0
@@ -2731,7 +2736,7 @@ def run_path_preview_checks(binary, directory, report):
         at_command = session.wait_until(
             lambda screen: has_typed_menu(token, ["cat"])(screen)
             and has_caret_at(screen, command_end))
-        # Send both keys together so Ctrl-Right serves the pending argument menu.
+        # Send both keys together so Ctrl-Right acts on the pending argument menu.
         session.send(b" " + CTRL_RIGHT)
         entered_directory = "cat bin/ preview/pv-"
         report.record("ctrl-right-gathers-pending-directory-menu", session,
@@ -2798,7 +2803,7 @@ def run_path_preview_checks(binary, directory, report):
                 and has_caret_at(screen, len(line)))
             candidates_before = (get_first_two_candidates(session.screen)
                                  if selected_second else None)
-            # Moving back to the first row proves Ctrl-Left kept the second.
+            # Up can return to the first row only if Ctrl-Left kept the second selected.
             session.send(CTRL_LEFT + UP)
             processed = session.wait_until(
                 lambda screen: is_candidate_selected(screen, 0)

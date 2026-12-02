@@ -388,7 +388,8 @@ colored(colors::ColorStyle code, bool should_color) wontthrow -> StringView
   return should_color ? colors::color_to_sv(code) : StringView{};
 }
 
-/* Two passes over the selected observations; no temporary sample array. */
+/* compute_stats() makes two passes over the selected observations without a
+   temporary sample array. */
 template <typename Accessor>
 fn
 compute_stats(const ArrayList<bench_sample> &samples,
@@ -758,8 +759,9 @@ detect_outliers(const ArrayList<bench_sample> &samples,
 
 /* memory: local lists use allocator and release heap storage on return;
            arena storage remains owned by the arena. result owns its label.
-   time:   O(n * METRIC_COUNT + n log n) postprocessing for n samples, at most
-           MAX_SAMPLES, plus warmup and measured runs and optional tracing. */
+   time:   for n <= MAX_SAMPLES samples, postprocessing takes
+           O(n * METRIC_COUNT + n log n). warmup, measured runs, and optional
+           tracing add their own costs. */
 fn
 sample_command(StringView shell_binary,
                StringView command,

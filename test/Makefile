@@ -87,10 +87,15 @@ IS_NONDEBUG_BUILD := 0
 endif
 export IS_NONDEBUG_BUILD
 
-# Only MODE=dbg honors the per-test system config path. Never exercise a
-# successful create against the real /etc or ProgramData in this harness.
+# Only MODE=dbg honors the per-test system config path. Never let this test
+# create files under the real /etc or ProgramData.
 ifneq ($(MODE),dbg)
 SKIPPED_TESTS += koshconf_create
+else ifneq ($(TARGET),Windows_NT)
+ifeq ($(shell id -u),0)
+# Root creates only system templates; koshconf_system_layer tests that path.
+SKIPPED_TESTS += koshconf_create
+endif
 endif
 
 ifeq ($(IS_NONDEBUG_BUILD),1)

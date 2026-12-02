@@ -274,8 +274,8 @@ make_status(const slurp_session &session,
   return status;
 }
 
-/* builds the text of buffer with the line endings of the session and its
-   final newline.
+/* build_saved_text() uses the session line endings and preserves its final
+   newline when building the text from buffer.
    memory: the result on heap_allocator().
    time:   O(buffer length). */
 fn
@@ -301,8 +301,8 @@ build_saved_text(const slurp_session &session, StringView buffer) throws
   return saved;
 }
 
-/* writes text to the file of the active session with the line endings it was
-   loaded with, and leaves a save report in out_message.
+/* save_buffer() writes text to the active file using its original line
+   endings and leaves a save report in out_message.
    memory: the converted text and the message String on heap_allocator().
    time:   O(text length) plus one save_file() call. */
 fn
@@ -500,7 +500,8 @@ open_file(const char *path, bool, const char **out_message) -> int
 
 } /* namespace */
 
-/* the line number of a +LINE operand, or nothing for a file operand. */
+/* parse_start_line() returns the line number for a +LINE operand and nothing
+   for a file operand. */
 static fn
 parse_start_line(StringView operand) wontthrow -> Maybe<usize>
 {

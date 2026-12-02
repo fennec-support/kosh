@@ -700,7 +700,7 @@ Server::change_document(const JsonValue *params) throws -> Document *
   /* at this point: document is non-null, and its source holds the full text
      from the last content change. */
 
-  /* a document change hands the cache different source bytes. */
+  /* a document change replaces the source bytes that the cache uses. */
   m_highlight_cache = completion::ShellHighlightCache{heap_allocator()};
 
   return document;

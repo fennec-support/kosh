@@ -16,9 +16,9 @@ cleanup()
 }
 trap cleanup EXIT
 
-# history recall returns the newest entry even when the file exceeds the
-# in-memory ring. the 4200 entries cross its 4096-entry capacity.
-# this check requires script and the target shell to provide a usable tty.
+# History recall must return the newest of 4200 entries even though the ring
+# holds only 4096. Both script and the target shell must provide a usable tty
+# for this check.
 
 
 script_mode=

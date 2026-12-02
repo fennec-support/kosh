@@ -76,10 +76,10 @@ get_segment_quoting(const WordSegment &segment) wontthrow
                                      : parameter_word_quoting::Unquoted;
 }
 
-/* memory: fields, result text, and segment clones use the scratch arena,
-           which a caller releases to a mark taken before the call. glob masks
-           and rewritten tilde text use heap_allocator() and are freed by
-           their owning fields and segments.
+/* memory: fields, result text, and segment clones use the scratch arena.
+           the caller releases it to its pre-call mark. glob masks and
+           rewritten tilde text use heap_allocator(). their owning fields
+           and segments free them.
    time:   visits each segment once. expansion work depends on the dispatched
            parameter, arithmetic, substitution, and tilde operations.
            multibyte field splitting scans the separator characters for each
@@ -389,9 +389,10 @@ EvalContext::expand_word(const Word &word) throws
         let active        = Bitset{scratch};
         let break_offsets = ArrayList<usize>{scratch};
         let marks         = ArrayList<quoted_empty_mark>{scratch};
-        /* e.g. ${missing:-"$@"} with missing unset and parameters ["", "a b"]
-           produces text "a b", break_offsets [0], active [false, false, false],
-           and marks [{piece=0, offset=0}]. the mark starts an empty field in
+        /* e.g. if missing is unset and the parameters are ["", "a b"],
+           ${missing:-"$@"} produces text "a b", break_offsets [0],
+           active [false, false, false], and marks [{piece=0, offset=0}].
+           the mark starts an empty field in
            piece 0. piece 1 flushes it and appends "a b" without splitting.
            the final fields are ["", "a b"]. */
         let const text =
@@ -1214,9 +1215,9 @@ EvalContext::expand_word(const Word &word) throws
   return fields;
 }
 
-/* memory: the result string and segment clones use the scratch arena, which
-           a caller releases to a mark taken before the call. rewritten tilde
-           text uses heap_allocator() and is freed by its owning segments.
+/* memory: the result string and segment clones use the scratch arena. the
+           caller releases it to its pre-call mark. the segments free their
+           rewritten tilde text from heap_allocator().
    time:   visits each segment once. expansion work depends on the dispatched
            parameter, arithmetic, substitution, and tilde operations. */
 hot fn

@@ -334,9 +334,9 @@ is_idle_process_io(const os::process_io_status &status) wontthrow -> bool
            rows use allocator. heap storage is freed by their owners. bump
            storage remains until the owning arena is released. the process
            enumeration is freed on return.
-   time:   O(P) for the loop over P listed processes, plus the work of
-           os::enumerate_processes(). one status probe for each of S selected
-           processes. O(R log R) for the pid sort of R rows kept. */
+   time:   the loop visits P listed processes in O(P) time in addition to
+           os::enumerate_processes(). it probes each of S selected processes
+           once and sorts the R retained rows by pid in O(R log R). */
 fn
 read_process_io_rows(Allocator        allocator,
                      Maybe<i64>       selected_pid,

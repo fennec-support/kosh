@@ -2,9 +2,10 @@
  *    This file is a part of the Koshka shell, (c) toiletbril, 2026
  *    See the top-level LICENSE file for the licensing information.
  *
- * This file extracts RUN, CMD, ENTRYPOINT, and HEALTHCHECK commands, including
- * ONBUILD forms, from Dockerfiles. Named stages pass their SHELL selection to
- * derived stages. Exec forms contribute only the script of a shell -c command.
+ * This file extracts RUN, CMD, ENTRYPOINT, and HEALTHCHECK commands from
+ * Dockerfiles. It also handles their ONBUILD forms. Named stages pass their
+ * SHELL selection to derived stages; exec forms contribute only the script of
+ * a shell -c command.
  */
 
 #include "../Lexer.hpp"

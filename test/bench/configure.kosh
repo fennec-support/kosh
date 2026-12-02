@@ -1,13 +1,13 @@
 #!/bin/bash
-# A deterministic configure-style benchmark with inactive branches, loops,
-# and arithmetic expressions. The hot passes scale with SCALE.
+# This deterministic configure-style benchmark exercises inactive branches,
+# loops, and arithmetic expressions. SCALE controls the busiest passes.
 
 set -u
 
 # The work multiplier. A larger value lengthens every loop.
 SCALE=${SCALE:-40}
 
-# these configuration values stay unchanged throughout the workload.
+# These settings stay constant throughout the benchmark.
 CONFIG_TRACE=0
 CONFIG_PROFILE=0
 CONFIG_PARANOID=0
@@ -17,12 +17,12 @@ CONFIG_RELEASE=1
 CHECKS=0
 SUM=0
 
-# the dense pass combines inactive guards and arithmetic across
-# SCALE * 200 iterations.
+# The first pass tests inactive branches and evaluates arithmetic expressions
+# for SCALE * 200 iterations.
 i=0
 limit=$((SCALE * 200))
 while [ "$i" -lt "$limit" ]; do
-  # these branches stay inactive with the configuration above.
+  # None of these branches runs under this configuration.
   if [ 0 -eq 1 ]; then SUM=$((SUM + 999)); fi
   if [ "$CONFIG_TRACE" -eq 1 ]; then SUM=$((SUM + 1)); fi
   if [ "$CONFIG_PROFILE" -eq 1 ]; then SUM=$((SUM + 2)); fi
@@ -30,22 +30,21 @@ while [ "$i" -lt "$limit" ]; do
   if [ "$CONFIG_DEBUG" -eq 1 ]; then SUM=$((SUM + 4)); fi
   if false; then SUM=$((SUM + 5)); fi
 
-  # these loop conditions prevent iterations.
+  # Neither loop body runs.
   while false; do SUM=$((SUM + 6)); done
   until true; do SUM=$((SUM + 7)); done
 
-  # the constant-false condition prevents iterations.
-  # the initializer still assigns d=0.
+  # The initializer assigns d=0 even though the loop body never runs.
   for ((d = 0; 0; d++)); do SUM=$((SUM + 8)); done
 
-  # the false condition leaves SUM unchanged.
+  # The false condition leaves SUM unchanged.
   if false; then SUM=$((SUM + 9)); fi
 
-  # both assignments leave SUM unchanged.
+  # Neither assignment changes SUM.
   SUM=$((SUM + i * 0))
   SUM=$((SUM + i - i))
 
-  # each live iteration adds nine to SUM and increments CHECKS and i.
+  # Each iteration adds nine to SUM and increments CHECKS and i.
   SUM=$((SUM + 2 * 3 + 4 - 1))
   CHECKS=$((CHECKS + 1))
   i=$((i + 1))
@@ -60,7 +59,7 @@ if [ "$CONFIG_DEBUG" -eq 1 ]; then
   done
 fi
 
-# the release path runs with two inactive guards in each iteration.
+# Neither guard succeeds during the release loop.
 if [ "$CONFIG_RELEASE" -eq 1 ]; then
   k=0
   rlimit=$((SCALE * 100))
