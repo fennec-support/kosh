@@ -187,7 +187,6 @@ Shell settings are inspected and mutated via `set`, `shopt`, and `koshconf`, and
 | 179 | i | `editor.wrap_width` |  | Integer `0` to `65535`, default `80`. |
 | 189 | s | `interpreter.cd_is_z` |  | Boolean (`on` or `off`), default `off`. With `on`, `cd` in an interactive shell that uses the line editor changes to the best `z` match when its operand is not a reachable directory. A script, `-c` string, or `-i` run keeps the failure. |
 | 190 | s | `editor.prompt_in_koshconf_env` | | Boolean, default `off`. Include and accept prompt templates in `KOSHCONF`. |
-| 191 | i | `editor.capture_mouse` | | Boolean, default `off`. On POSIX terminals, enable mouse caret placement and drag selection at the ordinary shell prompt. Native completion menus accept mouse input independently of this setting. |
 
 ### Shared Bash and POSIX settings <a id="bash-and-posix-settings"></a>
 

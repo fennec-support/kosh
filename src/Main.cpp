@@ -2421,8 +2421,6 @@ struct ScriptCursor
 static fn
 enter_line_editor(EvalContext &context) throws -> void
 {
-  toiletline::set_prompt_mouse(
-      context.runtime_state().option_is_enabled(shell_option_id::MouseIsActive));
   toiletline::set_extended_keys(
       context.runtime_state().option_is_enabled(shell_option_id::ExtendedKeys));
   toiletline::enter_raw_mode();

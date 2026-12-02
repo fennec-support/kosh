@@ -717,23 +717,6 @@ When the cursor rests on or immediately after an unquoted, unescaped
 bracket \f[CR]( ) [ ] { }\f[R] outside comments and here\-documents, the
 matching brackets use a black foreground on a bright background.
 .IP \(bu 2
-\f[B]Mouse editing\f[R] \- On POSIX terminals,
-\f[CR]koshconf set editor.capture_mouse on\f[R] lets you click to place
-the caret and drag to select text at the shell prompt.
-Tracking is off by default so the terminal keeps its selection and
-scrollback gestures.
-The shell does not bind the wheel to command history.
-.IP \(bu 2
-\f[B]Mouse completion\f[R] \- On POSIX terminals, native completion
-menus accept mouse input even when \f[CR]editor.capture_mouse\f[R] is
-off.
-Scroll with the wheel, or swipe in a terminal that sends wheel events
-for touch scrolling.
-Hover or tap to highlight a row, then click or tap that row to accept it
-without executing the command.
-If the terminal does not report the cursor position, use the wheel or
-keyboard instead of clicking a row.
-.IP \(bu 2
 \f[B]Kill ring, undo, and external editing\f[R] \- Kill operations push
 erased text onto a 16\-entry session kill ring, merging consecutive
 kills into a single entry.

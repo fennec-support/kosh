@@ -12,7 +12,6 @@
 == koshconf get option prefix:
 (candidate "editor.auto_close_brackets_and_quotes")
 (candidate "editor.base_mode")
-(candidate "editor.capture_mouse")
 (candidate "editor.highlight_syntax_and_show_ghost_text")
 (candidate "editor.hints.show_command_synopsis")
 (candidate "editor.hints.show_live_diagnostics")

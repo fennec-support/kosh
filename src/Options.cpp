@@ -1146,12 +1146,6 @@ constexpr OptionDescriptor OPTION_REGISTRY[] = {
          shell_option_id::PromptInKoshconfEnv,
          entry_shape{{}, {}, {}, "Include and accept PS1 and RPS1 in KOSHCONF."},
          false),
-    flag(191,
-         "editor.capture_mouse",
-         INTERACTIVE,
-         shell_option_id::MouseIsActive,
-         entry_shape{{}, {}, {}, "Use clicks and drags to edit the prompt."},
-         false),
 
     set_only(posix_flag(68,
                         "posix.interpreter.remember_command_paths",

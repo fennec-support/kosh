@@ -350,7 +350,6 @@ debug.report_every_exit_code \
 debug.report_nonzero_exit_codes \
 editor.auto_close_brackets_and_quotes \
 editor.base_mode \
-editor.capture_mouse \
 editor.highlight_syntax_and_show_ghost_text \
 editor.hints.show_command_synopsis \
 editor.hints.show_live_diagnostics \

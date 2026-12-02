@@ -146,14 +146,12 @@ encoded=$("$BIN" -c 'koshconf set mood bash
 koshconf set completion.menu_style external
 koshconf set editor.history.max_entries 77
 koshconf set editor.wrap_width 64
-koshconf set editor.capture_mouse on
 printf %s "$KOSHCONF"')
 printf '%s\n' "$encoded"
 KOSHCONF=$encoded "$BIN" -c 'koshconf get mood
 koshconf get completion.menu_style
 koshconf get editor.history.max_entries
-koshconf get editor.wrap_width
-koshconf get editor.capture_mouse'
+koshconf get editor.wrap_width'
 "$BIN" -c "koshconf load '$encoded'; koshconf get completion.menu_style"
 echo "== KOSHCONF is never exported and a subshell sees the same value:"
 "$BIN" -c 'env | grep -c "^KOSHCONF="
