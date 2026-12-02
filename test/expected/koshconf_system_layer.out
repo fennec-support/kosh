@@ -1,6 +1,11 @@
-== create keeps only the mood active:
+== root creates only the system templates:
+mood=bash
+#!/usr/bin/env kosh
+bash
+# custom
+== the explicit user preset overrides system defaults:
 mood=kosh
-off
+on
 == save --persist writes the settings that differ from the system file:
 completion.on_tab=on
 editor.hints.show_command_synopsis=off

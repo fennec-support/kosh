@@ -1,0 +1,14 @@
+== kosh preset:
+mood=kosh
+editor.prompt_in_koshconf_env=off
+editor.history.max_entries=4096
+#!/usr/bin/env kosh
+== bash preset:
+mood=bash
+editor.prompt_in_koshconf_env=off
+editor.history.max_entries=4096
+== sh preset:
+mood=sh
+editor.prompt_in_koshconf_env=off
+editor.history.max_entries=4096
+echo mine

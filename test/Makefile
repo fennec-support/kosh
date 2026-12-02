@@ -52,7 +52,7 @@ SKIPPED_TESTS := \
 	literal_tilde_and_ansi_c_escapes \
 	koshkit_live_pty koshkit_live_sanitizers koshkit_live_deltas \
 	koshkit_man_terminal_controls \
-	editor_ghost_menu_pty editor_kill_yank_pty editor_prompt_pty \
+	editor_ghost_menu_pty editor_kill_yank_pty editor_mouse_pty editor_prompt_pty \
 	editor_pending_tab_pty shell_integration_marks_pty background_terminal_pty \
 	prompt_hooks_pty startup_chain_pty \
 	procsub_contexts_matrix \
@@ -86,6 +86,12 @@ else ifeq ($(MODE),cosmo_dbg)
 IS_NONDEBUG_BUILD := 0
 endif
 export IS_NONDEBUG_BUILD
+
+# Only MODE=dbg honors the per-test system config path. Never exercise a
+# successful create against the real /etc or ProgramData in this harness.
+ifneq ($(MODE),dbg)
+SKIPPED_TESTS += koshconf_create
+endif
 
 ifeq ($(IS_NONDEBUG_BUILD),1)
 SKIPPED_TESTS += koshkit_live_sanitizers
@@ -128,7 +134,7 @@ endif
 endif
 ifeq ($(shell command -v python3),)
 SKIPPED_TESTS += koshkit_man_terminal_controls koshkit_live_pty koshkit_live_deltas editor_ghost_menu_pty \
-	editor_kill_yank_pty editor_prompt_pty editor_pending_tab_pty \
+	editor_kill_yank_pty editor_mouse_pty editor_prompt_pty editor_pending_tab_pty \
 	shell_integration_marks_pty background_terminal_pty \
 	prompt_hooks_pty startup_chain_pty child_signal_mask \
 	ctrl_c_koshkit_pty koshkit_process_tools interrupt_during_blocking_open

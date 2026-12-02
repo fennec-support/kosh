@@ -714,8 +714,25 @@ Control bytes render in caret notation (\f[CR]\(ha[\f[R] for
 \f[CR]$\(aq...\(aq\f[R] syntax, and bracketed paste inserts text
 literally without executing newlines.
 When the cursor rests on or immediately after an unquoted, unescaped
-bracket \f[CR]( ) [ ] { }\f[R] outside comments and here\-documents, its
-matching partner highlights.
+bracket \f[CR]( ) [ ] { }\f[R] outside comments and here\-documents, the
+matching brackets use a black foreground on a bright background.
+.IP \(bu 2
+\f[B]Mouse editing\f[R] \- On POSIX terminals,
+\f[CR]koshconf set editor.capture_mouse on\f[R] lets you click to place
+the caret and drag to select text at the shell prompt.
+Tracking is off by default so the terminal keeps its selection and
+scrollback gestures.
+The shell does not bind the wheel to command history.
+.IP \(bu 2
+\f[B]Mouse completion\f[R] \- On POSIX terminals, native completion
+menus accept mouse input even when \f[CR]editor.capture_mouse\f[R] is
+off.
+Scroll with the wheel, or swipe in a terminal that sends wheel events
+for touch scrolling.
+Hover or tap to highlight a row, then click or tap that row to accept it
+without executing the command.
+If the terminal does not report the cursor position, use the wheel or
+keyboard instead of clicking a row.
 .IP \(bu 2
 \f[B]Kill ring, undo, and external editing\f[R] \- Kill operations push
 erased text onto a 16\-entry session kill ring, merging consecutive
@@ -2098,13 +2115,18 @@ T{
 \f[CR]koshconf <subcommand> ...\f[R]
 T}@T{
 Manages configuration settings:\- \f[CR]create PRESET [\-\-force]\f[R]:
-Writes the default file of the \f[CR]kosh\f[R], \f[CR]bash\f[R], or
-\f[CR]sh\f[R] preset to user \f[CR]kosh.conf\f[R] with every setting
-except the mood commented out (and default \f[CR]rc.kosh\f[R] if
-missing); refuses to replace an existing file without
-\f[CR]\-\-force\f[R].\- \f[CR]set OPTION VALUE [\-\-persist]\f[R]:
-Mutates session option, and with \f[CR]\-\-persist\f[R] also rewrites
-its line in user \f[CR]kosh.conf\f[R] (saving the previous file as
+Writes active defaults for the \f[CR]kosh\f[R], \f[CR]bash\f[R], or
+\f[CR]sh\f[R] preset to user \f[CR]kosh.conf\f[R] and creates a missing
+user \f[CR]scripts/rc.kosh\f[R].
+\f[CR]\-\-force\f[R] replaces the user settings file, never an existing
+startup script or system file.
+The command also attempts to create missing system \f[CR]kosh.conf\f[R]
+and \f[CR]rc.kosh\f[R] templates and warns if it cannot.
+A system write failure does not undo successful user setup.
+POSIX root creates only the system templates.\-
+\f[CR]set OPTION VALUE [\-\-persist]\f[R]: Mutates session option, and
+with \f[CR]\-\-persist\f[R] also rewrites its line in user
+\f[CR]kosh.conf\f[R] (saving the previous file as
 \f[CR]kosh.conf.bak\f[R]).\- \f[CR]get OPTION\f[R] /
 \f[CR]list [\-a|\-\-all]\f[R]: Prints single value or alphabetical
 \f[CR]name=value\f[R] list (\f[CR]\-a\f[R] adds a line for each alias
@@ -2119,8 +2141,8 @@ it, to \f[CR]kosh.conf\f[R]).Booleans are \f[CR]on\f[R] or
 \f[CR]off\f[R], also accepted as \f[CR]true\f[R], \f[CR]false\f[R],
 \f[CR]1\f[R], or \f[CR]0\f[R].
 Returns \f[CR]0\f[R] on success, \f[CR]1\f[R] on an unknown option or
-value or an unreadable or unwritable file, and \f[CR]2\f[R] on invalid
-command syntax.
+value or an unreadable or unwritable required file, and \f[CR]2\f[R] on
+invalid command syntax.
 An interactive shell reports the written file on standard error.
 Restricted shells reject \f[CR]create\f[R], \f[CR]set\f[R],
 \f[CR]load\f[R], and \f[CR]save \-\-persist\f[R].

@@ -252,6 +252,9 @@ fn
 set_extended_keys(bool is_enabled) -> void;
 
 fn
+set_prompt_mouse(bool is_active) -> void;
+
+fn
 set_highlight_enabled(bool is_enabled) -> void;
 
 fn

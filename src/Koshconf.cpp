@@ -1209,35 +1209,24 @@ has_default_koshconf_value(
            scans R registry entries. the rendering loop is O(K R), since each
            editor option scans the registry for its set -o aliases. */
 static fn
-compose_koshconf_text(
-    StringView                         description,
-    mimic_mood                         preset,
-    const EvalContext                 *current,
+compose_koshconf_snapshot(
+    const EvalContext                 &current,
     const ArrayList<koshconf_setting> &system_settings) throws -> String
 {
-  let contents =
-      String{heap_allocator(), "# Koshka settings written by koshconf "};
-
-  contents += description;
-  contents += ".\n# Each line is name=value. kosh(5) describes the format.\n"
-              "# Every shell loads this file, including the ones that run "
-              "scripts.\n";
-
-  if (current == nullptr) {
-    contents += "# A commented-out line keeps the value of the system file or "
-                "the default.\n";
-  } else {
-    contents += "# Settings that match the system file or the defaults of "
-                "the saved mood are\n# left out.\n";
-  }
+  let contents = String{
+      heap_allocator(),
+      "# Koshka settings written by koshconf save.\n"
+      "# Each line is name=value. kosh(5) describes the format.\n"
+      "# Every shell loads this file, including the ones that run scripts.\n"
+      "# Settings that match the system file or the defaults of the saved mood "
+      "are\n# left out.\n"};
 
   let ordered = ArrayList<const OptionDescriptor *>{heap_allocator()};
 
   for (let const &option : get_option_registry()) {
     if (!option.is_configurable()) continue;
-    if (current != nullptr &&
-        (option.is_kept_out_of_koshconf ||
-         has_default_koshconf_value(*current, option, system_settings)))
+    if (option.is_kept_out_of_koshconf ||
+        has_default_koshconf_value(current, option, system_settings))
     {
       LOG(Debug, "koshconf save leaves out '%.*s' at its default",
           static_cast<int>(option.koshconf_name.length),
@@ -1245,9 +1234,8 @@ compose_koshconf_text(
       continue;
     }
 
-    if (current != nullptr &&
-        find_koshconf_value_problem(option,
-                                    read_option_text(*current, option).view())
+    if (find_koshconf_value_problem(option,
+                                    read_option_text(current, option).view())
             .has_value())
     {
       LOG(Info,
@@ -1256,8 +1244,6 @@ compose_koshconf_text(
           option.koshconf_name.data);
       continue;
     }
-    /* at this point: option is configurable and is not left out, and when
-       current is set, its value passes find_koshconf_value_problem(). */
 
     ordered.push(&option);
   }
@@ -1311,16 +1297,8 @@ compose_koshconf_text(
       if (alias_count != 0) spelling += ')';
     }
 
-    let comment = String{heap_allocator(), StringView{option->help}};
-
-    if (preset == mimic_mood::Bash && option->is_bash_default_session_dependent)
-    {
-      comment += " Left unset, it is on in an interactive shell and off in a "
-                 "script.";
-    }
-
     constexpr usize COMMENT_TEXT_WIDTH = KOSHCONF_COMMENT_WIDTH - 2;
-    let const       wrapped  = wrap_text(comment.view(), 0, COMMENT_TEXT_WIDTH);
+    let const       wrapped  = wrap_text(option->help, 0, COMMENT_TEXT_WIDTH);
     usize           position = 0;
 
     while (position < wrapped.count()) {
@@ -1345,38 +1323,8 @@ compose_koshconf_text(
       contents += '\n';
     }
 
-    if (current != nullptr) {
-      let const current_value = read_option_text(*current, *option);
-
-      contents += format_koshconf_line(*option, current_value.view());
-      contents += '\n';
-      continue;
-    }
-
-    /* a preset line other than the mood stays commented out, so the system
-       file still applies to the option. */
-    if (option->storage != option_storage::Mood) contents += "# ";
-
-    if (option->type == option_type::String && !option->default_text.is_empty())
-    {
-      contents += format_koshconf_line(*option, option->default_text);
-      contents += '\n';
-      continue;
-    }
-
-    if (option->type == option_type::String ||
-        (preset == mimic_mood::Bash &&
-         option->is_bash_default_session_dependent))
-    {
-      contents += option->koshconf_name;
-      contents += "=\n";
-      continue;
-    }
-
-    let const value = get_preset_default_number(*option, preset);
-
-    contents += format_koshconf_line(
-        *option, format_option_number(*option, value).view());
+    let const current_value = read_option_text(current, *option);
+    contents += format_koshconf_line(*option, current_value.view());
     contents += '\n';
   }
 
@@ -1386,12 +1334,35 @@ compose_koshconf_text(
 fn
 make_koshconf_preset(mimic_mood preset) throws -> String
 {
-  let description = String{heap_allocator(), "create "};
+  let contents = String{
+      heap_allocator(),
+      "# Koshka settings. Edit name=value lines; see `koshconf list` for all "
+      "settings.\n"};
 
-  description += mood_name(preset);
+  for (let const &option : get_option_registry()) {
+    if (!option.is_configurable() || option.is_kept_out_of_koshconf ||
+        (preset == mimic_mood::Default && option.is_fixed_in_kosh_mood) ||
+        (preset == mimic_mood::Bash &&
+         option.is_bash_default_session_dependent))
+    {
+      continue;
+    }
 
-  return compose_koshconf_text(description.view(), preset, nullptr,
-                               ArrayList<koshconf_setting>{heap_allocator()});
+    // An unset path or startup mood list is not an empty assignment.
+    if (option.type == option_type::String && option.default_text.is_empty())
+      continue;
+
+    if (option.type == option_type::String) {
+      contents += format_koshconf_line(option, option.default_text);
+    } else {
+      let const value = get_preset_default_number(option, preset);
+      contents += format_koshconf_line(
+          option, format_option_number(option, value).view());
+    }
+    contents += '\n';
+  }
+
+  return contents;
 }
 
 fn
@@ -1405,22 +1376,25 @@ make_koshconf_snapshot(const EvalContext &cxt) throws -> String
     read_system_koshconf_file(*system_path, system_layer);
   }
 
-  return compose_koshconf_text("save", mimic_mood::Default, &cxt,
-                               system_layer.settings);
+  return compose_koshconf_snapshot(cxt, system_layer.settings);
 }
 
 fn
-write_koshconf_file(const Path &path, StringView contents) throws
-    -> void
+write_koshconf_file(const Path &path,
+                    StringView  contents,
+                    bool        replace) throws -> bool
 {
   let const target = prepare_koshconf_target(path);
   let const lock = lock_koshconf_directory(target);
 
   defer { os::release_process_lock(lock); };
 
+  if (!replace && target.exists()) return false;
+
   reject_special_koshconf_target(target);
   replace_koshconf_target(target, contents,
                           read_existing_koshconf(target, true));
+  return true;
 }
 
 /* memory: the snapshot text from make_koshconf_snapshot(), the existing file

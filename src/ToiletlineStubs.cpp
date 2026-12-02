@@ -646,6 +646,12 @@ set_extended_keys(bool is_enabled) -> void
 }
 
 fn
+set_prompt_mouse(bool is_active) -> void
+{
+  unused(is_active);
+}
+
+fn
 enter_calc_history() -> void
 {}
 

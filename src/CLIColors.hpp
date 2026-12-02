@@ -44,7 +44,7 @@ enum class color : u8
   BrightMagenta,
   BrightCyan,
   BrightWhite,
-  BoldBlackOnBrightBlack,
+  BlackOnBrightBlack,
   BoldBlackOnGreen,
   BoldBlackOnRed,
   BoldRed,

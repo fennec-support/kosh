@@ -214,6 +214,265 @@ find_security_problem(PSID owner, PACL dacl, DWORD change_access_mask) wontthrow
   return None;
 }
 
+static fn
+check_template_security(HANDLE handle, bool directory) throws -> void
+{
+  BY_HANDLE_FILE_INFORMATION info{};
+  if (!GetFileInformationByHandle(handle, &info))
+    throw Error{last_system_error_message()};
+  if (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
+    throw Error{"refusing to use a reparse point"};
+  if (((info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) != directory)
+    throw Error{"unexpected file type in the template path"};
+
+  PSID                 owner      = nullptr;
+  PACL                 dacl       = nullptr;
+  PSECURITY_DESCRIPTOR descriptor = nullptr;
+  let const            result =
+      GetSecurityInfo(handle, SE_FILE_OBJECT,
+                      OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                      &owner, nullptr, &dacl, nullptr, &descriptor);
+  if (result != ERROR_SUCCESS) {
+    SetLastError(result);
+    throw Error{last_system_error_message()};
+  }
+  defer { LocalFree(descriptor); };
+
+  let const mask =
+      directory ? DIRECTORY_REPLACE_ACCESS_MASK : FILE_CHANGE_ACCESS_MASK;
+  if (let const problem = find_security_problem(owner, dacl, mask);
+      problem.has_value())
+  {
+    let const subject =
+        directory ? StringView{"parent directory "} : StringView{"file "};
+    throw Error{subject + *problem};
+  }
+}
+
+/* Win32's path-based creates can follow a replaced ancestor. NtCreateFile
+   accepts one component relative to an already checked directory handle. The
+   LSA string/object attributes have the native ABI; using them avoids mixing
+   the conflicting ntsecapi.h and winternl.h types in this translation unit. */
+static fn
+open_template_component(HANDLE               parent,
+                        LSA_UNICODE_STRING  &name,
+                        PSECURITY_DESCRIPTOR security,
+                        bool                 directory,
+                        HANDLE              &handle) wontthrow -> DWORD
+{
+  struct io_status_block
+  {
+    union
+    {
+      NTSTATUS status;
+      void    *pointer;
+    } result;
+    ULONG_PTR information;
+  };
+  using nt_create_file_fn = NTSTATUS(NTAPI *)(
+      HANDLE *, ACCESS_MASK, LSA_OBJECT_ATTRIBUTES *, io_status_block *,
+      LARGE_INTEGER *, ULONG, ULONG, ULONG, ULONG, void *, ULONG);
+  static let const nt_create_file = [] {
+    let const address =
+        GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtCreateFile");
+    nt_create_file_fn function = nullptr;
+    static_assert(sizeof(function) == sizeof(address));
+    __builtin_memcpy(&function, &address, sizeof(function));
+    return function;
+  }();
+  if (!nt_create_file) return ERROR_PROC_NOT_FOUND;
+
+  constexpr ULONG       CASE_INSENSITIVE = 0x40, DONT_REPARSE = 0x1000;
+  constexpr ULONG       OPEN_EXISTING_ONLY = 1, CREATE_NEW_ONLY = 2;
+  constexpr ULONG       DIRECTORY_ONLY = 1, SYNCHRONOUS_IO = 0x20,
+                        OPEN_REPARSE_POINT = 0x00200000;
+  LSA_OBJECT_ATTRIBUTES attributes{};
+  attributes.Length             = sizeof(attributes);
+  attributes.RootDirectory      = parent;
+  attributes.ObjectName         = &name;
+  attributes.Attributes         = CASE_INSENSITIVE | DONT_REPARSE;
+  attributes.SecurityDescriptor = security;
+
+  let const creating = security != nullptr;
+  let       access   = SYNCHRONIZE | FILE_READ_ATTRIBUTES;
+  if (directory) access |= READ_CONTROL | FILE_TRAVERSE;
+  if (creating) access |= DELETE | (directory ? 0 : FILE_GENERIC_WRITE);
+  let const share =
+      directory  ? FILE_SHARE_READ | FILE_SHARE_WRITE
+      : creating ? 0
+                 : FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+  io_status_block io{};
+  let const       status = nt_create_file(
+      &handle, access, &attributes, &io, nullptr, FILE_ATTRIBUTE_NORMAL, share,
+      creating ? CREATE_NEW_ONLY : OPEN_EXISTING_ONLY,
+      SYNCHRONOUS_IO | OPEN_REPARSE_POINT | (directory ? DIRECTORY_ONLY : 0),
+      nullptr, 0);
+  return status < 0 ? LsaNtStatusToWinError(status) : ERROR_SUCCESS;
+}
+
+static fn
+discard_template_entry(HANDLE handle) wontthrow -> void
+{
+  FILE_DISPOSITION_INFO disposition{TRUE};
+  unused(SetFileInformationByHandle(handle, FileDispositionInfo, &disposition,
+                                    sizeof(disposition)));
+}
+
+fn
+create_system_template(const Path &path, StringView contents) throws
+    -> bool
+{
+  let text = path.view();
+  if (text.starts_with(StringView{"\\\\?\\"})) text = text.substring(4);
+  if (text.length < 4 || utils::ascii_to_lower(text[0]) < 'a' ||
+      utils::ascii_to_lower(text[0]) > 'z' || text[1] != ':' ||
+      !is_directory_separator(text[2]) ||
+      is_directory_separator(text[text.length - 1]) ||
+      text.find_character('\0').has_value())
+    throw Error{"expected an absolute local template path"};
+
+  let wide = utf8_to_wide(text.substring(3), heap_allocator());
+  if (!wide.has_value()) throw Error{last_system_error_message()};
+  wchar_t drive[]{static_cast<wchar_t>(text[0]), L':', L'\\', L'\0'};
+  let     root = DirectoryReference{CreateFileW(
+      drive, FILE_TRAVERSE | FILE_READ_ATTRIBUTES | READ_CONTROL,
+      FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+      FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
+  if (!root.is_valid()) throw Error{last_system_error_message()};
+  /* A drive letter can denote a network share or a substituted directory.
+     Require the held object itself to be a local volume GUID root. */
+  constexpr wchar_t VOLUME_ROOT[] =
+      L"\\\\?\\Volume{00000000-0000-0000-0000-000000000000}\\";
+  wchar_t   resolved[countof(VOLUME_ROOT)];
+  let const length = GetFinalPathNameByHandleW(
+      root.get(), resolved, countof(resolved), VOLUME_NAME_GUID);
+  if (!length) throw Error{last_system_error_message()};
+  if (length != countof(resolved) - 1 || resolved[length - 1] != L'\\')
+    throw Error{"the template drive is not a local volume root"};
+  DWORD flags = 0;
+  if (!GetVolumeInformationByHandleW(root.get(), nullptr, 0, nullptr, nullptr,
+                                     &flags, nullptr, 0))
+    throw Error{last_system_error_message()};
+  if (!(flags & FILE_PERSISTENT_ACLS))
+    throw Error{"volume does not enforce file permissions"};
+  check_template_security(root.get(), true);
+
+  /* ProgramData can grant users the right to add children. Assign the owner
+     and a protected DACL at creation, never by fixing up an existing entry.
+     Windows refuses an owner SID the caller is not entitled to assign. */
+  PSECURITY_DESCRIPTOR security = nullptr;
+  if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+          L"O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;WD)",
+          SDDL_REVISION_1, &security, nullptr))
+    throw Error{last_system_error_message()};
+  defer { LocalFree(security); };
+
+  struct directory_entry_handle
+  {
+    HANDLE handle;
+    bool   created;
+  };
+  ArrayList<directory_entry_handle> directories{heap_allocator()};
+  bool                              installed = false;
+  defer {
+    while (!directories.is_empty()) {
+      let const entry = directories.back();
+      if (!installed && entry.created) discard_template_entry(entry.handle);
+      CloseHandle(entry.handle);
+      directories.pop_back();
+    }
+  };
+
+  HANDLE parent = root.get();
+  let   *part   = wide->begin();
+  loop {
+    while (*part == L'\\' || *part == L'/')
+      ++part;
+    let *end = part;
+    while (*end && *end != L'\\' && *end != L'/') {
+      if (*end == L':') throw Error{"refusing an alternate data stream"};
+      ++end;
+    }
+    let const length = static_cast<usize>(end - part);
+    if (length == 0 || end[-1] == L'.' || end[-1] == L' ' ||
+        length > USHRT_MAX / sizeof(wchar_t))
+      throw Error{"invalid component in the template path"};
+    let const          bytes = static_cast<USHORT>(length * sizeof(wchar_t));
+    LSA_UNICODE_STRING name{bytes, bytes, part};
+    HANDLE             handle    = INVALID_HANDLE_VALUE;
+    let const          directory = *end != L'\0';
+    if (directory) directories.reserve(directories.count() + 1);
+
+    DWORD error =
+        open_template_component(parent, name, nullptr, directory, handle);
+    if (!directory && error == ERROR_SUCCESS) {
+      CloseHandle(handle);
+      return false;
+    }
+    bool created = false;
+    if (error == ERROR_FILE_NOT_FOUND && directory) {
+      error   = open_template_component(parent, name, security, true, handle);
+      created = error == ERROR_SUCCESS;
+      if (error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS) {
+        error = open_template_component(parent, name, nullptr, true, handle);
+      }
+    } else if (error == ERROR_FILE_NOT_FOUND) {
+      wchar_t temporary[48];
+      for (u64 nonce = get_startup_random();; ++nonce) {
+        let const count =
+            swprintf(temporary, countof(temporary), L"%lckosh-template-%llx",
+                     part[0] == L'.' ? L'_' : L'.',
+                     static_cast<unsigned long long>(nonce));
+        GUARANTEE(count > 0 && static_cast<usize>(count) < countof(temporary));
+        let const          size = static_cast<USHORT>(count * sizeof(wchar_t));
+        LSA_UNICODE_STRING staging_name{size, size, temporary};
+        error = open_template_component(parent, staging_name, security, false,
+                                        handle);
+        if (error != ERROR_FILE_EXISTS && error != ERROR_ALREADY_EXISTS) break;
+      }
+    }
+    if (error != ERROR_SUCCESS) {
+      SetLastError(error);
+      throw Error{last_system_error_message()};
+    }
+    if (directory) {
+      directories.push({handle, created});
+      check_template_security(handle, true);
+      parent = handle;
+      part   = end + 1;
+      continue;
+    }
+
+    defer {
+      if (!installed) discard_template_entry(handle);
+      CloseHandle(handle);
+    };
+    check_template_security(handle, false);
+    if (!write_all(handle, contents.data, contents.length) ||
+        !FlushFileBuffers(handle))
+      throw Error{last_system_error_message()};
+    /* Publish relative to the pinned directory, without replacing a winner. */
+    let const info_size = sizeof(FILE_RENAME_INFO) + bytes;
+    let       storage   = ArrayList<u8>{heap_allocator()};
+    storage.reserve(info_size);
+    let *rename_info = reinterpret_cast<FILE_RENAME_INFO *>(storage.begin());
+    rename_info->ReplaceIfExists = FALSE;
+    rename_info->RootDirectory   = parent;
+    rename_info->FileNameLength  = bytes;
+    memcpy(rename_info->FileName, part, bytes);
+    if (!SetFileInformationByHandle(handle, FileRenameInfo, rename_info,
+                                    static_cast<DWORD>(info_size)))
+    {
+      let const reason = GetLastError();
+      if (reason == ERROR_FILE_EXISTS || reason == ERROR_ALREADY_EXISTS)
+        return false;
+      throw Error{last_system_error_message()};
+    }
+    installed = true;
+    return true;
+  }
+}
+
 fn
 read_system_owned_file(const Path &path) throws -> system_file_reading
 {

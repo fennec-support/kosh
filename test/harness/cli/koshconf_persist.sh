@@ -1,5 +1,5 @@
 unset KOSH_FLAGS KOSHCONF
-# create and --persist write through a symlinked kosh.conf to its target, keep
+# --persist writes through a symlinked kosh.conf to its target, keeps
 # the mode of an existing file, give a new file 0644 less the umask, leave no
 # temporary file behind, and serialize writers so that two concurrent persists
 # of different options both survive.
@@ -21,8 +21,8 @@ ln -s ../../dotfiles/kosh.conf "$conf"
 echo "rc=$?"
 [ -L "$conf" ] && echo link-kept
 cat "$dotfiles/kosh.conf"
-echo "== create --force also writes through the link:"
-"$BIN" -c 'koshconf create --force sh'
+echo "== a mood change writes through the link:"
+"$BIN" -c 'koshconf set mood sh --persist'
 echo "rc=$?"
 [ -L "$conf" ] && echo link-kept
 grep '^mood=' "$dotfiles/kosh.conf"
@@ -49,14 +49,14 @@ chmod 600 "$dotfiles/kosh.conf"
 "$BIN" -c 'koshconf set editor.hints.show_command_synopsis on --persist'
 do_mode "$dotfiles/kosh.conf"
 chmod 640 "$dotfiles/kosh.conf"
-"$BIN" -c 'koshconf create --force kosh'
+"$BIN" -c 'koshconf set editor.history.max_entries 5 --persist'
 do_mode "$dotfiles/kosh.conf"
 echo "== a new file is 0644 less the umask:"
 "$BIN_DIR/invoke-koshkit" rm -rf -- "$XDG_CONFIG_HOME"
 (umask 022 && "$BIN" -c 'koshconf set editor.hints.show_command_synopsis on --persist')
 do_mode "$conf"
 "$BIN_DIR/invoke-koshkit" rm -rf -- "$XDG_CONFIG_HOME"
-(umask 077 && "$BIN" -c 'koshconf create kosh')
+(umask 077 && "$BIN" -c 'koshconf set mood kosh --persist')
 do_mode "$conf"
 
 echo "== concurrent persists of different options both survive:"

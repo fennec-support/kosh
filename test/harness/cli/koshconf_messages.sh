@@ -57,8 +57,8 @@ cat "$conf"
 echo "== a missing configuration base reports the exact environment state:"
 # Windows takes the home directory from USERPROFILE when HOME is unset.
 env -u HOME -u USERPROFILE -u XDG_CONFIG_HOME "$BIN" --mood bash \
-  -c 'koshconf create kosh' 2>&1 | head -n 1
+  -c 'koshconf save --persist' 2>&1 | head -n 1
 env -u HOME -u USERPROFILE XDG_CONFIG_HOME=relative "$BIN" --mood bash \
-  -c 'koshconf create kosh' 2>&1 | head -n 1
+  -c 'koshconf save --persist' 2>&1 | head -n 1
 env -u HOME -u USERPROFILE XDG_CONFIG_HOME= "$BIN" --mood bash \
-  -c 'koshconf create kosh' 2>&1 | head -n 1
+  -c 'koshconf save --persist' 2>&1 | head -n 1

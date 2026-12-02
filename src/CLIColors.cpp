@@ -46,8 +46,7 @@ make_shell_highlight_theme() wontthrow -> highlight_theme
   theme.set_style(highlight_role::invalid_path, color::RedCurlyYellowUnderline);
   theme.set_style(highlight_role::url, color::BoldWhite);
   theme.set_style(highlight_role::glob, color::Yellow);
-  theme.set_style(highlight_role::matching_bracket,
-                  color::BoldBlackOnBrightBlack);
+  theme.set_style(highlight_role::matching_bracket, color::BlackOnBrightBlack);
 
   return theme;
 }
@@ -187,7 +186,8 @@ color_to_sv(color value, color_variant variant) wontthrow -> StringView
   case color::BrightMagenta:               return "\x1b[95m";
   case color::BrightCyan:                  return "\x1b[96m";
   case color::BrightWhite:                 return "\x1b[97m";
-  case color::BoldBlackOnBrightBlack:      return "\x1b[1;30;100m";
+  /* Clear inherited bold: some terminals render bold black as bright black. */
+  case color::BlackOnBrightBlack:          return "\x1b[22;30;100m";
   case color::BoldBlackOnGreen:            return "\x1b[1;30;42m";
   case color::BoldBlackOnRed:              return "\x1b[1;30;41m";
   case color::BoldRed:                     return "\x1b[1;31m";

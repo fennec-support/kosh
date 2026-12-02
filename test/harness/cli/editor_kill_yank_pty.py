@@ -771,8 +771,22 @@ def run_checks(binary, directory, command_directory, report):
             clear_line(session)
 
         mark = len(session.raw)
-        session.send(b"echo $((2 + 3))")
-        session.wait_until(is_line("echo $((2 + 3))"))
+        expression = "echo $((2 + (3)))"
+        session.send(expression.encode())
+
+        def has_matched_brackets(screen):
+            row = screen.get_prompt_row()
+            if row is None or not is_line(expression)(screen):
+                return False
+            start = screen.get_lines()[row].index(expression)
+            cells = screen.rows[row][start:start + len(expression)]
+            matched = [i for i, cell in enumerate(cells)
+                       if cell[2:] == (False, (30,), (100,))]
+            return matched == [expression.index("(("), expression.index("((") + 1,
+                               len(expression) - 2, len(expression) - 1]
+
+        report.record("caret-brackets-use-dark-text-only-on-matched-pair",
+                      session, has_matched_brackets)
         session.send(b"\r")
         report.record("arithmetic-brackets-highlight-cleanly", session,
                       lambda screen: has_output("5", 1)(screen)
@@ -1568,6 +1582,8 @@ def run_shell_picker_checks(session, report):
             for query, matches in ((b"zsc", True), (b"zsC", False),
                                    (b"zSC", True), (b"*.jpg", True),
                                    (b"*.jPG", False), (b"*.JPG", True),
+                                   (b"z[[:upper:]]martcase.jpg", True),
+                                   (b"z[0-_]martcase.jpg", True),
                                    (b"a-*/?smartcase.[j-l]pg", True)):
                 session.send(query)
                 typed = "./" + query.decode()

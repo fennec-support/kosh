@@ -350,12 +350,14 @@ debug.report_every_exit_code \
 debug.report_nonzero_exit_codes \
 editor.auto_close_brackets_and_quotes \
 editor.base_mode \
+editor.capture_mouse \
 editor.highlight_syntax_and_show_ghost_text \
 editor.hints.show_command_synopsis \
 editor.hints.show_live_diagnostics \
 editor.history.arrow_keys_search_by_typed_prefix \
 editor.history.file_path \
 editor.history.max_entries \
+editor.prompt_in_koshconf_env \
 editor.request_extended_key_reports \
 editor.wrap_width \
 init_moods \
@@ -368,7 +370,6 @@ optimizer.analyze_before_running \
 optimizer.show_annoying_tier \
 optimizer.show_source_traces \
 optimizer.warning_level \
-prompt_in_koshconf_env \
 posix.debug.trace_expanded_commands \
 posix.debug.trace_input_lines \
 posix.editor.ctrl_d_does_not_exit \

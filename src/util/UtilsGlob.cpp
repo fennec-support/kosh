@@ -871,10 +871,11 @@ basic_glob_matches(StringView    glob,
         return decoded;
       };
 
-      let subject = do_get_character_at(str, s);
-      if (should_fold_ascii && subject.value < 0x80) {
-        subject.value = static_cast<u8>(do_subject_byte(s));
-      }
+      let const subject = do_get_character_at(str, s);
+      let const literal =
+          should_fold_ascii && subject.value < 0x80
+              ? static_cast<u32>(static_cast<u8>(do_subject_byte(s)))
+              : subject.value;
 
       let const do_get_class_end_past =
           [&](usize index) wontthrow -> Maybe<usize> {
@@ -1005,11 +1006,12 @@ basic_glob_matches(StringView    glob,
         {
           let const upper = do_get_element_at(range_dash + 1);
 
-          is_matched |=
-              lower.value <= subject.value && subject.value <= upper.value;
+          is_matched |= (lower.value <= literal && literal <= upper.value) ||
+                        (lower.value <= subject.value &&
+                         subject.value <= upper.value);
           g = range_dash + 1 + upper.length;
         } else {
-          is_matched |= lower.value == subject.value;
+          is_matched |= lower.value == literal;
           g += lower.length;
         }
 

@@ -18,6 +18,8 @@
 
 #if K_PLATFORM_IS K_LINUX
 #include <sys/sysmacros.h>
+#elif K_PLATFORM_IS(K_APPLE | K_FREEBSD)
+#include <sys/acl.h>
 #endif
 
 namespace koshka {
@@ -561,6 +563,223 @@ find_ownership_problem(const struct stat &status,
   }
 
   return None;
+}
+
+static fn
+check_template_location(int fd, bool namespace_root = false) throws
+    -> struct stat
+{
+  struct stat status{};
+
+  if (::fstat(fd, &status) != 0) throw Error{last_system_error_message()};
+  if (!namespace_root && status.st_uid != 0)
+    throw Error{"the destination or an ancestor is not owned by root"};
+  if ((status.st_mode & (S_IWGRP | S_IWOTH)) != 0)
+    throw Error{"the destination or an ancestor permits group or other writes"};
+
+#if K_PLATFORM_IS K_APPLE
+  /* Unlike a POSIX ACL, a Darwin allow entry can grant writes even when the
+     group mode bits are read-only. Include inheritable grants, too. */
+  let const acl = ::acl_get_fd_np(fd, ACL_TYPE_EXTENDED);
+  if (acl == nullptr) {
+    if (errno == ENOENT || errno == ENOTSUP) return status;
+    throw Error{last_system_error_message()};
+  }
+  defer { ::acl_free(acl); };
+
+  acl_entry_t entry{};
+  for (int which = ACL_FIRST_ENTRY; ::acl_get_entry(acl, which, &entry) == 0;
+       which     = ACL_NEXT_ENTRY)
+  {
+    acl_tag_t          tag{};
+    acl_permset_mask_t mask{};
+    if (::acl_get_tag_type(entry, &tag) != 0 ||
+        ::acl_get_permset_mask_np(entry, &mask) != 0)
+      throw Error{last_system_error_message()};
+    if (tag == ACL_EXTENDED_ALLOW &&
+        (mask &
+         (ACL_WRITE_DATA | ACL_APPEND_DATA | ACL_DELETE | ACL_DELETE_CHILD |
+          ACL_WRITE_ATTRIBUTES | ACL_WRITE_EXTATTRIBUTES | ACL_WRITE_SECURITY |
+          ACL_CHANGE_OWNER)) != 0)
+      throw Error{"the destination or an ancestor has a write-granting ACL"};
+  }
+  if (errno != EINVAL) throw Error{last_system_error_message()};
+#elif K_PLATFORM_IS K_FREEBSD
+  errno                       = 0;
+  let const supports_nfs4_acl = ::fpathconf(fd, _PC_ACL_NFS4);
+  if (supports_nfs4_acl < 0 && errno != 0 && errno != EINVAL)
+    throw Error{last_system_error_message()};
+  if (supports_nfs4_acl > 0) {
+    let const acl = ::acl_get_fd_np(fd, ACL_TYPE_NFS4);
+    if (acl == nullptr) throw Error{last_system_error_message()};
+    defer { ::acl_free(acl); };
+    int is_trivial = 0;
+    if (::acl_is_trivial_np(acl, &is_trivial) != 0)
+      throw Error{last_system_error_message()};
+    if (!is_trivial)
+      throw Error{"cannot verify a nontrivial NFSv4 ACL on the template path"};
+  }
+#endif
+  return status;
+}
+
+static const int TEMPLATE_DIRECTORY_FLAGS =
+    O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW;
+
+static fn
+open_template_directory(int         parent,
+                        const char *name,
+                        bool        may_create) throws -> DirectoryReference
+{
+  int  fd          = ::openat(parent, name, TEMPLATE_DIRECTORY_FLAGS);
+  bool did_create  = false;
+  bool is_complete = false;
+
+  if (fd < 0 && errno == ENOENT && may_create) {
+    did_create = ::mkdirat(parent, name, 0755) == 0;
+    if (!did_create && errno != EEXIST)
+      throw Error{last_system_error_message()};
+    fd = ::openat(parent, name, TEMPLATE_DIRECTORY_FLAGS);
+  }
+  defer {
+    if (did_create && !is_complete)
+      unused(::unlinkat(parent, name, AT_REMOVEDIR));
+  };
+  if (fd < 0) throw Error{last_system_error_message()};
+  let directory = DirectoryReference{fd};
+  check_template_location(fd);
+  if (did_create && ::fchmod(fd, 0755) != 0)
+    throw Error{last_system_error_message()};
+  is_complete = true;
+  return directory;
+}
+
+fn
+create_system_template(const Path &path, StringView contents) throws
+    -> bool
+{
+  let const leaf = path.filename();
+  if (leaf.is_empty() || leaf == "." || leaf == ".." ||
+      path.view().find_character('\0').has_value())
+    throw Error{"invalid system template path"};
+
+  struct stat status{};
+  if (::geteuid() != 0) {
+    /* This branch never opens a file or creates a directory. lstat also
+       treats a dangling final symlink as an existing entry. */
+    if (::lstat(path.c_str(), &status) == 0) return false;
+    if (errno != ENOENT) throw Error{last_system_error_message()};
+    throw Error{"system templates must be owned by root"};
+  }
+  if (!path.is_absolute()) throw Error{"system template path is not absolute"};
+
+  let directory = DirectoryReference{::open("/", TEMPLATE_DIRECTORY_FLAGS)};
+  if (!directory.is_valid()) throw Error{last_system_error_message()};
+  /* A private /etc mount in a Linux user namespace may sit directly on a /
+     whose owner is unmapped. Accept only an existing, separately mounted,
+     trusted first component in that case. Never create anything in such /. */
+  let const root =
+      check_template_location(directory.get(), (K_PLATFORM_IS K_LINUX) != 0);
+  bool      need_mount = root.st_uid != 0;
+  let const parent =
+      path.view().substring_of_length(0, path.count() - leaf.length);
+  usize position = 0;
+  loop {
+    let const part = Path::next_component(parent, position);
+    if (part.text.is_empty()) break;
+    if (part.text == ".") continue;
+    if (part.text == "..") throw Error{"system template path contains '..'"};
+    let const name = String{heap_allocator(), part.text};
+#if K_PLATFORM_IS(K_APPLE | K_COSMO)
+    if (part.start == 1 && part.text == "etc"
+#if K_PLATFORM_IS K_COSMO
+        && IsXnu()
+#endif
+    )
+    {
+      /* macOS ships /etc -> private/etc. Inspect the link in the pinned root;
+         open its two known components separately, never an arbitrary target. */
+      char      target[sizeof("/private/etc")];
+      let const count =
+          ::readlinkat(directory.get(), "etc", target, sizeof(target));
+      if (count >= 0) {
+        let const link = StringView{target, static_cast<usize>(count)};
+        if (link != "private/etc" && link != "/private/etc")
+          throw Error{"unexpected target of the /etc symbolic link"};
+        directory = open_template_directory(directory.get(), "private", false);
+      } else if (errno != EINVAL) {
+        throw Error{last_system_error_message()};
+      }
+    }
+#endif
+    usize     next      = position;
+    let const is_parent = Path::next_component(parent, next).text.is_empty();
+    let       child     = open_template_directory(directory.get(), name.c_str(),
+                                                  is_parent && !need_mount);
+    if (need_mount) {
+#if K_PLATFORM_IS K_LINUX && K_PLATFORM_ISNT K_COSMO
+        let const do_mount_id =
+            [](int fd) throws -> unsigned long long {
+          char path[64];
+          snprintf(path, sizeof(path), "/proc/self/fdinfo/%d", fd);
+          let *file = fopen(path, "re");
+          if (file == nullptr) throw Error{last_system_error_message()};
+          defer { fclose(file); };
+          struct statfs fs{};
+          if (::fstatfs(fileno(file), &fs) != 0 || fs.f_type != 0x9fa0) {
+            throw Error{"cannot verify the procfs mount"};
+          }
+          char               line[128];
+          unsigned long long mount_id;
+          while (fgets(line, sizeof(line), file) != nullptr) {
+            if (sscanf(line, "mnt_id: %llu", &mount_id) == 1) return mount_id;
+          }
+          throw Error{"cannot verify the template directory mount"};
+        };
+        if (do_mount_id(child.get()) == do_mount_id(directory.get()))
+#endif
+          throw Error{"the filesystem root is not owned by root"};
+      need_mount = false;
+    }
+    directory = DirectoryReference{child.take()};
+  }
+  if (need_mount) throw Error{"the filesystem root is not owned by root"};
+
+  let const dir = directory.get();
+  if (::fstatat(dir, leaf.data, &status, AT_SYMLINK_NOFOLLOW) == 0)
+    return false;
+  if (errno != ENOENT) throw Error{last_system_error_message()};
+
+  /* Stage beside the destination. linkat publishes only the complete, closed
+     file, and loses harmlessly if another creator got there first. */
+  char temporary[48];
+  int  fd;
+  for (u64 nonce = get_startup_random();; ++nonce) {
+    /* Keep the staging name distinct even on a case-insensitive volume. */
+    snprintf(temporary, sizeof(temporary), "%ckosh-template-%llx",
+             leaf[0] == '.' ? '_' : '.',
+             static_cast<unsigned long long>(nonce));
+    fd = ::openat(dir, temporary,
+                  O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd >= 0) break;
+    if (errno != EEXIST) throw Error{last_system_error_message()};
+  }
+  defer { unused(::unlinkat(dir, temporary, 0)); };
+  defer {
+    if (fd >= 0) unused(::close(fd));
+  };
+  check_template_location(fd);
+  errno = 0;
+  if (!write_all(fd, contents.data, contents.count()))
+    throw Error{c_library_error_message(errno == 0 ? EIO : errno)};
+  if (::fchmod(fd, 0644) != 0 || ::fsync(fd) != 0)
+    throw Error{last_system_error_message()};
+  let const closed = ::close(fd);
+  fd               = -1;
+  if (closed != 0) throw Error{last_system_error_message()};
+  if (::linkat(dir, temporary, dir, leaf.data, 0) == 0) return true;
+  if (errno == EEXIST) return false;
+  throw Error{last_system_error_message()};
 }
 
 /* memory: read_fd_to_string() allocates the contents in heap_allocator(), and

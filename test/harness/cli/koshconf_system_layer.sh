@@ -1,9 +1,35 @@
 unset KOSH_FLAGS KOSHCONF KOSH_DEBUG_SYSTEM_KOSHCONF
-# koshconf create leaves every setting but the mood commented out, so the
-# system kosh.conf still applies, and save --persist writes the settings that
-# differ from the system file or, without a system line, from the defaults. A
-# user namespace maps root and a second user, so /etc/kosh/kosh.conf belongs to
-# root while the shell runs as the user.
+# All system creations below use a private /etc. Verify both the privileged
+# installer (no user files) and the unprivileged user whose preset overrides
+# system defaults but cannot modify the system files.
+unshare -rm /bin/sh -ec '
+  mount -t tmpfs -o mode=755 tmpfs /etc
+  export HOME=/etc/home XDG_CONFIG_HOME=/etc/user
+  "$1" -c "koshconf create bash"
+  echo "== root creates only the system templates:"
+  grep -Fx mood=bash /etc/kosh/kosh.conf
+  head -1 /etc/kosh/rc.kosh
+  [ ! -e "$XDG_CONFIG_HOME" ]
+  "$1" -c "koshconf get mood"
+  cp /etc/kosh/kosh.conf /etc/original
+  echo "# custom" > /etc/kosh/rc.kosh
+  "$1" -c "koshconf create --force sh"
+  cmp /etc/original /etc/kosh/kosh.conf
+  grep -Fx "# custom" /etc/kosh/rc.kosh
+  # Neither an existing dangling leaf nor a redirected parent may be used.
+  rm /etc/kosh/rc.kosh
+  ln -s /etc/victim /etc/kosh/rc.kosh
+  "$1" -c "koshconf create --force sh"
+  [ -L /etc/kosh/rc.kosh ] && [ ! -e /etc/victim ]
+  mv /etc/kosh /etc/kept
+  mkdir /etc/other
+  ln -s /etc/other /etc/kosh
+  "$1" -c "koshconf create kosh" 2>/etc/warnings && exit 1
+  grep -q "warning: .*Unable to create system template.*\/etc\/kosh\/kosh.conf.*: ." /etc/warnings
+  grep -q "warning: .*Unable to create system template.*\/etc\/kosh\/rc.kosh.*: ." /etc/warnings
+  [ ! -e /etc/other/kosh.conf ] && [ ! -e /etc/other/rc.kosh ]
+' sh "$BIN" || exit 1
+
 unshare --map-root-user --map-auto -m /bin/sh -c '
   mount -t tmpfs -o mode=755 tmpfs /etc || exit 1
   mkdir /etc/kosh
@@ -13,9 +39,11 @@ unshare --map-root-user --map-auto -m /bin/sh -c '
   exec setpriv --reuid=1000 --regid=1000 --clear-groups /bin/sh -c "
     export HOME=/mnt XDG_CONFIG_HOME=/mnt/user
     conf=/mnt/user/kosh/kosh.conf
-    echo \"== create keeps only the mood active:\"
-    \"\$0\" -c \"koshconf create kosh\" 2>/dev/null
-    grep -v \"^#\" \"\$conf\" | grep .
+    echo \"== the explicit user preset overrides system defaults:\"
+    \"\$0\" -c \"koshconf create kosh\" 2>/mnt/warnings || exit 1
+    grep -q \"warning: .*Unable to create system template.*\/etc\/kosh\/rc.kosh.*: .\" /mnt/warnings || exit 1
+    [ ! -e /etc/kosh/rc.kosh ] || exit 1
+    grep -Fx mood=kosh \"\$conf\"
     \"\$0\" -c \"koshconf get completion.on_tab\"
     echo \"== save --persist writes the settings that differ from the system file:\"
     \"\$0\" -c \"koshconf set completion.on_tab on

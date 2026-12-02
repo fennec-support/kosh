@@ -4208,6 +4208,16 @@ set_extended_keys(bool is_enabled) -> void
 }
 
 fn
+set_prompt_mouse(bool is_active) -> void
+{
+#if defined ITL_POSIX
+  ::itl_g_prompt_mouse_is_active = is_active;
+#else
+  unused(is_active);
+#endif
+}
+
+fn
 set_highlight_enabled(bool is_enabled) -> void
 {
   ::tl_set_highlight_callback(is_enabled ? kosh_highlight_callback : nullptr);

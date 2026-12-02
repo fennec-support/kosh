@@ -12,12 +12,14 @@
 == koshconf get option prefix:
 (candidate "editor.auto_close_brackets_and_quotes")
 (candidate "editor.base_mode")
+(candidate "editor.capture_mouse")
 (candidate "editor.highlight_syntax_and_show_ghost_text")
 (candidate "editor.hints.show_command_synopsis")
 (candidate "editor.hints.show_live_diagnostics")
 (candidate "editor.history.arrow_keys_search_by_typed_prefix")
 (candidate "editor.history.file_path")
 (candidate "editor.history.max_entries")
+(candidate "editor.prompt_in_koshconf_env")
 (candidate "editor.request_extended_key_reports")
 (candidate "editor.wrap_width")
 == koshconf set offers the diagnostics options:

@@ -1246,11 +1246,25 @@ T{
 T}@T{
 s
 T}@T{
-\f[CR]prompt_in_koshconf_env\f[R]
+\f[CR]editor.prompt_in_koshconf_env\f[R]
 T}@T{
 T}@T{
 Boolean, default \f[CR]off\f[R].
 Include and accept prompt templates in \f[CR]KOSHCONF\f[R].
+T}
+T{
+191
+T}@T{
+i
+T}@T{
+\f[CR]editor.capture_mouse\f[R]
+T}@T{
+T}@T{
+Boolean, default \f[CR]off\f[R].
+On POSIX terminals, enable mouse caret placement and drag selection at
+the ordinary shell prompt.
+Native completion menus accept mouse input independently of this
+setting.
 T}
 .TE
 .SS Shared Bash and POSIX settings
@@ -2164,15 +2178,13 @@ by the \f[CR]kosh\f[R] mood.
 Unrecognized option lines from newer or custom versions are preserved at
 the bottom of the rewritten file.
 .IP \(bu 2
-\f[B]Template generation (\f[CB]koshconf create\f[B])\f[R] \- Writes all
-file\-permitted options, each documented with a comment and preset
-value.
-Only \f[CR]mood\f[R] is uncommented; all other options remain commented
-out so system defaults apply until explicitly overridden.
-String options without defaults are written as commented\-out empty
-assignments.
-The \f[CR]kosh\f[R] preset populates the exact values locked by the
-\f[CR]kosh\f[R] mood so uncommenting them triggers no warnings.
+\f[B]Template generation (\f[CB]koshconf create\f[B])\f[R] \- The
+generated file contains active \f[CR]name=value\f[R] assignments for the
+selected preset.
+It omits settings without a fixed default and lets the \f[CR]kosh\f[R]
+mood supply its locked settings.
+Remove a user assignment to inherit that setting from the system file.
+\f[CR]koshconf list\f[R] shows the effective settings.
 .SS Settings file error handling
 .nf
 \&
@@ -2234,8 +2246,11 @@ See Startup files for invocation flags that replace or skip
 \f[CR]rc.kosh\f[R], and Bash and POSIX startup files for compatibility
 mood startup paths.
 .PP
-When \f[CR]rc.kosh\f[R] is missing, \f[CR]koshconf create\f[R] generates
-the following default script (existing files are never overwritten).
+When the user \f[CR]scripts/rc.kosh\f[R] is missing,
+\f[CR]koshconf create\f[R] generates the following default script.
+The separate system \f[CR]rc.kosh\f[R] template contains only a shebang
+and a comment; it does not source personal startup files.
+Neither script is overwritten.
 .IP
 .EX
 \f[I]#!/usr/bin/env kosh\f[R]
@@ -2264,8 +2279,8 @@ Direct user assignments to \f[CR]KOSHCONF\f[R] are ignored; reading or
 exporting \f[CR]KOSHCONF\f[R] dynamically generates the current session
 payload.
 .PP
-Prompt transfer requires \f[CR]prompt_in_koshconf_env=on\f[R] in both
-shells.
+Prompt transfer requires \f[CR]editor.prompt_in_koshconf_env=on\f[R] in
+both shells.
 By default, the sender omits prompt records and the receiver ignores
 them, including during \f[CR]koshconf load\f[R].
 The payload cannot enable this setting.

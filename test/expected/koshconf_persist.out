@@ -3,7 +3,7 @@ rc=0
 link-kept
 mood=kosh
 editor.auto_close_brackets_and_quotes=on
-== create --force also writes through the link:
+== a mood change writes through the link:
 rc=0
 link-kept
 mood=sh
@@ -19,7 +19,6 @@ link-kept
 editor.hints.show_command_synopsis=off
 == no temporary file is left in either directory:
 kosh.conf
-scripts
 kosh.conf
 kosh.conf.bak
 == an existing mode is kept:
@@ -43,7 +42,6 @@ mood=kosh
 70
 kosh.conf
 kosh.conf.bak
-scripts
 == a leftover lock file does not block a save:
 rc=0
 editor.wrap_width=71

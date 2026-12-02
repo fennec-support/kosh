@@ -2,38 +2,6 @@
 1
 mood=kosh
 editor.history.file_path=/history
-== the kosh preset matches a fresh kosh session:
-rc=0
-0
-1
-== create writes the default rc script with a kosh shebang:
-written
-#!/usr/bin/env kosh
-== create refuses an existing file without --force:
--c:1:1: error: Builtin `koshconf`: The configuration file 'CONFIG/user/kosh/kosh.conf' already exists.
-     1 |  koshconf create bash
-       |  ^~~~~~~~~~~~~~~~~~~~
-note: Pass --force to replace it.
-rc=1
-rc=0
-mood=bash
-== create --force keeps an existing rc script:
-echo mine
-== the bash preset matches a fresh bash session:
-== the bash preset leaves the alias default to the session:
-1
-shopt -u expand_aliases
-== the sh preset matches a fresh sh session:
-== create writes a file option with its help and Bash name:
-option
-spelling
-placeholder
-0
-== a Bash spelling stays on one comment line:
-0
-0
-one-line
-option
 == set changes the session, and --persist rewrites one line:
 on
 editor.auto_close_brackets_and_quotes=on
@@ -70,10 +38,6 @@ warning: Unable to read 'CONFIG/blocked/kosh/kosh.conf': Is a directory.
        |  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 rc=1
 on
--c:3:1: error: Builtin `koshconf`: Unable to read the configuration 'CONFIG/blocked/kosh/kosh.conf' before replacing it: Is a directory.
-     3 |  koshconf create --force kosh || echo "rc=$?"
-       |  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
-rc=1
 == string values are validated:
 -c:1:41: error: Builtin `koshconf`: Invalid value '12x' for 'editor.history.max_entries', expected a decimal integer from 0 to 2147483647.
      1 |  koshconf set editor.history.max_entries 12x
@@ -200,11 +164,12 @@ warning: Skipping an invalid value of 'editor.history.max_entries' in KOSHCONF.
 on
 4096
 == KOSHCONF carries the mood and interactive options to another shell:
-AQECAgEBAwEBBAEBBQEABwEBCAEBCgI3NwsBAQwBAA0BARgBARkBARoBAUEBAFUBAFcBAIABAQGDAQEAhQEBAIYBAQGHAQEBiAEBAIkBAQCRAQEBlQEBAJYBAQCXAQEAmAEBAZkBAQCbAQEBoAEBAKEBAQCmAQEBpwEBAKgBAQGwAQEBsQEBAbIBAQCzAQI2NA==
+AQECAgEBAwEBBAEBBQEABwEBCAEBCgI3NwsBAQwBAA0BARgBARkBARoBAUEBAFUBAFcBAIABAQGDAQEAhQEBAIYBAQGHAQEBiAEBAIkBAQCRAQEBlQEBAJYBAQCXAQEAmAEBAZkBAQCbAQEBoAEBAKEBAQCmAQEBpwEBAKgBAQGwAQEBsQEBAbIBAQCzAQI2NL8BAQE=
 bash
 external
 77
 64
+on
 external
 == KOSHCONF is never exported and a subshell sees the same value:
 0

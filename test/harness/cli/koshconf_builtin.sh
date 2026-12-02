@@ -9,64 +9,15 @@ trap '[ -n "$config" ] && "$BIN_DIR/invoke-koshkit" rm -rf -- "$config"' EXIT
 export XDG_CONFIG_HOME="$config/user"
 conf="$XDG_CONFIG_HOME/kosh/kosh.conf"
 
-do_compare_preset() {
-  local mood=$1
-  local name value actual
-  # A preset line is active or commented out, and a line without a value is
-  # skipped.
-  grep -E '^(# )?[a-z0-9_.]+=.' "$conf" | sed 's/^# //' |
-  while IFS='=' read -r name value
-  do
-    actual=$(XDG_CONFIG_HOME="$config/empty" "$BIN" --mood "$mood" \
-      -c "koshconf get $name")
-    [ "$actual" = "$value" ] || echo "mismatch in $mood: $name=$value, got $actual"
-  done
-}
-
 echo "== list prints every option as name=value:"
 KOSH_HISTORY_FILE=/history "$BIN" -c 'koshconf list' >"$config/list.txt"
 grep -vc '^[a-z0-9_.]*=' "$config/list.txt"
 grep '^mood=kosh$' "$config/list.txt"
 grep '^editor.history.file_path=/history$' "$config/list.txt"
-echo "== the kosh preset matches a fresh kosh session:"
-"$BIN" -c 'koshconf create kosh'
-echo "rc=$?"
-grep -v -e '^#' -e '^$' "$conf" | grep -vc '^[a-z0-9_.]*='
-grep -c '^mood=kosh$' "$conf"
-do_compare_preset kosh
-echo "== create writes the default rc script with a kosh shebang:"
-script="$XDG_CONFIG_HOME/kosh/scripts/rc.kosh"
-[ -s "$script" ] && echo written
-head -n 1 "$script"
-echo "== create refuses an existing file without --force:"
-"$BIN" -c 'koshconf create bash' 2>&1 | sed "s|$config|CONFIG|; s|\\\\|/|g"
-echo "rc=${PIPESTATUS[0]}"
-printf 'echo mine\n' >"$script"
-"$BIN" -c 'koshconf create --force bash'
-echo "rc=$?"
-grep '^mood=' "$conf"
-echo "== create --force keeps an existing rc script:"
-cat "$script"
-echo "== the bash preset matches a fresh bash session:"
-do_compare_preset bash
-echo "== the bash preset leaves the alias default to the session:"
-grep -c '^# bash.interpreter.aliases_expand=$' "$conf"
-"$BIN" -c 'shopt -p expand_aliases'
-echo "== the sh preset matches a fresh sh session:"
-"$BIN" -c 'koshconf create --force sh'
-do_compare_preset sh
-echo "== create writes a file option with its help and Bash name:"
-grep -q '^# bash.interpreter.glob_includes_dotfiles=off$' "$conf" && echo option
-grep -q '(shopt dotglob)' "$conf" && echo spelling
-grep -q '^# editor.history.file_path=$' "$conf" && echo placeholder
-grep -c '^bash.interpreter.privileged_mode=' "$conf"
-echo "== a Bash spelling stays on one comment line:"
-grep -c -E '\((set -o|shopt) [a-z_]*$' "$conf"
-grep -c -E '^# [a-z_]+\)$' "$conf"
-grep -q '(set -o keyword)' "$conf" && echo one-line
-grep -q '^# bash.interpreter.assignments_anywhere_in_command=off$' "$conf" &&
-  echo option
 
+# A persisted edit replaces an existing line in place.
+mkdir -p "$XDG_CONFIG_HOME/kosh"
+printf '%s\n' mood=sh editor.auto_close_brackets_and_quotes=off >"$conf"
 echo "== set changes the session, and --persist rewrites one line:"
 "$BIN" -c 'koshconf set editor.auto_close_brackets_and_quotes true; koshconf get editor.auto_close_brackets_and_quotes'
 line_count=$(grep -c . "$conf")
@@ -105,8 +56,7 @@ if command -v cygpath >/dev/null 2>&1; then
   native_config=$(cygpath -w "$config" | sed 's/[\\.]/\\&/g')
 fi
 XDG_CONFIG_HOME="$config/blocked" "$BIN" -c 'koshconf set editor.hints.show_command_synopsis off --persist || echo "rc=$?"
-koshconf get editor.hints.show_command_synopsis
-koshconf create --force kosh || echo "rc=$?"' 2>&1 |
+koshconf get editor.hints.show_command_synopsis' 2>&1 |
   sed -e "s|$config|CONFIG|" -e "s|$native_config|CONFIG|" \
     -e '/CONFIG/s|\\|/|g' -e 's/: Access is denied\./: Is a directory./'
 echo "== string values are validated:"
@@ -196,12 +146,14 @@ encoded=$("$BIN" -c 'koshconf set mood bash
 koshconf set completion.menu_style external
 koshconf set editor.history.max_entries 77
 koshconf set editor.wrap_width 64
+koshconf set editor.capture_mouse on
 printf %s "$KOSHCONF"')
 printf '%s\n' "$encoded"
 KOSHCONF=$encoded "$BIN" -c 'koshconf get mood
 koshconf get completion.menu_style
 koshconf get editor.history.max_entries
-koshconf get editor.wrap_width'
+koshconf get editor.wrap_width
+koshconf get editor.capture_mouse'
 "$BIN" -c "koshconf load '$encoded'; koshconf get completion.menu_style"
 echo "== KOSHCONF is never exported and a subshell sees the same value:"
 "$BIN" -c 'env | grep -c "^KOSHCONF="
@@ -218,7 +170,7 @@ wait "$!"
 [ "$(printenv KOSHCONF)" = "$KOSHCONF" ] && echo current'
 
 export XDG_CONFIG_HOME="$config/prompt"
-prompt_blob=$("$BIN" -c 'koshconf set prompt_in_koshconf_env on; PS1=left; RPS1=right; printf %s "$KOSHCONF"') || exit 1
+prompt_blob=$("$BIN" -c 'koshconf set editor.prompt_in_koshconf_env on; PS1=left; RPS1=right; printf %s "$KOSHCONF"') || exit 1
 plain_blob=$("$BIN" -c 'PS1=left; RPS1=right; printf %s "$KOSHCONF"') || exit 1
 check_prompts='[[ $PS1 == "$1" && $RPS1 == "$2" ]]'
 PS1=local RPS1=local KOSHCONF=$prompt_blob "$BIN" -c "$check_prompts" shell local local || exit 1
@@ -226,4 +178,4 @@ mkdir -p "$XDG_CONFIG_HOME/kosh" || exit 1
 printf '%s\n' prompt_in_koshconf_env=on > "$XDG_CONFIG_HOME/kosh/kosh.conf" || exit 1
 PS1=local RPS1=local KOSHCONF=$plain_blob "$BIN" -c "$check_prompts" shell local local || exit 1
 PS1=local RPS1=local KOSHCONF=$prompt_blob "$BIN" -c "$check_prompts" shell left right || exit 1
-"$BIN" -c 'PS1=local; RPS1=local; koshconf set prompt_in_koshconf_env off; koshconf load "$1"; [[ $PS1 == local && $RPS1 == local ]]' shell "$prompt_blob" || exit 1
+"$BIN" -c 'PS1=local; RPS1=local; koshconf set editor.prompt_in_koshconf_env off; koshconf load "$1"; [[ $PS1 == local && $RPS1 == local ]]' shell "$prompt_blob" || exit 1

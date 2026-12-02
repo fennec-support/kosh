@@ -1141,10 +1141,16 @@ constexpr OptionDescriptor OPTION_REGISTRY[] = {
              "when its operand is not a reachable directory."},
          false),
     flag(190,
-         "prompt_in_koshconf_env",
+         "editor.prompt_in_koshconf_env",
          SEMANTIC,
          shell_option_id::PromptInKoshconfEnv,
          entry_shape{{}, {}, {}, "Include and accept PS1 and RPS1 in KOSHCONF."},
+         false),
+    flag(191,
+         "editor.capture_mouse",
+         INTERACTIVE,
+         shell_option_id::MouseIsActive,
+         entry_shape{{}, {}, {}, "Use clicks and drags to edit the prompt."},
          false),
 
     set_only(posix_flag(68,
@@ -1739,6 +1745,8 @@ fn
 find_option_by_koshconf_name(StringView name) wontthrow
     -> const OptionDescriptor *
 {
+  if (name == "prompt_in_koshconf_env") name = "editor.prompt_in_koshconf_env";
+
   let const position = OPTIONS_BY_KOSHCONF_NAME.find(name);
 
   if (position.has_value()) return &OPTION_REGISTRY[*position];

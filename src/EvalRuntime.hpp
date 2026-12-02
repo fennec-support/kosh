@@ -128,6 +128,7 @@ enum class shell_option_id : u8
   SlashTmpCompatibility,
   CdIsZ,
   PromptInKoshconfEnv,
+  MouseIsActive,
   Count,
 };
 

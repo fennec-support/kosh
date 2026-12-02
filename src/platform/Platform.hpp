@@ -2696,6 +2696,10 @@ struct system_file_reading
 
 fn
 read_system_owned_file(const Path &path) throws -> system_file_reading;
+/* Installs a missing template without replacing any existing entry. Returns
+   false if already present; throws if it cannot be installed securely. */
+fn
+create_system_template(const Path &path, StringView contents) throws -> bool;
 
 fn
 get_home_for_user(StringView username) throws -> Maybe<Path>;

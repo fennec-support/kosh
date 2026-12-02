@@ -186,7 +186,8 @@ Shell settings are inspected and mutated via `set`, `shopt`, and `koshconf`, and
 | 175 | s | `compatibility.slash_tmp` |  | Boolean (`on` or `off`). |
 | 179 | i | `editor.wrap_width` |  | Integer `0` to `65535`, default `80`. |
 | 189 | s | `interpreter.cd_is_z` |  | Boolean (`on` or `off`), default `off`. With `on`, `cd` in an interactive shell that uses the line editor changes to the best `z` match when its operand is not a reachable directory. A script, `-c` string, or `-i` run keeps the failure. |
-| 190 | s | `prompt_in_koshconf_env` | | Boolean, default `off`. Include and accept prompt templates in `KOSHCONF`. |
+| 190 | s | `editor.prompt_in_koshconf_env` | | Boolean, default `off`. Include and accept prompt templates in `KOSHCONF`. |
+| 191 | i | `editor.capture_mouse` | | Boolean, default `off`. On POSIX terminals, enable mouse caret placement and drag selection at the ordinary shell prompt. Native completion menus accept mouse input independently of this setting. |
 
 ### Shared Bash and POSIX settings <a id="bash-and-posix-settings"></a>
 
@@ -321,7 +322,7 @@ Run `koshconf set <option> <value> --persist` to write these entries programmati
 * **Data types** - Booleans accept `on`, `off`, `true`, `false`, `1`, or `0`. Enumerations take their literal string identifier. Strings must be valid UTF-8 without `NUL` bytes. Integers are `editor.history.max_entries` (`0` to `2147483647`) and `editor.wrap_width` (`0` to `65535`). `init_moods` takes a comma-separated list of moods without empty elements. A name may be the canonical name or its legacy alias.
 * **Evaluation order and mood locks** - The `mood` directive is evaluated first regardless of line position, and the other lines are read under the resulting session mood. When `mood=kosh` is active, valid settings that conflict with an option locked by the `kosh` mood (see [Moods](kosh_1.md#moods)) are silently skipped. Malformed settings still produce warnings, and explicit runtime changes through `set`, `shopt`, `koshconf set`, or `koshconf load` retain their diagnostics, including commands in startup scripts. Later lines overwrite earlier lines, across the system file, the user file, and `KOSHCONF` in that order. A settings file may set every option except the read-only, command-line fixed, and session or mood derived options listed under [Shell settings](#shell-settings).
 * **`koshconf` serialization** - When writing `kosh.conf`, `koshconf` quotes values that begin with a quote or have leading/trailing whitespace, and preserves `CRLF` line endings if already present. A value containing a newline, or requiring quotes while containing both `'` and `"`, cannot be serialized; `koshconf set --persist` rejects the operation before mutating session state. Persisting `mood=kosh` strips existing lines for options locked by the `kosh` mood. Unrecognized option lines from newer or custom versions are preserved at the bottom of the rewritten file.
-* **Template generation (`koshconf create`)** - Writes all file-permitted options, each documented with a comment and preset value. Only `mood` is uncommented; all other options remain commented out so system defaults apply until explicitly overridden. String options without defaults are written as commented-out empty assignments. The `kosh` preset populates the exact values locked by the `kosh` mood so uncommenting them triggers no warnings.
+* **Template generation (`koshconf create`)** - The generated file contains active `name=value` assignments for the selected preset. It omits settings without a fixed default and lets the `kosh` mood supply its locked settings. Remove a user assignment to inherit that setting from the system file. `koshconf list` shows the effective settings.
 
 ### Settings file error handling <a id="settings-file-errors"></a>
 
@@ -339,7 +340,7 @@ An interactive or login shell running in the `kosh` mood sources the system `rc.
 
 The `kosh` mood does not distinguish login and non-login shells when it selects startup scripts, because that distinction is obsolete. A script that still needs it can test `shopt -q login_shell` to run login-only commands. Place procedural shell code in `rc.kosh` and declarative options in `kosh.conf`. See [Startup files](kosh_1.md#startup-files) for invocation flags that replace or skip `rc.kosh`, and [Bash and POSIX startup files](kosh_1.md#bash-and-posix-startup-files) for compatibility mood startup paths.
 
-When `rc.kosh` is missing, `koshconf create` generates the following default script (existing files are never overwritten).
+When the user `scripts/rc.kosh` is missing, `koshconf create` generates the following default script. The separate system `rc.kosh` template contains only a shebang and a comment; it does not source personal startup files. Neither script is overwritten.
 
 ```sh
 #!/usr/bin/env kosh
@@ -362,7 +363,7 @@ fi
 
 `KOSHCONF` is a dynamic shell variable that serializes the active `mood` and interactive (`i`) options into a padded standard Base64 string. Direct user assignments to `KOSHCONF` are ignored; reading or exporting `KOSHCONF` dynamically generates the current session payload.
 
-Prompt transfer requires `prompt_in_koshconf_env=on` in both shells. By default, the sender omits prompt records and the receiver ignores them, including during `koshconf load`. The payload cannot enable this setting. Enable it only for trusted senders because rendering a prompt can run command substitutions.
+Prompt transfer requires `editor.prompt_in_koshconf_env=on` in both shells. By default, the sender omits prompt records and the receiver ignores them, including during `koshconf load`. The payload cannot enable this setting. Enable it only for trusted senders because rendering a prompt can run command substitutions.
 
 The payload also carries the literal values of `PS1` and `RPS1` when set, including empty strings. Neither prompt needs to be exported. Unset prompts and namerefs are omitted. The wire IDs are 65536 for `PS1` and 65537 for `RPS1`. These records do not add settings to `kosh.conf`.
 

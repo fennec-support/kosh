@@ -85,9 +85,12 @@ fn
 make_koshconf_preset(mimic_mood preset) throws -> String;
 fn
 make_koshconf_snapshot(const EvalContext &cxt) throws -> String;
+/* Returns false if another writer already installed the file and replacement
+   is disabled. Uses the same directory lock as persist. */
 fn
-write_koshconf_file(const Path &path, StringView contents) throws
-    -> void;
+write_koshconf_file(const Path &path,
+                    StringView  contents,
+                    bool        replace) throws -> bool;
 fn
 persist_koshconf_setting(const Path             &path,
                          const OptionDescriptor &option,

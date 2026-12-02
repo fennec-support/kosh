@@ -214,6 +214,44 @@ report_written_file(const ExecContext &ec,
 }
 
 fn
+create_system_templates(const ExecContext &ec,
+                        EvalContext       &cxt,
+                        StringView         settings) throws -> bool
+{
+  let const path = find_system_koshconf_path();
+
+  if (!path.has_value()) {
+    report_soft_builtin_warning(ec, cxt,
+                                "Unable to create system templates: "
+                                "the system configuration directory "
+                                "could not be located");
+    return false;
+  }
+
+  let const install = [&](const Path &target, StringView text) -> bool {
+    try {
+      if (os::create_system_template(target, text))
+        report_written_file(ec, cxt, StringView{}, target);
+      return true;
+    } catch (const Error &error) {
+      report_soft_builtin_warning(ec, cxt,
+                                  "Unable to create system template '" +
+                                      target.text() + "': " + error.message());
+      return false;
+    }
+  };
+
+  let const conf_ok = install(*path, settings);
+  let       script  = path->parent_or_current();
+  script.append("rc.kosh");
+  // The user rc sources personal startup files. Never do that from a
+  // system-wide script, which also runs for the superuser.
+  let const rc_ok = install(script, "#!/usr/bin/env kosh\n"
+                                    "# System-wide Koshka startup commands.\n");
+  return conf_ok && rc_ok;
+}
+
+fn
 run_create(const ExecContext       &ec,
            EvalContext             &cxt,
            const koshconf_operands &operands) throws -> i32
@@ -229,25 +267,29 @@ run_create(const ExecContext       &ec,
                         StringView{"Unknown preset '"} + operands.values[2] +
                             "', expected 'bash', 'sh', or 'kosh'");
 
+  let const settings = make_koshconf_preset(*preset);
+#if K_PLATFORM_ISNT K_WIN32
+  if (os::get_effective_user_id() == 0)
+    return create_system_templates(ec, cxt, settings.view()) ? 0 : 1;
+#endif
   let const path = require_user_path(ec, cxt);
 
   if (!path.has_value()) return 1;
-  if (path->exists() && !FLAG_FORCE.is_enabled()) {
-    report_soft_builtin_error(ec, cxt, ec.source_location(),
-                              "The configuration file '" + path->text() +
-                                  "' already exists",
-                              "Pass --force to replace it");
+  bool written;
+  try {
+    written =
+        write_koshconf_file(*path, settings.view(), FLAG_FORCE.is_enabled());
+  } catch (const Error &error) {
+    report_caught_error(ec, cxt, ec.source_location(), error);
 
     return 1;
   }
 
-  /* at this point: preset holds a known mood, path holds the user
-     configuration file, and the file is absent or --force is set. */
-  try {
-    write_koshconf_file(*path, make_koshconf_preset(*preset).view());
-  } catch (const Error &error) {
-    report_caught_error(ec, cxt, ec.source_location(), error);
-
+  if (!written) {
+    report_soft_builtin_error(ec, cxt, ec.source_location(),
+                              "The configuration file '" + path->text() +
+                                  "' already exists",
+                              "Pass --force to replace it");
     return 1;
   }
 
@@ -256,21 +298,17 @@ run_create(const ExecContext       &ec,
 
   let const script = get_user_script_path("rc.kosh");
 
-  if (!script.has_value() || script->exists()) {
-    return 0;
+  if (script.has_value() && !script->exists()) {
+    try {
+      if (write_koshconf_file(*script, RC, false))
+        report_written_file(ec, cxt, StringView{}, *script);
+    } catch (const Error &error) {
+      report_caught_error(ec, cxt, ec.source_location(), error);
+      return 1;
+    }
   }
 
-  /* at this point: the configuration file was written, and the user rc
-     script is absent, so its default is written. */
-  try {
-    write_koshconf_file(*script, RC);
-  } catch (const Error &error) {
-    report_caught_error(ec, cxt, ec.source_location(), error);
-
-    return 1;
-  }
-
-  report_written_file(ec, cxt, StringView{}, *script);
+  unused(create_system_templates(ec, cxt, settings.view()));
 
   return 0;
 }
