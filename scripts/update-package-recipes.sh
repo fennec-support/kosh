@@ -60,8 +60,8 @@ set_recipe_value()
 
 replace_checksums()
 {
-    awk -v block="$2" '
-        /^sha512sums=/ { print block; skipping = 1; next }
+    CHECKSUM_BLOCK="$2" awk '
+        /^sha512sums=/ { print ENVIRON["CHECKSUM_BLOCK"]; skipping = 1; next }
         skipping && /^["\)]$/ { skipping = 0; next }
         skipping { next }
         { print }
