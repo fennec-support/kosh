@@ -167,7 +167,7 @@ def is_special_key(label):
     return len(label) > 1 or label in ("↑", "↓", "←", "→", "⌫")
 
 
-def draw_keycaps(base_rgba, active_keys, font, font_small):
+def draw_keycaps(base_rgba, active_keys, font, font_small, scale=1):
     """Render larger macOS/mechanical-style keycap badges in the bottom-right corner."""
     if not active_keys:
         return base_rgba
@@ -176,13 +176,13 @@ def draw_keycaps(base_rgba, active_keys, font, font_small):
     overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
 
-    pad_x = 18
-    min_key_w = 50
-    key_h = 52
-    gap = 10
+    pad_x = round(18 * scale)
+    min_key_w = round(50 * scale)
+    key_h = round(52 * scale)
+    gap = round(10 * scale)
     margin_r = 24
     margin_b = 22
-    radius = 12
+    radius = round(12 * scale)
     max_hud_w = int(w * 0.78)
 
     # Measure pills and keep as many recent keys as fit cleanly inside max_hud_w
@@ -272,7 +272,7 @@ def ease_in_out_cubic(t):
     return 1.0 - ((-2.0 * t + 2.0) ** 3) / 2.0
 
 
-def build_intro_frames(first_frame_rgb, logo_path, hold_ms=1050, transition_ms=650):
+def build_intro_frames(first_frame_rgb, logo_path, hold_ms=1050, transition_ms=650, step_ms=50):
     """Create blurred terminal intro frames with the square kosh logo fading out and unblurring."""
     w, h = first_frame_rgb.size
     first_rgba = first_frame_rgb.convert("RGBA")
@@ -354,9 +354,8 @@ def build_intro_frames(first_frame_rgb, logo_path, hold_ms=1050, transition_ms=6
         return bg.convert("RGB")
 
     frames = []
-    # Gentle fade-in of logo over blurred terminal (240ms) -> hold -> unblur & hide logo
-    fade_in_steps = 5
-    fade_in_step_ms = 50
+    # Keep the fade-in close to 250 ms at either recording cadence.
+    fade_in_steps = max(2, round(250 / step_ms))
     for i in range(fade_in_steps):
         p = (i + 1) / float(fade_in_steps)
         eased_in = ease_in_out_cubic(p)
@@ -381,13 +380,12 @@ def build_intro_frames(first_frame_rgb, logo_path, hold_ms=1050, transition_ms=6
 
         bg.alpha_composite(cur_shadow, ((w - cur_shadow.width) // 2, (h - cur_shadow.height) // 2))
         bg.alpha_composite(cur_logo, ((w - cur_logo.width) // 2, (h - cur_logo.height) // 2))
-        frames.append((bg.convert("RGB"), fade_in_step_ms))
+        frames.append((bg.convert("RGB"), step_ms))
 
     # Hold frame with full square logo on blurred terminal
     frames.append((render_intro_step(0.0), hold_ms))
 
-    # Smooth unblur + logo fade-out (~20 fps over transition_ms)
-    step_ms = 50
+    # Unblur the terminal as the logo fades away.
     steps = max(2, int(round(transition_ms / step_ms)))
     for i in range(1, steps + 1):
         frames.append((render_intro_step(i / float(steps)), step_ms))
