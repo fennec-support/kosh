@@ -2601,6 +2601,9 @@ complete(StringView                   source_line,
   let  preview_paths = StringMap<Path>{arena};
   let  glob_row_is_directory = ArrayList<bool>{arena};
   let *paths = is_for_listing && is_interactive_menu ? &preview_paths : nullptr;
+  let const listing_filter = paths != nullptr && is_command && has_path_separator
+                                 ? filesystem_entry_filter::All
+                                 : filesystem_filter;
   let   ghost_prefix                           = String{arena};
   usize ghost_candidate_count                  = 0;
   usize source_candidate_scan_count            = 0;
@@ -2648,7 +2651,7 @@ complete(StringView                   source_line,
     is_path_completion = true;
   } else if (is_glob_token) {
     candidates = complete_glob(token, base_directory, context, decoded_token,
-                               filesystem_filter, paths, glob_row_is_directory);
+                               listing_filter, paths, glob_row_is_directory);
     if (!candidates.is_empty()) {
       has_glob_rows      = paths != nullptr;
       is_path_completion = has_glob_rows || candidates.count() == 1;
@@ -2783,11 +2786,7 @@ complete(StringView                   source_line,
                              .take()
                                                 : complete_filesystem(
                              token, base_directory, context, &decoded_token,
-                             file_name_text_mode,
-                             paths != nullptr && is_command && has_path_separator
-                                 ? filesystem_entry_filter::All
-                                 : filesystem_filter,
-                             paths);
+                             file_name_text_mode, listing_filter, paths);
       should_close_generated_prefix_quote = decoded_token.quote_character == 0;
       is_path_completion                  = true;
     } else if (!decoded_token.text.is_empty()) {

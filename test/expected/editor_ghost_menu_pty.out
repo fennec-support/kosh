@@ -98,6 +98,7 @@ bash-command-reselection-replaces-word-2 PASS
 bash-command-reselection-replaces-word-3 PASS
 bash-initial-slot-reselection-replaces-word-1 PASS
 bash-initial-slot-reselection-replaces-word-2 PASS
+explicit-command-glob-includes-regular-files PASS
 explicit-glob-expands-from-token-end PASS
 explicit-glob-expands-from-token-middle PASS
 glob-accepts-a-subset-without-running PASS

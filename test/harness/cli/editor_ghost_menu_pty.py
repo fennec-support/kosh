@@ -1230,6 +1230,14 @@ def run_completion_key_checks(session, report, directory):
     names = ["zz-glob-a.txt", "zz-glob-b.txt", "zz-glob-c.txt"]
     rows = ["all matches", *names]
     expanded = "cat " + " ".join(names)
+    command_names = ["./" + name for name in names]
+    session.send(b"./zz-glob-*.txt\t")
+    opened = session.wait_until(is_menu_in_order(["all matches", *command_names]))
+    session.send(b"\t")
+    command_paths = " ".join(command_names)
+    report.record("explicit-command-glob-includes-regular-files", session,
+                  lambda screen: opened and at_caret(command_paths, len(command_paths))(screen))
+    clear_line(session)
     for position, motion in (("end", b""), ("middle", LEFT * len(".txt"))):
         frame_start = len(session.raw)
         session.send(original + motion + b"\t")
