@@ -444,7 +444,6 @@ Uniq::execute(const ExecContext               &ec,
 
   let const is_plain =
       should_show_unique && should_show_first_repeated && !should_show_count;
-  bool has_printed_group  = false;
   bool is_first_delimiter = true;
   u64  match_count        = 0;
 
@@ -479,7 +478,7 @@ Uniq::execute(const ExecContext               &ec,
       let const is_new_group = !has_previous || do_is_different(key);
       let const should_delimit =
           should_delimit_before_groups ||
-          (has_printed_group && should_delimit_between_groups);
+          (has_previous && should_delimit_between_groups);
 
       if (is_new_group && is_grouping && should_delimit) {
         do_append({});
@@ -491,7 +490,6 @@ Uniq::execute(const ExecContext               &ec,
 
       do_append(line);
       do_save_previous();
-      has_printed_group = true;
       continue;
     }
 
@@ -526,7 +524,7 @@ Uniq::execute(const ExecContext               &ec,
   }
 
   if (is_plain) {
-    if (is_grouping && has_printed_group && should_delimit_after_groups) {
+    if (is_grouping && has_previous && should_delimit_after_groups) {
       do_append({});
     }
   } else if (has_previous) {
