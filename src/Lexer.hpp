@@ -308,11 +308,17 @@ pure fn
 is_backtick_escape_stripped(char escaped, bool is_in_double_quotes) wontthrow
     -> bool;
 
-/* the mood rules a scan needs to tell which quotes open inside ${ }. */
+pure inline fn
+is_function_substitution_prefix(char byte) wontthrow -> bool
+{
+  return is_whitespace(byte) || byte == '\n' || byte == '|';
+}
+
+/* the mood rules for quotes and expansions inside a shell region. */
 struct shell_quoting_rules
 {
   bool is_single_quote_literal_in_parameter{false};
-  bool has_ansi_c_quotes{true};
+  bool has_bash_additions{true};
 };
 
 pure fn
@@ -353,6 +359,7 @@ struct nested_substitution
   usize  outer_length{0};
   String unescaped_body{heap_allocator()};
   bool   is_exact{true};
+  bool   is_subshell{true};
 };
 
 struct SubstitutionErrorKey
@@ -368,11 +375,12 @@ struct SubstitutionErrorKey
 };
 
 fn
-find_nested_substitutions(StringView source,
-                          usize      region_position,
-                          usize      region_length,
-                          bool       is_heredoc,
-                          bool       is_region_in_double_quotes) throws
+find_nested_substitutions(StringView          source,
+                          usize               region_position,
+                          usize               region_length,
+                          bool                is_heredoc,
+                          bool                is_region_in_double_quotes,
+                          shell_quoting_rules rules) throws
     -> ArrayList<nested_substitution>;
 
 fn

@@ -589,6 +589,8 @@ analyze_region_substitutions(AnalysisContext      &actx,
                              usize                 region_position,
                              usize                 region_length,
                              bool                  is_heredoc,
-                             bool                  is_unconditional) throws -> void;
+                             bool                  is_unconditional,
+                             bool is_region_in_double_quotes = false) throws
+    -> void;
 
 } /* namespace koshka::expressions::internal */

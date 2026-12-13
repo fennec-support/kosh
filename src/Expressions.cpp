@@ -3506,7 +3506,6 @@ static fn
 analyze_substitution_body(AnalysisContext                  &actx,
                           const lexer::nested_substitution &body,
                           const SourceLocation             &location,
-                          bool                              is_subshell,
                           bool is_unconditional) throws -> void
 {
   if (!body.is_exact ||
@@ -3555,9 +3554,9 @@ analyze_substitution_body(AnalysisContext                  &actx,
   actx.stream_sibling_carry           = nullptr;
   actx.walk.is_bare_read_substitution = body_is_bare_file_read(ast);
   actx.walk.is_inside_substitution_subshell =
-      is_subshell || was_inside_substitution_subshell;
+      body.is_subshell || was_inside_substitution_subshell;
 
-  if (is_subshell) {
+  if (body.is_subshell) {
     let const mode  = is_trivial_substitution_body(actx, ast)
                           ? analysis_scope_mode::Substitution
                           : analysis_scope_mode::Subshell;
@@ -3582,7 +3581,8 @@ internal::analyze_region_substitutions(AnalysisContext      &actx,
                                        usize                 region_position,
                                        usize                 region_length,
                                        bool                  is_heredoc,
-                                       bool                  is_unconditional) throws
+                                       bool                  is_unconditional,
+                                       bool is_region_in_double_quotes) throws
     -> void
 {
   if (region_position > actx.source.length ||
@@ -3591,11 +3591,18 @@ internal::analyze_region_substitutions(AnalysisContext      &actx,
     return;
   }
 
+  let rules = lexer::shell_quoting_rules{};
+  if (actx.eval_context != nullptr) {
+    let const &state = actx.eval_context->runtime_state();
+    rules = {state.is_posix_option_on(), state.bash_additions_enabled()};
+  }
   let const found = lexer::find_nested_substitutions(
-      actx.source, region_position, region_length, is_heredoc, false);
+      actx.source, region_position, region_length, is_heredoc,
+      is_region_in_double_quotes, rules);
 
-  for (let const &body : found)
-    analyze_substitution_body(actx, body, location, true, is_unconditional);
+  for (let const &body : found) {
+    analyze_substitution_body(actx, body, location, is_unconditional);
+  }
 }
 
 fn
@@ -3642,10 +3649,7 @@ internal::analyze_word_substitutions(AnalysisContext      &actx,
 
       if (!body.has_value()) break;
 
-      analyze_substitution_body(actx, *body, location,
-                                segment.kind !=
-                                    WordSegment::Kind::FunctionSubstitution,
-                                is_unconditional);
+      analyze_substitution_body(actx, *body, location, is_unconditional);
       break;
     }
 
@@ -3665,12 +3669,9 @@ internal::analyze_word_substitutions(AnalysisContext      &actx,
         break;
       }
 
-      let const found = lexer::find_nested_substitutions(
-          actx.source, position, text.length, false,
-          segment.is_in_double_quotes != 0);
-
-      for (let const &body : found)
-        analyze_substitution_body(actx, body, location, true, is_unconditional);
+      analyze_region_substitutions(actx, location, position, text.length, false,
+                                   is_unconditional,
+                                   segment.is_in_double_quotes != 0);
       break;
     }
 

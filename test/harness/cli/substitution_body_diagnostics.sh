@@ -15,7 +15,14 @@ printf '#!/bin/bash\necho "$(cat f | grep a)"\nx=$(ls *.txt)\necho "$x"\n' \
 printf '#!/bin/bash\ny=`cat f | grep a`\necho "$y"\n' > backtick.sh
 printf '#!/bin/bash\ndiff <(cat a | sort) >(cat b | sort)\n' > process.sh
 printf '#!/bin/bash\nx=${ cat f | grep a; }\necho "$x"\n' > funsub.sh
-printf '#!/bin/bash\ncat <<EOF\nvalue: $(cat f | grep a)\nEOF\n' > heredoc.sh
+cat > heredoc.sh <<'SCRIPT'
+#!/bin/bash
+: <<EOF
+value: $(cat f | grep a)
+${ here=present; cat f | grep b; }
+EOF
+echo "$here"
+SCRIPT
 printf '#!/bin/bash\necho "${x:-$(cat f | grep a)}"\n' > modifier.sh
 printf '#!/bin/bash\necho $(( $(cat f | wc -l) + 1 ))\n' > arithmetic.sh
 printf '#!/bin/bash\n(( total = $(cat f | wc -l) ))\n' > arithmetic_command.sh

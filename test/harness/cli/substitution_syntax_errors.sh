@@ -20,6 +20,22 @@ printf 'cat <<-EOF\n\tvalue: $(echo\n\t  <><>)\n\tEOF\n' > heredoc_strip.sh
 printf 'echo ${x:-$(echo <><>)}\n' > modifier.sh
 printf 'echo $(( $(echo <><>) + 1 ))\n' > arithmetic.sh
 printf 'x=${ echo <><>; }\n' > funsub.sh
+cat > heredoc_funsub.sh <<'SCRIPT'
+#!/bin/bash
+cat <<END
+${ echo |; }
+${| echo |; }
+${outer:-${ echo |; }}
+${ { echo "}"; }; echo "$(echo |;)"; }
+'${ echo |; }'
+\${ echo |; }
+\\${ echo |; }
+${ printf '%s' '${ echo |; }'; } ${| REPLY="}"; }
+END
+cat <<'LITERAL'
+${ echo |; } ${| echo |; }
+LITERAL
+SCRIPT
 printf 'echo $(if true; then echo; )\n' > unterminated_if.sh
 printf 'x=$(echo <><>)\necho ok\ny=`echo <><>`\nif true; then\n  z=$(if)\nfi\n' \
   > several_commands.sh
@@ -73,6 +89,16 @@ check heredoc_strip.sh
 check modifier.sh
 check arithmetic.sh
 check funsub.sh
+printf '%s\n' '== heredoc_funsub.sh'
+"$BIN" --lint heredoc_funsub.sh > errors 2>&1
+printf 'status=%s\n' "$?"
+grep '^heredoc_funsub.sh:.*: error:' errors
+for mood in bash sh; do
+  "$BIN" --mood "$mood" -n -c ': <<END
+${ echo |; }
+END' >/dev/null 2>&1
+  printf 'syntax-only %s status=%s\n' "$mood" "$?"
+done
 check unterminated_if.sh
 check subscript.sh
 check subscript_forms.sh

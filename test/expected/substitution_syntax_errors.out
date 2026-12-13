@@ -43,6 +43,16 @@ funsub.sh:1:13: error: Expected a filename after '<>'.
      1 |  x=${ echo <><>; }
        |              ^
 status=1
+== heredoc_funsub.sh
+status=1
+heredoc_funsub.sh:3:9: error: Expected a command after the pipe to receive the output.
+heredoc_funsub.sh:4:10: error: Expected a command after the pipe to receive the output.
+heredoc_funsub.sh:5:18: error: Expected a command after the pipe to receive the output.
+heredoc_funsub.sh:6:32: error: Expected a command after the pipe to receive the output.
+heredoc_funsub.sh:7:10: error: Expected a command after the pipe to receive the output.
+heredoc_funsub.sh:9:11: error: Expected a command after the pipe to receive the output.
+syntax-only bash status=2
+syntax-only sh status=0
 == unterminated_if.sh
 unterminated_if.sh:1:8: error: This 'if' has no closing 'fi'.
      1 |  echo $(if true; then echo; )

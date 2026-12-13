@@ -406,9 +406,8 @@ scan_dollar_group(StringView          source,
                                       rules);
   }
 
-  if (position + 1 < source.length &&
-      (is_whitespace(source[position + 1]) || source[position + 1] == '\n' ||
-       source[position + 1] == '|'))
+  if (rules.has_bash_additions && position + 1 < source.length &&
+      is_function_substitution_prefix(source[position + 1]))
   {
     return scan_balanced_shell_region(source, position + 1, '}',
                                       nesting_depth + 1, was_nesting_too_deep,
@@ -508,7 +507,7 @@ scan_parameter_expansion(StringView          source,
     case '$': {
       if (position >= source.length) return None;
 
-      if (source[position] == '\'' && rules.has_ansi_c_quotes &&
+      if (source[position] == '\'' && rules.has_bash_additions &&
           !is_in_double_quotes)
       {
         position++;
@@ -600,12 +599,11 @@ scan_balanced_shell_region(StringView          source,
 
   let const has_shell_commands =
       closing_byte == ')' ||
-      (position < source.length &&
-       (is_whitespace(source[position]) || source[position] == '\n' ||
-        source[position] == '|'));
+      (rules.has_bash_additions && position < source.length &&
+       is_function_substitution_prefix(source[position]));
   if (closing_byte == ')' && position > 0 && position < source.length &&
       source[position - 1] == '(' && source[position] == '(' &&
-      (rules.has_ansi_c_quotes ||
+      (rules.has_bash_additions ||
        (position >= 2 && source[position - 2] == '$')))
   {
     let const end = scan_arithmetic_end(source, position + 1, ')');
@@ -788,7 +786,7 @@ scan_balanced_shell_region(StringView          source,
         continue;
       }
       if (position < source.length && source[position] == '[' &&
-          rules.has_ansi_c_quotes)
+          rules.has_bash_additions)
       {
         let const end = scan_arithmetic_end(source, position + 1, ']');
 
@@ -836,7 +834,7 @@ scan_balanced_shell_region(StringView          source,
       continue;
 
     case '(':
-      if (is_token_start && rules.has_ansi_c_quotes &&
+      if (is_token_start && rules.has_bash_additions &&
           position < source.length && source[position] == '(')
       {
         let const end = scan_arithmetic_end(source, position + 1, ')');

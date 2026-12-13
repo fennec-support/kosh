@@ -586,7 +586,7 @@ Lexer::collect_pending_heredocs() throws -> void
   }
 }
 
-hot flatten fn
+hot fn
 Lexer::lex_shell_token() throws -> Token *
 {
   skip_whitespace();
@@ -728,7 +728,7 @@ Lexer::has_character(usize offset) const wontthrow -> bool
   return m_cursor_position + offset < m_source.length;
 }
 
-flatten hot alwaysinline fn
+hot fn
 Lexer::lex_identifier() throws -> Token *
 {
   let word = Word{};
@@ -1328,21 +1328,18 @@ Lexer::lex_identifier() throws -> Token *
       } else if (next == '{') {
         byte_count++;
 
-        bool is_function_substitution = false;
-        bool is_value_substitution    = false;
+        let const prefix = chop_character(byte_count);
+        let const is_function_substitution =
+            bash_additions_enabled() &&
+            lexer::is_function_substitution_prefix(prefix);
+        let const is_value_substitution =
+            is_function_substitution && prefix == '|';
 
-        if (bash_additions_enabled()) {
-          let probe = chop_character(byte_count);
-
-          while (probe == ' ' || probe == '\t' || probe == '\n') {
-            is_function_substitution = true;
+        if (is_function_substitution) {
+          while (lexer::is_whitespace(chop_character(byte_count)) ||
+                 chop_character(byte_count) == '\n')
+          {
             byte_count++;
-            probe = chop_character(byte_count);
-          }
-
-          if (!is_function_substitution && probe == '|') {
-            is_function_substitution = true;
-            is_value_substitution    = true;
           }
         }
 
@@ -1911,7 +1908,8 @@ Lexer::validate_nested_expansions(
 {
   let const found =
       lexer::find_nested_substitutions(m_source, region_position, region_length,
-                                       is_heredoc, is_region_in_double_quotes);
+                                       is_heredoc, is_region_in_double_quotes,
+                                       get_quoting_rules());
 
   for (let const &entry : found) {
     let const outer_location = here(entry.outer_position, entry.outer_length);
@@ -1926,11 +1924,12 @@ Lexer::validate_nested_expansions(
 }
 
 cold fn
-lexer::find_nested_substitutions(StringView source,
-                                 usize      region_position,
-                                 usize      region_length,
-                                 bool       is_heredoc,
-                                 bool       is_region_in_double_quotes) throws
+lexer::find_nested_substitutions(StringView          source,
+                                 usize               region_position,
+                                 usize               region_length,
+                                 bool                is_heredoc,
+                                 bool                is_region_in_double_quotes,
+                                 shell_quoting_rules rules) throws
     -> ArrayList<nested_substitution>
 {
   let       found  = ArrayList<nested_substitution>{heap_allocator()};
@@ -1964,7 +1963,8 @@ lexer::find_nested_substitutions(StringView source,
 
       if (c == '\'' && !is_in_double_quotes) {
         is_in_single_quotes = true;
-        is_ansi_c_quote     = offset > 0 && region[offset - 1] == '$';
+        is_ansi_c_quote     = rules.has_bash_additions && offset > 0 &&
+                              region[offset - 1] == '$';
         offset++;
         continue;
       }
@@ -2028,32 +2028,42 @@ lexer::find_nested_substitutions(StringView source,
       continue;
     }
 
-    if (c != '$' || offset + 1 >= region.length || region[offset + 1] != '(') {
+    if (c != '$' || offset + 1 >= region.length) {
       offset++;
       continue;
     }
 
-    if (offset + 2 < region.length && region[offset + 2] == '(') {
+    let const opening = region[offset + 1];
+    let const start   = offset + 2;
+    let const is_function_substitution =
+        opening == '{' && rules.has_bash_additions && start < region.length &&
+        is_function_substitution_prefix(region[start]);
+
+    if (opening != '(' && !is_function_substitution) {
+      offset++;
+      continue;
+    }
+
+    if (opening == '(' && start < region.length && region[start] == '(') {
       offset += 3;
       continue;
     }
 
-    let const body_start = region_position + offset + 2;
-    let const body_end =
-        lexer::scan_balanced_shell_region(source, body_start, ')');
+    let const end = scan_balanced_shell_region(
+        region, start, is_function_substitution ? '}' : ')', 0, nullptr, rules);
+    if (!end.has_value()) return found;
 
-    if (!body_end.has_value()) return found;
-    /* at this point: body_end is past the matching ')' of the region at
-       body_start, so body_end - body_start - 1 is the body length. */
-
+    let const body_start =
+        start + (is_function_substitution && region[start] == '|' ? 1 : 0);
     let entry = nested_substitution{};
 
-    entry.body_position  = body_start;
-    entry.body_length    = *body_end - body_start - 1;
+    entry.body_position  = region_position + body_start;
+    entry.body_length    = *end - body_start - 1;
     entry.outer_position = region_position + offset;
-    entry.outer_length   = *body_end - region_position - offset;
+    entry.outer_length   = *end - offset;
+    entry.is_subshell    = !is_function_substitution;
     found.push(steal(entry));
-    offset = *body_end - region_position;
+    offset = *end;
   }
 
   return found;
@@ -2110,6 +2120,7 @@ lexer::find_segment_substitution(StringView         source,
   case WordSegment::Kind::FunctionSubstitution:
     if (text.length + 1 > length) return None;
 
+    entry.is_subshell   = false;
     entry.body_position = position + length - 1 - text.length;
     entry.body_length   = text.length;
 

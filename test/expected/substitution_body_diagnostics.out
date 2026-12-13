@@ -43,7 +43,11 @@ heredoc.sh:3:10: warning: The `cat` writes its file unchanged into the pipe. (SC
      3 |  value: $(cat f | grep a)
        |           ^~~
 note: Give the file to the next command directly.
-kosh: 1 warning generated.
+heredoc.sh:4:18: warning: The `cat` writes its file unchanged into the pipe. (SC2002)
+     4 |  ${ here=present; cat f | grep b; }
+       |                   ^~~
+note: Give the file to the next command directly.
+kosh: 2 warnings generated.
 status=0
 == modifier.sh
 modifier.sh:2:14: warning: The `cat` writes its file unchanged into the pipe. (SC2002)
