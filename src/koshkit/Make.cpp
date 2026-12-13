@@ -3361,6 +3361,7 @@ parse_makefile_into(EvalContext                     &cxt,
                 MakeRule sibling{cxt.scratch_allocator()};
 
                 sibling.target          = normalized_target.clone();
+                sibling.static_stem     = steal(static_stem);
                 sibling.is_double_colon = true;
 
                 for (String &prerequisite : new_prerequisites) {
@@ -4129,7 +4130,8 @@ build_target(const ExecContext        &ec,
   };
 
   if (explicit_rule_index.has_value()) {
-    let const &rule = mk.rules[*explicit_rule_index];
+    let const &rule = double_colon_rule_index.has_value() ? *mk.find_rule(goal)
+                                                          : mk.rules[*explicit_rule_index];
     for (let const &assignment : rule.variable_assignments)
       target_assignments.push(assignment.clone());
   }
