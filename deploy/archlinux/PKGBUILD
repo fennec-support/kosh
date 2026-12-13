@@ -34,7 +34,7 @@ prepare() {
 
 build() {
   cd "$srcdir/$_source_directory"
-  make MODE=rel ENVCXXFLAGS="$CXXFLAGS $LDFLAGS" \
+  make MODE=rel CXXFLAGS="$CXXFLAGS $LDFLAGS" \
     COMMIT_HASH="$_release_commit" OS_INFO="Arch Linux"
 }
 
