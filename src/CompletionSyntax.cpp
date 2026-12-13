@@ -583,26 +583,13 @@ internal::split_completion_words(StringView line,
   usize i        = 0;
   let   is_found = false;
 
-  while (i < line.length) {
-    i = skip_blanks(line, i);
-    if (i >= line.length) break;
-
-    let const start = i;
-
-    while (i < line.length && line[i] != ' ' && line[i] != '\t') {
-      if (line[i] == '\'' || line[i] == '"' || line[i] == '\\') {
-        i = quoted_run_end(line, i) + 1;
-      } else {
-        i++;
-      }
-    }
-
-    if (cursor >= start && cursor <= i) {
+  while (let const word = next_completion_prefix_word(line, i)) {
+    if (cursor >= i - word->length && cursor <= i) {
       cword    = words.count();
       is_found = true;
     }
 
-    words.push_managed(line.substring_of_length(start, i - start));
+    words.push_managed(*word);
   }
 
   /* e.g. line = "git  co", cursor = 4, on the blanks. "git" ends at 3 and "co"
