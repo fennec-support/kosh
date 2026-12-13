@@ -1691,7 +1691,7 @@ public:
         m_ec,
         m_sources,
         m_allocator,
-        GREP_READ_BYTE_COUNT,
+        m_options.has_max_count && m_options.max_count == 0 ? 0 : GREP_READ_BYTE_COUNT,
         SourceBatchReader::SourceDashMode::TreatAsStdin,
         is_recursive ? SourceBatchReader::SourceKindMode::KnownRegular
                      : SourceBatchReader::SourceKindMode::Probe,
