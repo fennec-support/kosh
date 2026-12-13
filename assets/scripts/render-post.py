@@ -40,7 +40,7 @@ def render(cast, destination, title):
                     str(visible), str(raw)], check=True)
 
     frames, delays = [], []
-    font, small = load_font(48), load_font(20)
+    font = load_font(48)
     logo = Path(__file__).resolve().parents[1] / 'favicon.png'
     with Image.open(raw) as gif:
         index, boundary = -1, 0
@@ -67,7 +67,7 @@ def render(cast, destination, title):
                 delays[-1] += STEP_MS
                 continue
             last = state
-            image = draw_keycaps(screen, active, font, small, scale=1.75) if active else screen
+            image = draw_keycaps(screen, active, font, scale=1.75) if active else screen
             frames.append(image.convert('RGB').convert('P', palette=Image.Palette.ADAPTIVE))
             delays.append(STEP_MS)
 

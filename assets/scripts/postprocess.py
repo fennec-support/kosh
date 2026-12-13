@@ -167,7 +167,7 @@ def is_special_key(label):
     return len(label) > 1 or label in ("↑", "↓", "←", "→", "⌫")
 
 
-def draw_keycaps(base_rgba, active_keys, font, font_small, scale=1):
+def draw_keycaps(base_rgba, active_keys, font, scale=1):
     """Render larger macOS/mechanical-style keycap badges in the bottom-right corner."""
     if not active_keys:
         return base_rgba
@@ -554,7 +554,6 @@ def main():
         key_events = [(max(0, kt - trim_ms), kl) for kt, kl in key_events]
 
     font = load_font(24)
-    font_small = load_font(16)
 
     # Split long static frames where keycaps appear/fade so keycap timing stays snappy
     hold_ms = 1100
@@ -581,7 +580,7 @@ def main():
                 continue
             keys = active_keys_at(key_events, a, hold_ms=hold_ms, fade_ms=fade_ms)
             if keys:
-                composed = draw_keycaps(rgba, keys, font, font_small).convert("RGB")
+                composed = draw_keycaps(rgba, keys, font).convert("RGB")
             else:
                 composed = rgb
             final_frames.append((composed, seg_dur))
