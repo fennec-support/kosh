@@ -1909,13 +1909,21 @@ private:
 
     let const page_row_count = get_page_row_count();
     let const half_row_count = page_row_count > 1 ? page_row_count / 2 : 1;
-    let const is_scrolling   = !m_options.is_full_screen;
+    let const do_advance = [&](usize row_count) throws -> pager_action {
+      if (!m_options.is_full_screen && is_at_end()) {
+        return pager_action::Quit;
+      }
+
+      move_forward(row_count);
+
+      return pager_action::Continue;
+    };
 
     switch (key.special) {
     case live_view_special_key::Up:       move_back(1); break;
-    case live_view_special_key::Down:     move_forward(1); break;
+    case live_view_special_key::Down:     return do_advance(1);
     case live_view_special_key::PageUp:   move_back(page_row_count); break;
-    case live_view_special_key::PageDown: move_forward(page_row_count); break;
+    case live_view_special_key::PageDown: return do_advance(page_row_count);
     case live_view_special_key::Home:     move_to(pager_position{}); break;
     case live_view_special_key::End:      move_to_end(); break;
     case live_view_special_key::WheelUp:
@@ -1932,27 +1940,15 @@ private:
       case ' ':
       case 'f':
       case 0x06:
-      case 0x16:
-        if (is_scrolling && is_at_end()) {
-          return pager_action::Quit;
-        }
-
-        move_forward(page_row_count);
-        break;
+      case 0x16: return do_advance(page_row_count);
       case '\r':
       case '\n':
       case 'j':
       case 'e':
       case 0x05:
-      case 0x0e:
-        if (is_scrolling && is_at_end()) {
-          return pager_action::Quit;
-        }
-
-        move_forward(1);
-        break;
+      case 0x0e: return do_advance(1);
       case 'd':
-      case 0x04: move_forward(half_row_count); break;
+      case 0x04: return do_advance(half_row_count);
       case 'b':
       case 0x02: move_back(page_row_count); break;
       case 'u':

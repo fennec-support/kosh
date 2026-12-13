@@ -185,9 +185,8 @@ def run_pager_pty(binary, command, steps):
     """Sends each key after the previous marker text appears on the PTY."""
     pid, fd = pty.fork()
     if pid == 0:
+        fcntl.ioctl(1, termios.TIOCSWINSZ, struct.pack("HHHH", 8, 40, 0, 0))
         os.execv(binary, [binary, "-Q", "-c", command])
-
-    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 8, 40, 0, 0))
     output = bytearray()
     reached = []
     marker_start = 0
@@ -195,7 +194,7 @@ def run_pager_pty(binary, command, steps):
     deadline = time.monotonic() + 8.0
     while time.monotonic() < deadline and step_index < len(steps):
         marker, key = steps[step_index]
-        found = bytes(output).find(marker, marker_start)
+        found = output.find(marker, marker_start)
         if found >= 0:
             reached.append(marker.decode())
             marker_start = found + len(marker)
@@ -217,6 +216,7 @@ def run_pager_pty(binary, command, steps):
     if step_index < len(steps):
         os.kill(pid, signal.SIGKILL)
     _, status = os.waitpid(pid, 0)
+    os.close(fd)
     return {"status": os.waitstatus_to_exitcode(status), "reached": reached,
             "inverse_off": b"\x1b[7m" in output and b"\x1b[27m" in output,
             "header_styles": all(style in output for style in (
@@ -361,6 +361,13 @@ def main():
                            "echo after=$?", more_steps)
     ok &= check("more-keys", result, {
         "status": 0, "reached": [marker.decode() for marker, _ in more_steps]})
+
+    for name, key in (("down", b"\x1b[B"), ("page-down", b"\x1b[6~"),
+                      ("half-page", b"d"), ("ctrl-d", b"\x04")):
+        steps = ((b"(END)", key), (b"after=0", None))
+        result = run_pager_pty(binary, "echo one | koshkit more; echo after=$?", steps)
+        ok &= check("more-eof-" + name, result,
+                    {"status": 0, "reached": ["(END)", "after=0"]})
 
     interrupt_steps = ((b"lines 1-7", b"\x03"), (b"after=130", None))
     result = run_pager_pty(binary, "koshkit seq 1 30 | koshkit less; "

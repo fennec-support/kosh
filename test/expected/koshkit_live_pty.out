@@ -19,5 +19,9 @@ live-header-style-bytes PASS
 less-keys PASS
 pager-inverse-off-bytes PASS
 more-keys PASS
+more-eof-down PASS
+more-eof-page-down PASS
+more-eof-half-page PASS
+more-eof-ctrl-d PASS
 less-interrupt PASS
 status=0
