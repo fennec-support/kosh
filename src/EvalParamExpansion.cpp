@@ -1156,18 +1156,10 @@ EvalContext::ModifierWordExpander::expand_field_reference(
   if ((!is_star || !is_quoted()) && rest.length > 1 &&
       (rest[0] == '-' || rest.starts_with(":-")))
   {
-    let const elements               = m_context.collect_array_elements(name);
-    let       is_every_element_empty = true;
-
-    for (let const &element : elements)
-      if (!element.is_empty()) {
-        is_every_element_empty = false;
-        break;
-      }
-
-    let const is_unset = rest[0] == ':'
-                             ? is_every_element_empty && elements.count() <= 1
-                             : elements.is_empty();
+    let const elements = m_context.collect_array_elements(name);
+    let const is_unset = elements.is_empty() ||
+                         (rest[0] == ':' && elements.count() == 1 &&
+                          elements[0].is_empty());
 
     if (!is_unset) {
       if (is_quoted())
@@ -4322,17 +4314,12 @@ EvalContext::pattern_replace_value(
   let const longest_possible = longest_possible_pattern_match(
       pattern.view(), pattern_active, extglob, charset);
   let const last_tail_end = get_last_tail_end(value, affixes.tail);
-  bool      has_replaced  = false;
   usize     i             = 0;
 
   while (i < value.length) {
-    Maybe<usize> matched;
-
-    if (!has_replaced || should_replace_all) {
-      matched = longest_pattern_match_at(pattern.view(), pattern_active, value,
-                                         i, extglob, charset, longest_possible,
-                                         affixes, last_tail_end);
-    }
+    let const matched = longest_pattern_match_at(
+        pattern.view(), pattern_active, value, i, extglob, charset,
+        longest_possible, affixes, last_tail_end);
 
     let const do_copy_character = [&]() throws -> void {
       let const step = utils::charset_character_length(value, i, charset);
@@ -4348,7 +4335,6 @@ EvalContext::pattern_replace_value(
 
     if (matched.has_value()) {
       do_append_replacement(value.substring_of_length(i, *matched));
-      has_replaced = true;
       if (*matched == 0) {
         do_copy_character();
       } else {
