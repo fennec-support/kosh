@@ -84,6 +84,24 @@ fi
 python3 "$(dirname "$0")/grep_interrupted_output.py" \
   "$BIN" "$directory" "$directory/grep"
 
+echo "== grep -m 0 finishes without a FIFO writer:"
+"$BIN_DIR/invoke-koshkit" timeout 5 "$BIN" --no-traces -c 'cd "$1" || exit 1
+koshkit grep -c -m 0 x first grep
+echo "count=$?"
+koshkit grep -cl -m 0 x grep
+echo "list=$?"
+koshkit grep -cL -m 0 x grep
+echo "without-match=$?"
+koshkit grep -qL -m 0 x grep
+echo "quiet=$?"
+koshkit grep -sc -m 0 x missing grep
+echo "missing=$?"
+koshkit grep -q -m 0 x grep missing 2>grep-error
+echo "quiet-missing=$?"' shell "$directory"
+if grep -q "Cannot read 'missing'" "$directory/grep-error"; then
+  echo "missing diagnostic"
+fi
+
 echo "== diff stops after a first error before opening a later pipe:"
 "$BIN" --no-traces -c 'directory=$1
 cd "$directory" || exit 1

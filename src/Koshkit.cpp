@@ -723,9 +723,6 @@ SourceBatchReader::fill_readers() throws -> void
       break;
     }
 
-    /* a source opened while m_readers is empty, or known to be a regular file,
-       opens blocking. other sources open nonblocking, so a fifo without a
-       writer cannot stall the readers that are already open. */
     let const probe_mode =
         !m_readers.is_empty() && m_kind_mode != SourceKindMode::KnownRegular
             ? SourceProbeMode::Nonblocking
@@ -777,10 +774,11 @@ SourceBatchReader::fill_readers() throws -> void
       metadata_index++;
     }
 
-    let descriptor = os::open_file_descriptor(
-        source, probe_mode == SourceProbeMode::Nonblocking
-                    ? os::file_open_mode::ReadNonblocking
-                    : os::file_open_mode::Read);
+    let const open_mode =
+        m_read_byte_count == 0 || probe_mode == SourceProbeMode::Nonblocking
+            ? os::file_open_mode::ReadNonblocking
+            : os::file_open_mode::Read;
+    let descriptor = os::open_file_descriptor(source, open_mode);
 
     if (!descriptor.has_value()) {
       if (os::last_system_error_is_descriptor_quota() && !m_readers.is_empty())
