@@ -33,4 +33,4 @@ echo "== a failing command inside a stage publishes its own boundary:"
 trap "echo debug=[\$BASH_COMMAND]" DEBUG
 { echo before; false; } | "$TEST_SHELL" -c cat
 echo "status=$?"'; echo "rc=$?"
-"$BIN" --mood kosh -c ': | eval '\'': | :; exec /bin/true'\''; echo enclosing-shell-survived'
+"$BIN" --mood kosh -c ': | eval '\'': | :; exec "$TEST_SHELL" -c :'\''; echo enclosing-shell-survived'
