@@ -337,6 +337,7 @@ struct MakeRule
   String                    static_stem;
   /* the later double-colon rules of this target, which rule_index omits. */
   ArrayList<usize> double_colon_rule_indices;
+  bool             has_rule_header{true};
   bool             is_double_colon{false};
   bool             should_replace_recipe{false};
 };
@@ -3173,6 +3174,7 @@ parse_makefile_into(EvalContext                     &cxt,
 
             if (rule == nullptr) {
               MakeRule fresh{cxt.scratch_allocator()};
+              fresh.has_rule_header = false;
               fresh.target = target.clone();
               rule         = &mk.rules[mk.add_rule(steal(fresh))];
             }
@@ -3341,19 +3343,19 @@ parse_makefile_into(EvalContext                     &cxt,
                     mk.find_mutable_rule(normalized_target.view());
                 existing != nullptr)
             {
-              let const has_content = !existing->prerequisites.is_empty() ||
-                                      !existing->recipe_lines.is_empty();
+              let const has_rule_header = existing->has_rule_header;
 
-              if (has_content && existing->is_double_colon != is_double_colon) {
+              if (has_rule_header && existing->is_double_colon != is_double_colon) {
                 throw ErrorWithLocation{
                     mk.active_source_span,
                     "The target '" + target +
                         "' mixes single-colon and double-colon rules"};
               }
 
+              existing->has_rule_header = true;
               existing->is_double_colon = is_double_colon;
 
-              if (has_content && is_double_colon) {
+              if (has_rule_header && is_double_colon) {
                 let const existing_index =
                     static_cast<usize>(existing - mk.rules.begin());
                 MakeRule sibling{cxt.scratch_allocator()};
