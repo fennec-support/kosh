@@ -672,56 +672,27 @@ debug_diagnostic_cache_is_stable(EvalContext &context) throws -> bool
 
   if (!has_resolved_function_call) return false;
 
-  bool has_stale_keyword = true;
+  char      mutable_source[] = "if true";
+  let const mutable_view =
+      StringView{mutable_source, sizeof(mutable_source) - 1};
+  let const do_has_if_keyword = [&]() throws -> bool {
+    let const *spans =
+        cache.spans_for(mutable_view, 0, mutable_view.count(), context);
 
-  {
-    let mutable_source = heap_allocator().alloc_array<char>(8);
-
-    memcpy(mutable_source, "if true", 8);
-
-    let const  before_view = StringView{mutable_source, 7};
-    let const *before =
-        cache.spans_for(before_view, 0, before_view.count(), context);
-    bool has_if_keyword = false;
-
-    for (let const &span : *before) {
+    for (let const &span : *spans) {
       if (span.start == 0 && span.end == 2 &&
           span.role == highlight_role::keyword)
       {
-        has_if_keyword = true;
+        return true;
       }
     }
 
-    heap_allocator().free_array(mutable_source, 8);
+    return false;
+  };
 
-    if (!has_if_keyword) return false;
-  }
-
-  {
-    /* the same-size allocation reuses the freed buffer address. an address and
-       length check alone would reuse the keyword spans of "if true". */
-    let replaced_source = heap_allocator().alloc_array<char>(8);
-
-    memcpy(replaced_source, "xx true", 8);
-
-    let const  after_view = StringView{replaced_source, 7};
-    let const *after =
-        cache.spans_for(after_view, 0, after_view.count(), context);
-
-    has_stale_keyword = false;
-
-    for (let const &span : *after) {
-      if (span.start == 0 && span.end == 2 &&
-          span.role == highlight_role::keyword)
-      {
-        has_stale_keyword = true;
-      }
-    }
-
-    heap_allocator().free_array(replaced_source, 8);
-  }
-
-  if (has_stale_keyword) return false;
+  if (!do_has_if_keyword()) return false;
+  memcpy(mutable_source, "xx", 2);
+  if (do_has_if_keyword()) return false;
 
   {
     let const saved_mood = context.runtime_state().get_mood();
