@@ -1223,15 +1223,35 @@ def run_completion_key_checks(session, report, directory):
                  b"koshconf set mood kosh\r")
     session.wait_until(is_line(""))
 
-    session.send(b": > zz-glob-a.txt; : > zz-glob-b.txt; : > zz-glob-c.log\r")
+    os.mkdir(os.path.join(directory, "zz-glob-b.txt"))
+    session.send(b": > zz-glob-a.txt; : > zz-glob-c.txt\r")
     session.wait_until(is_line(""))
     original = b"cat zz-glob-*.txt"
-    expanded = "cat zz-glob-a.txt zz-glob-b.txt"
+    names = ["zz-glob-a.txt", "zz-glob-b.txt", "zz-glob-c.txt"]
+    rows = ["all matches", *names]
+    expanded = "cat " + " ".join(names)
     for position, motion in (("end", b""), ("middle", LEFT * len(".txt"))):
+        frame_start = len(session.raw)
         session.send(original + motion + b"\t")
+        opened = session.wait_until(is_menu_in_order(rows))
+        frame = session.raw[frame_start:]
+        directory_blue = b"\x1b[38;5;110m"
+        opened = (opened and directory_blue + names[1].encode() in frame
+                  and directory_blue + names[0].encode() not in frame)
+        session.send(b"\t")
         report.record("explicit-glob-expands-from-token-" + position, session,
-                      at_caret(expanded, len(expanded)))
+                      lambda screen: opened and at_caret(expanded, len(expanded))(screen))
         clear_line(session)
+
+    session.send(original + b"\t")
+    opened = session.wait_until(is_menu_in_order(rows))
+    session.send(DOWN + CTRL_ENTER_KITTY)
+    selected = session.wait_until(is_typed_with_menu("cat " + names[0]))
+    session.send(DOWN + DOWN + b"\t")
+    report.record("glob-accepts-a-subset-without-running", session,
+                  lambda screen: opened and selected and get_state(screen)
+                  and get_state(screen)[0] == "cat " + names[0] + " " + names[2])
+    clear_line(session)
 
     session.send(b"koshconf set completion.add_space_after_completed_word on; "
                  b"zzaccept() { printf 'ACCEPTED:%s\\n' \"$*\"; }; "
@@ -1273,10 +1293,24 @@ def run_completion_key_checks(session, report, directory):
     session.send(b"complete -r zzaccept; unset -f zzaccept\r")
     session.wait_until(is_line(""))
 
-    run_sibling_completion_checks(session, report, directory)
-    session.send(
-        b"koshconf set completion.add_space_after_completed_word off\r")
+    session.send(b"koshconf set completion.add_space_after_completed_word off\r")
     session.wait_until(is_line(""))
+    run_sibling_completion_checks(session, report, directory)
+    query = "./siblings/B"
+    session.send(("cat " + query).encode() + b"\x18\x06")
+    opened = session.wait_until(lambda screen: any("fuzzy file search" in line
+                                                    for line in screen.get_lines()))
+    session.send(CTRL_ENTER_KITTY)
+    first = "cat ./siblings/Bc.cpp"
+    retained = session.wait_until(lambda screen: get_state(screen) is not None
+                                  and get_state(screen)[0].startswith(first + " ")
+                                  and any("fuzzy file search" in line
+                                          for line in screen.get_lines()))
+    session.send(DOWN + b"\t")
+    report.record("file-picker-adds-two-paths-without-running", session,
+                  lambda screen: opened and retained and is_typed_without_menu(
+                      first + " ./siblings/Bd.cpp")(screen))
+    clear_line(session)
 
     run_fuzzy_path_checks(session, report, directory)
     run_streaming_fuzzy_checks(session, report, directory)
@@ -1340,6 +1374,9 @@ def run_sibling_completion_checks(session, report, directory):
                   and is_typed_with_menu(typed)(screen)
                   and any(parent + "sub/" in line and "\xa0" in line for line in
                           screen.get_lines()[screen.get_prompt_row() + 1:]))
+    session.send(CTRL_ENTER_XTERM)
+    report.record("ctrl-enter-picks-directory-and-lists-siblings", session,
+                  is_typed_with_menu("cat ./nav/sub/ ./nav/"))
     clear_line(session)
 
 
@@ -2608,6 +2645,21 @@ def run_path_preview_checks(binary, directory, report):
     try:
         session.wait_until(is_line(""))
         session.send(b"koshconf set completion.add_space_after_completed_word on\r")
+        session.wait_until(is_line(""))
+        draft = "./preview/pv-image.bin"
+        session.send(draft.encode() + b"\t")
+        opened = session.wait_until(has_typed_menu(draft, [draft]))
+        session.send(CTRL_LEFT)
+        ascended = session.wait_until(lambda screen: get_state(screen) is not None
+                                      and get_state(screen)[0] == "./preview/"
+                                      and screen.get_menu() is not None)
+        session.send(CTRL_RIGHT)
+        report.record("non-executable-command-path-menu-round-trip", session,
+                      lambda screen: opened and ascended and get_state(screen)
+                      and get_state(screen)[0] == draft)
+        session.send(ESCAPE)
+        session.wait_until(is_menu_closed)
+        session.send(CTRL_C)
         session.wait_until(is_line(""))
         session.send(open_menu)
         report.record("preview-directory-beside-selection", session,

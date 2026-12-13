@@ -110,6 +110,7 @@ struct completion_result
   bool              is_initial_insert : 1 {false};
   bool              can_search_paths : 1 {false};
   bool              is_path_completion : 1 {false};
+  ArrayList<bool>   glob_row_is_directory{heap_allocator()};
 };
 
 fn
@@ -120,8 +121,8 @@ complete(StringView                   line,
          const ArrayList<StringView> *extra_command_names            = nullptr,
          bool            should_complete_external_arguments_in_posix = false,
          completion_mode mode = completion_mode::Ghost,
-         const ArrayList<StringView> *extra_variable_names         = nullptr,
-         bool                         should_collect_preview_paths = false,
+         const ArrayList<StringView> *extra_variable_names = nullptr,
+         bool                         is_interactive_menu = false,
          completion_origin            origin = completion_origin::Other) throws
     -> completion_result;
 

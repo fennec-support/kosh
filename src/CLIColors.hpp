@@ -56,6 +56,7 @@ enum class color : u8
   BoldMagenta,
   BoldCyan,
   BoldWhite,
+  RedCurlyUnderline,
   RedCurlyYellowUnderline,
   BoldRedCurlyYellowUnderline,
 };

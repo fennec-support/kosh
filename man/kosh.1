@@ -718,6 +718,12 @@ Outside comments and here\-documents, if the cursor rests on or
 immediately after an unquoted, unescaped bracket \f[CR]( ) [ ] { }\f[R],
 the editor shows both matching brackets in black on a bright background.
 .IP \(bu 2
+\f[B]Command path highlighting\f[R] \- When a literal command path names
+a regular file without execute permission, the editor shows the path in
+red.
+It adds a curly underline on recognized terminals that support it.
+A path passed as an argument does not need execute permission.
+.IP \(bu 2
 \f[B]Kill ring, undo, and external editing\f[R] \- Kill operations push
 erased text onto a 16\-entry session kill ring, merging consecutive
 kills into a single entry.
@@ -913,6 +919,33 @@ T}
 .PP
 The native menu displays as many candidate rows as the terminal height
 allows, up to 16.
+.PP
+At command position, the native menu lists files as well as directories
+when the token contains a directory separator.
+You can navigate from an explicit path even if the file is not
+executable.
+Bare command names still complete from command sources.
+.PP
+For a matching glob such as \f[CR]src/*.cpp\f[R], \f[CR]Tab\f[R] opens
+the native menu with \f[B]all matches\f[R] first, followed by the
+individual paths.
+Select \f[B]all matches\f[R] to insert every match as a separate shell
+word.
+To choose a subset, use \f[CR]Ctrl\-Enter\f[R] on each path and
+\f[CR]Tab\f[R] on the last one.
+The shell does not run the command while you select paths.
+.PP
+After \f[CR]Ctrl\-Enter\f[R], \f[CR]Escape\f[R] closes the glob menu and
+keeps the paths already chosen.
+The original glob is no longer in the draft.
+.PP
+Outside the menu, \f[CR]Alt\-/\f[R] removes the filename component
+before the cursor, including any trailing directory separators.
+It stops at whitespace and leaves the parent prefix in place.
+For example, \f[CR]./scripts/install.ps1\f[R] becomes
+\f[CR]./scripts/\f[R].
+\f[CR]Ctrl\-Y\f[R] restores the removed text.
+The same action is available as \f[CR]M\-x unix\-filename\-rubout\f[R].
 .IP \(bu 2
 \f[B]Directory navigation and file details\f[R] \- In the native path
 menu, \f[CR]Right\f[R] and \f[CR]Ctrl\-Right\f[R] open the highlighted
@@ -985,16 +1018,19 @@ keeps the query and menu open for another selection.
 close the menu without running the line.
 \f[CR]Escape\f[R] closes the menu without running the line.
 .IP \(bu 2
-\f[B]Modified Enter\f[R] \- When \f[CR]Ctrl\-Enter\f[R] accepts a file
-path in the native menu and advances to the next argument, the new
-argument starts with the same directory.
-The menu highlights the file you just accepted.
-Use the arrow keys and \f[CR]Ctrl\-Enter\f[R] again to add another file
-from that directory.
-The terminal must report \f[CR]Ctrl\-Enter\f[R] separately from
-\f[CR]Enter\f[R] for this binding to work.
-If it sends plain \f[CR]Enter\f[R], the editor uses the current
-menu\(aqs \f[CR]Enter\f[R] behavior.
+\f[B]Modified Enter\f[R] \- In the native path menu,
+\f[CR]Ctrl\-Enter\f[R] adds the highlighted path as an argument and
+lists its siblings so you can choose another.
+This also works when
+\f[CR]completion.add_space_after_completed_word\f[R] is off.
+\f[CR]Right\f[R] enters a directory; \f[CR]Ctrl\-Enter\f[R] picks the
+directory itself.
+In fuzzy path search, \f[CR]Ctrl\-Enter\f[R] keeps the query and its
+matches.
+None of these actions runs the draft.
+The terminal must send a distinct \f[CR]Ctrl\-Enter\f[R] key; if it
+sends plain \f[CR]Enter\f[R], the usual \f[CR]Enter\f[R] binding
+applies.
 .IP \(bu 2
 \f[B]History search (\f[CB]Ctrl\-R\f[B])\f[R] \- The configured selector
 searches a snapshot of the shared history file from newest to oldest.
@@ -1331,6 +1367,12 @@ In \f[CR]slurp\f[R], \f[CR]search to open another file\f[R] and its
 editable query appear above the matches at the bottom of the screen, and
 \f[CR]Tab\f[R] or \f[CR]Enter\f[R] opens the selected file for editing.
 \f[CR]Escape\f[R] cancels the picker and restores the draft or buffer.
+.PP
+At the shell prompt, \f[CR]Ctrl\-Enter\f[R] inserts the highlighted path
+and keeps the file picker open with the same query.
+Press \f[CR]Tab\f[R] to insert the last path and close the picker, or
+\f[CR]Escape\f[R] to close it without inserting another path.
+Paths already inserted remain in the draft.
 .SS Vi command, visual, and rectangle mode keys
 .nf
 \&

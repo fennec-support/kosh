@@ -747,6 +747,7 @@ color_path_argument(usize                      word_start,
                     StringView                 word,
                     bool                       is_word_terminated,
                     bool                       should_only_include_directories,
+                    bool                       is_command_path,
                     bool                       is_leading_tilde_active,
                     ArrayList<highlight_span> &spans) throws -> bool
 {
@@ -862,6 +863,15 @@ color_path_argument(usize                      word_start,
         os::is_directory_separator(word[word.length - 1]);
 
     if (do_prefix_is_valid(word.length, is_directory_required)) {
+      if (is_command_path && is_prefix_non_directory) {
+        let const path = Path{has_tilde ? expanded_path.view() : word};
+
+        if (!path.is_executable() && path.is_regular_file()) {
+          spans.push(highlight_span{word_start, word_start + word.length,
+                                    highlight_role::non_executable_path});
+          return true;
+        }
+      }
       existing_end = word.length;
     } else if (is_prefix_non_directory) {
       spans.push(highlight_span{word_start, word_start + word.length,
@@ -1780,7 +1790,10 @@ internal::scan_highlight_range(
         if (inner.end > string_coverage_end) string_coverage_end = inner.end;
       }
 
-      if (string_coverage_end == word_end) {
+      let const is_fully_quoted = string_coverage_end == word_end;
+      if (is_fully_quoted &&
+          (!is_command_position || !os::has_directory_separator(word)))
+      {
         return false;
       }
 
@@ -1798,6 +1811,7 @@ internal::scan_highlight_range(
           ArrayList<highlight_span>{bump_allocator(HIGHLIGHT_ARENA)};
 
       if (decoded.glob_active.any()) {
+        if (is_fully_quoted) return false;
         let mapped_start = word_start;
 
         for (let const &inner : word_spans) {
@@ -1832,9 +1846,18 @@ internal::scan_highlight_range(
 
         if (!color_path_argument(0, decoded.text.view(), is_word_terminated,
                                  should_only_include_directories,
+                                 is_command_position,
                                  decoded.leading.is_tilde_active,
                                  decoded_path_spans))
           return false;
+
+        if (decoded_path_spans.count() == 1 &&
+            decoded_path_spans[0].role == highlight_role::non_executable_path)
+        {
+          do_push(word_start, word_end, highlight_role::non_executable_path);
+          return true;
+        }
+        if (is_fully_quoted) return false;
 
         /* at this point: decoded.text contains a directory separator. the
            opaque ranges cover at most the leading tilde. decoded_path_spans
@@ -2187,7 +2210,7 @@ internal::scan_highlight_range(
                  !word_has_erased_directory_separator(word) &&
                  !do_names_known_function(word))
       {
-        color_path_argument(word_start, word, is_word_terminated, false,
+        color_path_argument(word_start, word, is_word_terminated, false, true,
                             word[0] == '~', spans);
       } else {
         do_push(word_start, word_end, do_command_role(word));
@@ -2210,8 +2233,8 @@ internal::scan_highlight_range(
       } else {
         if (!word_has_erased_directory_separator(word)) {
           color_path_argument(word_start, word, is_word_terminated,
-                              highlight_command_word == "cd", word[0] == '~',
-                              spans);
+                              highlight_command_word == "cd", false,
+                              word[0] == '~', spans);
         }
       }
     }

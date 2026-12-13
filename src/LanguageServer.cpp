@@ -546,6 +546,7 @@ semantic_style(highlight_role role) wontthrow -> semantic_token_style
       {6, COMMAND | PARTIAL            },
       {6, COMMAND | SEMANTIC_UNRESOLVED},
       {2, PATH                         },
+      {2, PATH | COMMAND | INVALID     },
       {2, PATH | PARTIAL               },
       {2, PATH | INVALID               },
       {2, URL                          },

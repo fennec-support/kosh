@@ -1920,8 +1920,8 @@ complete_glob(StringView                     token,
               EvalContext                   &context,
               const utils::DecodedShellWord &decoded_word,
               filesystem_entry_filter        filter,
-              StringMap<Path>               *preview_paths = nullptr) throws
-    -> ArrayList<String>
+              StringMap<Path>               *preview_paths,
+              ArrayList<bool> &glob_row_is_directory) throws -> ArrayList<String>
 {
   let       candidates = ArrayList<String>{completion_allocator()};
   let const listing =
@@ -1977,6 +1977,22 @@ complete_glob(StringView                     token,
 
   let const kinds = resolve_symlink_entry_kinds(*listing, matched_positions);
 
+  /* A menu pick is a path, not a continuation of the pattern's shell
+     syntax. Reusing a quote from the pattern can leave a wildcard active. */
+  let menu_directory = String{completion_allocator()};
+  if (preview_paths != nullptr && !parts.directory_part.is_empty()) {
+    let const directory = decoded_word.leading.is_tilde_active ||
+                                  decoded_word.leading.is_variable_active
+                              ? listing->directory.view()
+                              : parts.directory_part;
+    if (path_candidate_needs_quoting(directory) || directory.starts_with("~"))
+      menu_directory = quote_path_candidate(directory);
+    else
+      menu_directory.append(directory);
+    if (!os::is_directory_separator(directory[directory.length - 1]))
+      menu_directory.push('/');
+  }
+
   for (usize match_position = 0; match_position < matched_positions.count();
        match_position++)
   {
@@ -1988,18 +2004,32 @@ complete_glob(StringView                     token,
 
     if (!eligible_entry.has_value()) continue;
 
-    let const raw_directory_part =
-        decoded_word.raw_directory_end > 0
-            ? token.substring_of_length(0, decoded_word.raw_directory_end)
-            : parts.directory_part;
-    let candidate = build_filesystem_candidate(
-        parts.directory_part, raw_directory_part, name,
-        eligible_entry->is_directory, token, decoded_word,
-        directory_suffix_mode::Marked, path_text_mode::ShellSyntax);
+    if (preview_paths != nullptr && candidates.is_empty()) {
+      candidates.push(String{completion_allocator()});
+      glob_row_is_directory.push(false);
+    }
 
-    if (preview_paths != nullptr)
+    let candidate = String{completion_allocator()};
+    if (preview_paths != nullptr) {
+      glob_row_is_directory.push(eligible_entry->is_directory);
+      candidate.append(menu_directory.view());
+      if (path_candidate_needs_quoting(name) ||
+          (candidate.is_empty() && name.starts_with("~")))
+        candidate += quote_path_candidate(name);
+      else
+        candidate.append(name);
       record_preview_path(*preview_paths, candidate.view(), listing->directory,
                           name);
+    } else {
+      let const raw_directory_part =
+          decoded_word.raw_directory_end > 0
+              ? token.substring_of_length(0, decoded_word.raw_directory_end)
+              : parts.directory_part;
+      candidate = build_filesystem_candidate(
+          parts.directory_part, raw_directory_part, name,
+          eligible_entry->is_directory, token, decoded_word,
+          directory_suffix_mode::Bare, path_text_mode::ShellSyntax);
+    }
     candidates.push(steal(candidate));
   }
 
@@ -2516,7 +2546,7 @@ complete(StringView                   source_line,
          bool            should_complete_external_arguments_in_posix,
          completion_mode mode,
          const ArrayList<StringView> *extra_variable_names,
-         bool                         should_collect_preview_paths,
+         bool                         is_interactive_menu,
          completion_origin            origin) throws -> completion_result
 {
   let const is_for_listing = mode == completion_mode::Listing;
@@ -2569,8 +2599,8 @@ complete(StringView                   source_line,
 
   let  candidates    = ArrayList<String>{arena};
   let  preview_paths = StringMap<Path>{arena};
-  let *paths =
-      is_for_listing && should_collect_preview_paths ? &preview_paths : nullptr;
+  let  glob_row_is_directory = ArrayList<bool>{arena};
+  let *paths = is_for_listing && is_interactive_menu ? &preview_paths : nullptr;
   let   ghost_prefix                           = String{arena};
   usize ghost_candidate_count                  = 0;
   usize source_candidate_scan_count            = 0;
@@ -2581,6 +2611,7 @@ complete(StringView                   source_line,
   let   is_tier_ranked                         = false;
   let   is_spec_candidates                     = false;
   let   is_path_completion                     = false;
+  let   has_glob_rows                          = false;
 
   let const do_has_spec_option = [&](completion_option option) -> bool {
     return (spec_option_mask & completion_option_bit(option)) != 0;
@@ -2617,29 +2648,24 @@ complete(StringView                   source_line,
     is_path_completion = true;
   } else if (is_glob_token) {
     candidates = complete_glob(token, base_directory, context, decoded_token,
-                               filesystem_filter);
+                               filesystem_filter, paths, glob_row_is_directory);
     if (!candidates.is_empty()) {
-      is_path_completion = candidates.count() == 1;
+      has_glob_rows      = paths != nullptr;
+      is_path_completion = has_glob_rows || candidates.count() == 1;
       let joined         = String{arena};
 
-      for (usize i = 0; i < candidates.count(); i++) {
-        if (i > 0) {
-          joined += ' ';
-        }
-
-        let match = candidates[i].view();
-
-        if (!match.is_empty() &&
-            os::is_directory_separator(match[match.length - 1]))
-        {
-          match = match.substring_of_length(0, match.length - 1);
-        }
-
-        joined.append(match);
+      let const first_match = has_glob_rows ? usize{1} : usize{0};
+      for (usize i = first_match; i < candidates.count(); i++) {
+        if (i != first_match) joined.push(' ');
+        joined.append(candidates[i].view());
       }
 
-      candidates.clear();
-      candidates.push(steal(joined));
+      if (has_glob_rows) {
+        candidates[0] = steal(joined);
+      } else {
+        candidates.clear();
+        candidates.push(steal(joined));
+      }
     } else if (is_command && !has_path_separator) {
       candidates =
           complete_command_names(stage_token, context, extra_command_names,
@@ -2757,7 +2783,11 @@ complete(StringView                   source_line,
                              .take()
                                                 : complete_filesystem(
                              token, base_directory, context, &decoded_token,
-                             file_name_text_mode, filesystem_filter, paths);
+                             file_name_text_mode,
+                             paths != nullptr && is_command && has_path_separator
+                                 ? filesystem_entry_filter::All
+                                 : filesystem_filter,
+                             paths);
       should_close_generated_prefix_quote = decoded_token.quote_character == 0;
       is_path_completion                  = true;
     } else if (!decoded_token.text.is_empty()) {
@@ -2784,7 +2814,7 @@ complete(StringView                   source_line,
       ghost_prefix = rebuild_shell_syntax_candidate(token, decoded_token,
                                                     ghost_prefix.view());
     longest_common_prefix = steal(ghost_prefix);
-  } else if (!candidates.is_empty()) {
+  } else if (!has_glob_rows && !candidates.is_empty()) {
     if (is_for_listing) {
       let const do_drop_repeats = [](auto &listed) throws -> void {
         usize kept_count = 0;
@@ -2982,6 +3012,7 @@ complete(StringView                   source_line,
       .is_path_completion  = is_path_completion ||
                             (is_spec_candidates &&
                              do_has_spec_option(completion_option::FileNames)),
+      .glob_row_is_directory = steal(glob_row_is_directory),
   };
 }
 

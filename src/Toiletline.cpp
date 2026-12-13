@@ -1405,7 +1405,7 @@ completion_directory_identity(const char *word, char *out, usize capacity)
 }
 
 fn
-completion_path_parent(const char *candidate) -> const char *
+completion_path_parent(const char *candidate, char *closing_quote) -> const char *
 {
   using namespace koshka;
   using namespace completion::internal;
@@ -1414,7 +1414,15 @@ completion_path_parent(const char *candidate) -> const char *
     let const allocator = completion_allocator();
     let const token     = StringView{candidate, strlen(candidate)};
     let const decoded   = utils::decode_shell_word(token, allocator);
-    let const part      = split_path_token(decoded.text.view()).directory_part;
+    *closing_quote = decoded.quote_character;
+    let       path      = decoded.text.view();
+    let const root_size = os::path_root_length(path);
+    while (path.length > root_size &&
+           os::is_directory_separator(path[path.length - 1]))
+    {
+      path = path.substring_of_length(0, path.length - 1);
+    }
+    let const part = split_path_token(path).directory_part;
     let       parent    = part.is_empty()
                               ? String{allocator, "./"}
                               : rebuild_shell_syntax_candidate(token, decoded, part);
@@ -1436,8 +1444,10 @@ CompletionSession::set_path_details(tl_completion *out) -> void
   if (result->preview_paths.count() == 0) return;
 
   detail_key_pointers.reserve(result->candidates.count());
-  for (let const &candidate : result->candidates) {
-    let const path = result->preview_paths.find(candidate.view());
+  if (out->glob_row_is_directory != nullptr) detail_key_pointers.push(nullptr);
+  for (usize i = detail_key_pointers.count(); i < result->candidates.count();
+       ++i) {
+    let const path = result->preview_paths.find(result->candidates[i].view());
     detail_key_pointers.push(path.has_value() ? path->c_str() : nullptr);
   }
   out->detail_keys = detail_key_pointers.begin();
@@ -1562,8 +1572,7 @@ CompletionSession::complete(const char    *buffer,
         is_for_listing != 0 ? koshka::completion::completion_mode::Listing
                             : koshka::completion::completion_mode::Ghost,
         nullptr,
-        is_explicit_completion &&
-            tab_selector == koshka::tab_selector_mode::Interactive,
+        is_explicit_completion && ::itl_g_completion_menu_enabled,
         origin);
     let const &completions = *result;
 
@@ -1626,6 +1635,9 @@ CompletionSession::complete(const char    *buffer,
       out->descriptions = description_pointers.begin();
     }
 
+    out->glob_row_is_directory = completions.glob_row_is_directory.is_empty()
+                                     ? nullptr
+                                     : completions.glob_row_is_directory.begin();
     if (is_explicit_completion) set_path_details(out);
 
     out->candidates =
@@ -4370,9 +4382,10 @@ exit(usize history_size_limit) -> void
 namespace {
 
 fn
-picker_path_parent(const char *text) -> const char *
+picker_path_parent(const char *text, char *closing_quote) -> const char *
 {
   using namespace koshka;
+  *closing_quote = 0;
   try {
     let const directory =
         completion::internal::split_path_token(StringView{text, strlen(text)})

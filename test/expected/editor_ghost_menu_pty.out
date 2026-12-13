@@ -100,6 +100,7 @@ bash-initial-slot-reselection-replaces-word-1 PASS
 bash-initial-slot-reselection-replaces-word-2 PASS
 explicit-glob-expands-from-token-end PASS
 explicit-glob-expands-from-token-middle PASS
+glob-accepts-a-subset-without-running PASS
 kitty-ctrl-enter-keeps-the-prompt-and-next-menu PASS
 xterm-ctrl-enter-accepts-the-next-word-without-running PASS
 ctrl-enter-leaves-the-draft-editable PASS
@@ -107,6 +108,8 @@ plain-enter-submits-the-edited-draft PASS
 ctrl-enter-seeds-the-parent-and-highlights-the-accepted-file PASS
 ctrl-enter-repeats-with-a-different-sibling-without-running PASS
 ctrl-left-highlights-the-directory-it-just-exited PASS
+ctrl-enter-picks-directory-and-lists-siblings PASS
+file-picker-adds-two-paths-without-running PASS
 first-path-tab-advertises-fuzzy-search PASS
 second-path-tab-seeds-fuzzy-search PASS
 fuzzy-path-backspace-finds-descendants-without-escaping PASS
@@ -219,6 +222,7 @@ history-preview-scrolls-by-entry PASS
 history-preview-accepts-the-complete-command PASS
 history-preview-runs-the-full-accepted-command PASS
 plain-history-query-uses-light-green PASS
+non-executable-command-path-menu-round-trip PASS
 preview-directory-beside-selection PASS
 preview-uses-menu-directory-color PASS
 preview-stats-are-gray PASS

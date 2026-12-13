@@ -42,6 +42,7 @@ make_shell_highlight_theme() wontthrow -> highlight_theme
   theme.set_style(highlight_role::unknown_command,
                   color::RedCurlyYellowUnderline);
   theme.set_style(highlight_role::existing_path, color::BrightCyan);
+  theme.set_style(highlight_role::non_executable_path, color::RedCurlyUnderline);
   theme.set_style(highlight_role::partial_path, color::Cyan);
   theme.set_style(highlight_role::invalid_path, color::RedCurlyYellowUnderline);
   theme.set_style(highlight_role::url, color::BoldWhite);
@@ -75,6 +76,8 @@ make_printed_source_highlight_theme() wontthrow -> highlight_theme
                   theme.style_for(highlight_role::resolved_command));
   theme.set_style(highlight_role::partial_command,
                   theme.style_for(highlight_role::resolved_command));
+  theme.set_style(highlight_role::non_executable_path,
+                  theme.style_for(highlight_role::existing_path));
 
   return theme;
 }
@@ -89,10 +92,37 @@ make_diagnostic_highlight_theme() wontthrow -> highlight_theme
   return theme;
 }
 
+static fn
+terminal_supports_curly_underline() wontthrow -> bool
+{
+  static const bool is_supported = [] wontthrow {
+    let const term = os::get_environment_variable("TERM");
+    if (!term.has_value()) return false;
+
+    let const name = term->view();
+    if (name == "xterm-kitty" || name == "xterm-ghostty" || name == "foot" ||
+        name == "foot-extra" || name == "wezterm")
+    {
+      return true;
+    }
+
+    /* A multiplexer need not support its outer terminal's underline style. */
+    if (name != "xterm-256color") return false;
+    let const program = os::get_environment_variable("TERM_PROGRAM");
+    return program.has_value() && program->view() == "WezTerm";
+  }();
+
+  return is_supported;
+}
+
 fn
 color_to_sv(color value, color_variant variant) wontthrow -> StringView
 {
   if (value == color::None) return "";
+  if (value == color::RedCurlyUnderline) {
+    if (terminal_supports_curly_underline()) return "\x1b[91;4:3m";
+    value = color::BrightRed;
+  }
 
   if (variant != color_variant::Basic) {
     let const is_true_color =
@@ -199,6 +229,7 @@ color_to_sv(color value, color_variant variant) wontthrow -> StringView
   case color::BoldMagenta:                 return "\x1b[1;35m";
   case color::BoldCyan:                    return "\x1b[1;36m";
   case color::BoldWhite:                   return "\x1b[1;37m";
+  case color::RedCurlyUnderline:           break;
   case color::RedCurlyYellowUnderline:     return "\x1b[91;4:3;58:5:3m";
   case color::BoldRedCurlyYellowUnderline: return "\x1b[1;91;4:3;58:5:3m";
   }
@@ -421,6 +452,7 @@ highlight_role_name(highlight_role role) wontthrow -> StringView
   case highlight_role::partial_command:   return "partial-command";
   case highlight_role::unknown_command:   return "unknown-command";
   case highlight_role::existing_path:     return "existing-path";
+  case highlight_role::non_executable_path: return "non-executable-path";
   case highlight_role::partial_path:      return "partial-path";
   case highlight_role::invalid_path:      return "invalid-path";
   case highlight_role::url:               return "url";

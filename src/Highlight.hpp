@@ -32,6 +32,7 @@ enum class highlight_role : u8
   partial_command,
   unknown_command,
   existing_path,
+  non_executable_path,
   partial_path,
   invalid_path,
   url,
