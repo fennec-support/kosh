@@ -215,7 +215,7 @@ CommandBuiltin::execute(ExecContext &ec, EvalContext &cxt) const throws
   } catch (const CommandResolutionErrorWithLocation &resolution_error) {
     if (resolution_error.command_status() == 127) {
       let const handled = utils::run_command_not_found_handler(
-          cxt, operand_args, ec.source_location());
+          cxt, operand_args, ec.source_location(), ec.handler_assignments);
 
       if (handled.has_value()) return *handled;
     }
@@ -229,6 +229,7 @@ CommandBuiltin::execute(ExecContext &ec, EvalContext &cxt) const throws
   }
 
   sub->is_called_through_command = true;
+  sub->handler_assignments       = ec.handler_assignments;
 
   return utils::execute_context(steal(*sub), cxt, execution_mode::Foreground);
 }

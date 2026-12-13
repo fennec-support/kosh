@@ -34,7 +34,12 @@ handler-restricted=ok status=1
 value=new new=temporary
  61 0d 0a 62
 after=old new=unset
-value=old new=unset
+value=old-wrapped new=
  61 0d 0a 62
+after-wrapper=old new=unset
+handler-bytes=kosh_missing_handler_direct
+handler-bytes=kosh_missing_handler_wrapped
+handler-special=kosh_missing_handler_direct
+handler-special=kosh_missing_handler_wrapped
 handler-dotglob=1
 handler-clock=preserved

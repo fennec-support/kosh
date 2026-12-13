@@ -950,6 +950,11 @@ SimpleCommand::evaluate_with_arguments(EvalContext         &cxt,
 
   let const has_prefix_assignments =
       !m_local_vars.is_empty() || !keyword_assignments.is_empty();
+  let handler_assignments =
+      ArrayList<handler_prefix_assignment>{cxt.scratch_allocator()};
+  let const retain_handler_assignments =
+      has_prefix_assignments && command_word_function == nullptr &&
+      utils::has_command_not_found_handler(cxt);
 
   let const do_is_source_evaluating_name = [&]() throws -> bool {
     let const kind = cxt.find_enabled_builtin(program_args[0].view());
@@ -1186,6 +1191,15 @@ SimpleCommand::evaluate_with_arguments(EvalContext         &cxt,
               expanded_value.clone_to(heap_allocator()));
         if (name == "IFS")
           cxt.variable_store().set_field_separators(expanded_value.view());
+
+        if (retain_handler_assignments && !is_read_field_separator &&
+            !saved_env.back().did_overlay_shell_value)
+        {
+          /* saved_env reserves all prefix slots up front, keeping names stable. */
+          handler_assignments.push(handler_prefix_assignment{
+              saved_env.back().name.view(), steal(expanded_value)
+          });
+        }
       };
 
   if (has_prefix_assignments) {
@@ -1465,17 +1479,6 @@ SimpleCommand::evaluate_with_arguments(EvalContext         &cxt,
       if (e.command_status() == 127 &&
           utils::has_command_not_found_handler(cxt))
       {
-        let assignments = String{cxt.scratch_allocator()};
-        for (let const &assignment : saved_env) {
-          if (assignment.did_overlay_shell_value) continue;
-          assignments += assignment.name.view();
-          assignments.push('=');
-          let const value =
-              os::get_environment_variable(assignment.name.view());
-          utils::append_ansi_c_quoted(assignments, value->view(), false);
-          assignments.push(' ');
-        }
-
         let saved_input = Maybe<os::saved_descriptor>{};
 
         if (redirect_in_fd) {
@@ -1488,7 +1491,7 @@ SimpleCommand::evaluate_with_arguments(EvalContext         &cxt,
         };
 
         let const handled = utils::run_command_not_found_handler(
-            cxt, program_args, source_location(), assignments.view());
+            cxt, program_args, source_location(), &handler_assignments);
 
         if (handled.has_value()) {
           return ExecContext::make_from_unresolved(source_location(), *handled,
@@ -1520,6 +1523,9 @@ SimpleCommand::evaluate_with_arguments(EvalContext         &cxt,
 
     return resolution_failure_status;
   }
+
+  if (!handler_assignments.is_empty())
+    ec.handler_assignments = &handler_assignments;
 
   ec.has_stripped_array_operands = !m_array_args.is_empty();
 

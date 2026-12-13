@@ -92,18 +92,27 @@ value=old
 printf -v argument "a\r\nb"
 value=new new_value=temporary kosh_missing_handler_command "$argument"
 printf "after=%s new=%s\n" "$value" "${new_value-unset}"
-command kosh_missing_handler_command "$argument"
+value+=-wrapped new_value= command kosh_missing_handler_command "$argument"
+printf "after-wrapper=%s new=%s\n" "$value" "${new_value-unset}"
+command_not_found_handle() {
+  if [[ $new_value == "$bytes" ]]; then echo "handler-bytes=$1"; fi
+}
+printf -v bytes "\377\r\n"
+new_value=$bytes kosh_missing_handler_direct
+new_value=$bytes builtin command command kosh_missing_handler_wrapped
 '
 KOSH_WELCOME= KOSH_FAREWELL= "$BIN" --no-init-files --mood bash -i \
   -c "$handler_source" 2> "$directory/error"
 
 handler_source='
-command_not_found_handle() { :; }
+command_not_found_handle() {
+  shopt -q dotglob && (( SECONDS >= 1000000 )) && echo "handler-special=$1"
+}
 shopt -u dotglob
-GLOBIGNORE=x kosh_missing_handler_command
-shopt -q dotglob; printf "handler-dotglob=%s\n" "$?"
 SECONDS=0
-SECONDS=1000000 kosh_missing_handler_command
+GLOBIGNORE=x SECONDS=1000000 kosh_missing_handler_direct
+GLOBIGNORE=x SECONDS=1000000 command kosh_missing_handler_wrapped
+shopt -q dotglob; printf "handler-dotglob=%s\n" "$?"
 if (( SECONDS < 100 )); then echo handler-clock=preserved; fi
 '
 KOSH_WELCOME= KOSH_FAREWELL= "$BIN" --no-init-files --mood bash -i \

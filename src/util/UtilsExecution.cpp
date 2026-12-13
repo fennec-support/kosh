@@ -63,10 +63,11 @@ has_command_not_found_handler(const EvalContext &cxt) throws -> bool
 }
 
 fn
-run_command_not_found_handler(EvalContext             &cxt,
-                              const ArrayList<String> &arguments,
-                              const SourceLocation    &location,
-                              StringView               assignments) throws
+run_command_not_found_handler(
+    EvalContext                                &cxt,
+    const ArrayList<String>                    &arguments,
+    const SourceLocation                       &location,
+    const ArrayList<handler_prefix_assignment> *assignments) throws
     -> Maybe<i32>
 {
   if (arguments.is_empty() ||
@@ -77,7 +78,14 @@ run_command_not_found_handler(EvalContext             &cxt,
   }
 
   let source = String{cxt.scratch_allocator(), "("};
-  source += assignments;
+  if (assignments != nullptr) {
+    for (let const &assignment : *assignments) {
+      source += assignment.name;
+      source.push('=');
+      append_ansi_c_quoted(source, assignment.value.view(), false);
+      source.push(' ');
+    }
+  }
 
   append_shell_quoted_arg(source, "command_not_found_handle", true);
   for (let const &argument : arguments) {

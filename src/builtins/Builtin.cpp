@@ -201,6 +201,8 @@ BuiltinBuiltin::execute(ExecContext &ec, EvalContext &cxt) const throws
       ec.source_location(), ResolvedCommand::from_builtin(*target),
       steal(forwarded), steal(forwarded_locations));
 
+  sub.handler_assignments = ec.handler_assignments;
+
   return execute_builtin(steal(sub), cxt);
 }
 

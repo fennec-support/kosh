@@ -231,10 +231,11 @@ set_foreground_program_title(const ArrayList<String> &arguments,
 fn
 has_command_not_found_handler(const EvalContext &cxt) throws -> bool;
 fn
-run_command_not_found_handler(EvalContext             &cxt,
-                              const ArrayList<String> &arguments,
-                              const SourceLocation    &location,
-                              StringView               assignments = {}) throws
+run_command_not_found_handler(
+    EvalContext                                &cxt,
+    const ArrayList<String>                    &arguments,
+    const SourceLocation                       &location,
+    const ArrayList<handler_prefix_assignment> *assignments) throws
     -> Maybe<i32>;
 
 fn

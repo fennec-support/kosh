@@ -39,6 +39,12 @@ struct nonstandard_descriptor
   bool           should_take_stage_stream{false};
 };
 
+struct handler_prefix_assignment
+{
+  StringView name;
+  String     value;
+};
+
 class ExecContext
 {
 public:
@@ -92,6 +98,9 @@ public:
 
   bool has_stripped_array_operands{false};
   bool is_called_through_command{false};
+
+  /* Borrowed from the enclosing simple command across builtin wrappers. */
+  const ArrayList<handler_prefix_assignment> *handler_assignments{nullptr};
 
   pure fn
   is_builtin() const wontthrow -> bool;
