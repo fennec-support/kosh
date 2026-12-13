@@ -205,6 +205,12 @@
       fi
     done
 
+    if [ -n "$IS_DRY_RUN" ]
+    then
+      printf '%s' 'elevated privileges'
+      return 0
+    fi
+
     fail "cannot write to $1, and neither sudo nor doas is installed. Rerun as its owner or pass --install-path"
   }
 
