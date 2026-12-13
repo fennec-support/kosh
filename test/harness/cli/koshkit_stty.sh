@@ -2,9 +2,6 @@ unset KOSH_FLAGS
 . "invoke-capture"
 
 BIN=$(CDPATH= cd -- "$(dirname -- "$BIN")" && pwd)/$(basename -- "$BIN")
-d=$(mktemp -d)
-d=$(cd "$d" && pwd -P)
-trap 'test -n "$d" && "$BIN_DIR/invoke-koshkit" rm -r "$d"' EXIT
 
 command_text="exec \"$BIN\" -c 'before=\$(koshkit stty -g) || exit
 echo

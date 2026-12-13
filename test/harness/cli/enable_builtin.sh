@@ -2,7 +2,7 @@ unset KOSH_FLAGS KOSHCONF
 # enable removes a builtin from command lookup until it is enabled again,
 # toggles a bundled utility in a mood where it is otherwise unreachable, and
 # lists the disabled commands. Changes in a subshell do not reach its parent.
-work=$(mktemp -d)
+work=$(mktemp -d) || exit 1
 trap 'cd / && [ -n "$work" ] && "$BIN_DIR/invoke-koshkit" rm -rf -- "$work"' EXIT
 mkdir "$work/bin"
 if [ "${OS-}" = Windows_NT ]; then

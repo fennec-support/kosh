@@ -3,7 +3,7 @@
 # does not complete ssh hosts. HOME is pointed at a temp config and the prefixes
 # are chosen so the /etc/hosts list (which varies per machine) never joins the
 # stable candidates.
-dir=$(mktemp -d)
+dir=$(mktemp -d) || exit 1
 trap 'rm -rf "$dir"' EXIT
 mkdir -p "$dir/.ssh"
 cat > "$dir/.ssh/config" <<'CFG'
