@@ -68,12 +68,7 @@ split_output_name(StringView            prefix,
 
   let const total_length = widened_count + suffix_length;
 
-  for (usize position = widened_count; position < total_length; position++)
-    suffix[position] = 'a';
-
-  for (usize position = total_length; position > widened_count && index != 0;
-       position--)
-  {
+  for (usize position = total_length; position > widened_count; position--) {
     suffix[position - 1] = static_cast<char>('a' + index % 26);
     index /= 26;
   }

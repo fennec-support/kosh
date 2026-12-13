@@ -2081,8 +2081,7 @@ report_soft_koshkit_error(const ExecContext &ec,
                           EvalContext       &cxt,
                           StringView         message) throws -> void
 {
-  show_soft_koshkit_error(ec, cxt, ec.source_location(),
-                          make_koshkit_report_text(ec, cxt, message));
+  report_soft_koshkit_error(ec, cxt, ec.source_location(), message);
 }
 
 cold noinline fn

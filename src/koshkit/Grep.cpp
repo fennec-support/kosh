@@ -916,7 +916,7 @@ public:
     m_is_ascii_pattern = is_ascii_pattern(pattern);
     m_should_use_literal_search =
         (m_options.is_fixed || is_literal_search_pattern(pattern)) &&
-        (!m_options.should_ignore_case || is_ascii_pattern(pattern));
+        (!m_options.should_ignore_case || m_is_ascii_pattern);
     prepare_fast_matcher();
     prepare_repeated_class_path();
     prepare_regex_prefix();
