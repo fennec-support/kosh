@@ -204,8 +204,7 @@ def draw_keycaps(base_rgba, active_keys, font, scale=1):
         running_w += add_w
     pills.reverse()
 
-    total_w = sum(p[1] for p in pills) + gap * (len(pills) - 1)
-    cur_x = w - margin_r - total_w
+    cur_x = w - margin_r - running_w
 
     for label, pw, ph, tw, th, bx, by, alpha_f, is_newest in pills:
         y0 = h - margin_b - ph
