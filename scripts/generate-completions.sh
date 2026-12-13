@@ -21,13 +21,6 @@ file=$2
 begin_marker='# BEGIN GENERATED KOSHKIT FLAGS'
 end_marker='# END GENERATED KOSHKIT FLAGS'
 
-if ! grep -q -x -F "$begin_marker" "$file" ||
-    ! grep -q -x -F "$end_marker" "$file"
-then
-    echo "$0: '$file' has no generated block" >&2
-    exit 1
-fi
-
 listing=$("$kosh" -c 'koshkit --list-flags')
 
 generate_block()
@@ -71,7 +64,17 @@ block=$(generate_block)
 export block
 
 awk -v begin_marker="$begin_marker" -v end_marker="$end_marker" '
-    $0 == begin_marker { print; print ENVIRON["block"]; is_skipping = 1; next }
-    $0 == end_marker { is_skipping = 0 }
-    !is_skipping { print }
-' "$file"
+    $0 == begin_marker {
+        if (state != 0) exit 1
+        print; print ENVIRON["block"]; state = 1; next
+    }
+    $0 == end_marker {
+        if (state != 1) exit 1
+        state = 2
+    }
+    state != 1 { print }
+    END { if (state != 2) exit 1 }
+' "$file" || {
+    echo "$0: cannot rebuild the generated block in '$file'" >&2
+    exit 1
+}
