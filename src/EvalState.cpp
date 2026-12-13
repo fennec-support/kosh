@@ -3168,9 +3168,10 @@ EvalContext::set_child_source_origin(
   append_subshell_bootstrap_u32(frames,
                                 static_cast<u32>(source_frames.count()));
 
+  usize frame_limit = 0;
+
   for (usize call_index = 0; call_index < call_frames.count(); call_index++) {
-    let const &call_frame  = call_frames[call_index];
-    usize      frame_limit = 0;
+    let const &call_frame = call_frames[call_index];
 
     while (frame_limit < source_frames.count() &&
            source_frames[frame_limit].function_call_depth <= call_index)
