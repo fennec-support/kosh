@@ -30,6 +30,7 @@
 */
 
 #include "tre.h"
+#include "span.h"
 
 #include <assert.h>
 #include <ctype.h>
@@ -2654,3 +2655,22 @@ void regfree(regex_t *preg)
   if (tnfa->minimal_tags) xfree(tnfa->minimal_tags);
   xfree(tnfa);
 }
+
+#ifdef KOSH_SEPARATE_SPAN_REGEX
+void *kosh_compile_span_regex(const char *pattern, int extended, int ignore_case)
+{
+  regex_t *preg = xmalloc(sizeof(*preg));
+  if (!preg) return NULL;
+  if (regcomp(preg, pattern, (extended ? REG_EXTENDED : 0) |
+                             (ignore_case ? REG_ICASE : 0)) == 0)
+    return preg;
+  xfree(preg);
+  return NULL;
+}
+
+void kosh_free_span_regex(void *preg)
+{
+  regfree(preg);
+  xfree(preg);
+}
+#endif

@@ -1002,17 +1002,19 @@ public:
   }
 
   fn
-  find_span(StringView value,
-            usize      from,
-            usize     &out_start,
-            usize     &out_end,
-            bool       is_truncated_end = false) throws -> bool
+  find_span(StringView   value,
+            usize        from,
+            usize       &out_start,
+            usize       &out_end,
+            Maybe<usize> maximum_end = None) throws -> bool
   {
     if (m_should_use_literal_search) {
       let const needle = m_options.should_ignore_case
                              ? StringView{m_folded_pattern.view()}
                              : m_options.pattern;
 
+      /* A fixed match has no shorter alternative at the same start. */
+      if (maximum_end.has_value()) return false;
       if (from > value.length || needle.length > value.length - from) {
         return false;
       }
@@ -1052,17 +1054,27 @@ public:
       return false;
     }
 
-    let      &selected = m_utf8_regex.has_value() &&
+    if (m_options.should_match_word && !m_options.is_whole_line) {
+      let &selected = m_utf8_regex.has_value() ? *m_utf8_regex : *m_regex;
+      let const span = os::find_regex_span(*selected.get(), value, from,
+                                           maximum_end.value_or(value.length));
+      if (!span.has_value()) return false;
+
+      out_start = static_cast<usize>(span->start);
+      out_end   = static_cast<usize>(span->end);
+      return true;
+    }
+
+    let &selected = m_utf8_regex.has_value() &&
                             (!m_is_ascii_pattern || !is_ascii_line(value))
-                             ? *m_utf8_regex
-                             : *m_regex;
-    let const report   = os::execute_regex(
+                        ? *m_utf8_regex
+                        : *m_regex;
+    let const report = os::execute_regex(
         *selected.get(),
         os::regex_execution_options{
             value.substring(from), heap_allocator(),
             from == 0 ? os::regex_start_position::Beginning
-                        : os::regex_start_position::NotBeginning,
-            is_truncated_end});
+                      : os::regex_start_position::NotBeginning});
 
     if (report.result != os::regex_match_result::Matched) return false;
 
@@ -1077,10 +1089,11 @@ private:
   compile_regex_into(Maybe<CompiledRegex> &target,
                      os::case_sensitivity  sensitivity) throws -> bool
   {
-    let const compiled =
-        m_options.is_extended
-            ? os::compile_regex(m_options.pattern, sensitivity)
-            : os::compile_basic_regex(m_options.pattern, sensitivity);
+    let const pattern  = m_options.pattern;
+    let const compiled = m_options.should_match_word && !m_options.is_whole_line
+        ? os::compile_word_regex(pattern, sensitivity, m_options.is_extended)
+        : m_options.is_extended ? os::compile_regex(pattern, sensitivity)
+                                : os::compile_basic_regex(pattern, sensitivity);
 
     if (!compiled.has_value()) return false;
 
@@ -1808,8 +1821,7 @@ private:
           usize shorter_start = 0;
 
           if (end == start ||
-              !matcher.find_span(value.substring_of_length(0, end - 1), start,
-                                 shorter_start, end, true) ||
+              !matcher.find_span(value, start, shorter_start, end, end - 1) ||
               shorter_start != start)
           {
             break;

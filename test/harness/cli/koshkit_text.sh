@@ -656,6 +656,32 @@ printf 'foo bar\n' | "$BIN" -c "koshkit grep -wo -e foo -e 'foo b'"
 printf 'a b\n' | "$BIN" -c "koshkit grep -wE 'a |a\$'"
 echo "status $?"
 
+echo "--- grep -w assertions see both neighbors on a retry ---"
+case "$("$BIN" --version)" in
+  *'Android bionic'*)
+    # Bionic's POSIX regex uses BSD word anchors rather than GNU \b and \B.
+    "$BIN" -c '
+      for suffix in "[[:>:]]" ""; do
+        printf "a. b\n" | koshkit grep -Ewo "a\. |a\.$suffix|never\$"
+        echo "right status $?"
+        printf "x.. y\n" | koshkit grep -Ewo "x\.\. |$suffix\.|never\$"
+        echo "left status $?"
+      done
+      printf "uncatalogued\ncat!\n" | koshkit grep -Ewo "[[:<:]]cat[[:>:]]"' ;;
+  *)
+    "$BIN" -c '
+      for assertion in "\b" "\B"; do
+        printf "a. b\n" | koshkit grep -Ewo "a\. |a\.$assertion|never\$"
+        echo "right status $?"
+        printf "x.. y\n" | koshkit grep -Ewo "x\.\. |$assertion\.|never\$"
+        echo "left status $?"
+      done
+      printf "uncatalogued\ncat!\n" | koshkit grep -Ewo "\<cat\>"' ;;
+esac
+printf '\0!\n' | "$BIN" -c "koshkit grep -acw '[[:space:]]'"
+printf 'a! \200x\n' | LC_ALL=C "$BIN" -c "koshkit grep -Ewo 'a! .|a! '"
+echo "byte retry status $?"
+
 echo "--- grep -B allocates for the lines it holds ---"
 printf 'a\nb\n' | "$BIN" -c 'koshkit grep -B 9000000000000 b'
 

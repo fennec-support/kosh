@@ -30,6 +30,7 @@
 */
 
 #include "tre.h"
+#include "span.h"
 
 #include <assert.h>
 #include <limits.h>
@@ -48,38 +49,46 @@ static void tre_fill_pmatch(size_t nmatch, regmatch_t pmatch[], int cflags,
  from tre-match-utils.h
 ***********************************************************************/
 
+/* For a length-delimited subject, zero is an input character, not EOF. */
+static int tre_read_char(tre_char_t *wc, const char *p, const char *end)
+{
+  if (end && p == end) {
+    *wc = 0;
+    return 0;
+  }
+  int n = tre_mbrtowc(wc, p, end ? (size_t) (end - p) : MB_LEN_MAX, NULL);
+  return n == 0 && end ? 1 : n;
+}
+
 #define GET_NEXT_WCHAR()                                                       \
   do {                                                                         \
     prev_c = next_c;                                                           \
     pos += pos_add_next;                                                       \
-    if ((pos_add_next = tre_mbrtowc(&next_c, str_byte, MB_LEN_MAX, NULL)) <=   \
-        0)                                                                     \
-    {                                                                          \
-      if (pos_add_next < 0) {                                                  \
-        ret = REG_NOMATCH;                                                     \
-        goto error_exit;                                                       \
-      } else                                                                   \
-        pos_add_next++;                                                        \
+    pos_add_next = tre_read_char(&next_c, str_byte, string_end);               \
+    if (pos_add_next < 0) {                                                    \
+      ret = REG_NOMATCH;                                                       \
+      goto error_exit;                                                         \
     }                                                                          \
     str_byte += pos_add_next;                                                  \
   } while (0)
 
+#define AT_END() (pos_add_next == 0)
 #define IS_WORD_CHAR(c) ((c) == L'_' || tre_isalnum(c))
 
 #define CHECK_ASSERTIONS(assertions)                                           \
   (((assertions & ASSERT_AT_BOL) && (pos > 0 || reg_notbol) &&                 \
     (prev_c != L'\n' || !reg_newline)) ||                                      \
-   ((assertions & ASSERT_AT_EOL) && (next_c != L'\0' || reg_noteol) &&         \
+   ((assertions & ASSERT_AT_EOL) && (!AT_END() || reg_noteol) &&               \
     (next_c != L'\n' || !reg_newline)) ||                                      \
    ((assertions & ASSERT_AT_BOW) &&                                            \
     (IS_WORD_CHAR(prev_c) || !IS_WORD_CHAR(next_c))) ||                        \
    ((assertions & ASSERT_AT_EOW) &&                                            \
     (!IS_WORD_CHAR(prev_c) || IS_WORD_CHAR(next_c))) ||                        \
    ((assertions & ASSERT_AT_WB) &&                                             \
-    (pos != 0 && next_c != L'\0' &&                                            \
+    (pos != 0 && !AT_END() &&                                                  \
      IS_WORD_CHAR(prev_c) == IS_WORD_CHAR(next_c))) ||                         \
    ((assertions & ASSERT_AT_WB_NEG) &&                                         \
-    (pos == 0 || next_c == L'\0' ||                                            \
+    (pos == 0 || AT_END() ||                                                   \
      IS_WORD_CHAR(prev_c) != IS_WORD_CHAR(next_c))))
 
 #define CHECK_CHAR_CLASSES(trans_i, tnfa, eflags)                              \
@@ -156,14 +165,16 @@ typedef struct
 } tre_reach_pos_t;
 
 static reg_errcode_t tre_tnfa_run_parallel(const tre_tnfa_t *tnfa,
-                                           const void *string,
+                                           const char *string,
+                                           const char *string_end, regoff_t start,
+                                           regoff_t stop, tre_char_t before,
                                            regoff_t *match_tags, int eflags,
                                            regoff_t *match_end_ofs)
 {
   /* State variables required by GET_NEXT_WCHAR. */
-  tre_char_t prev_c = 0, next_c = 0;
-  const char *str_byte = string;
-  regoff_t pos = -1;
+  tre_char_t prev_c = 0, next_c = before;
+  const char *str_byte = string + start;
+  regoff_t pos = start - 1;
   regoff_t pos_add_next = 1;
 #ifdef TRE_MBSTATE
   mbstate_t mbstate;
@@ -261,7 +272,6 @@ static reg_errcode_t tre_tnfa_run_parallel(const tre_tnfa_t *tnfa,
     reach_pos[i].pos = -1;
 
   GET_NEXT_WCHAR();
-  pos = 0;
 
   reach_next_i = reach_next;
   while (1) {
@@ -270,9 +280,10 @@ static reg_errcode_t tre_tnfa_run_parallel(const tre_tnfa_t *tnfa,
       /* With no active state, a position whose byte cannot start a match
          adds nothing. */
       if (reach_next_i == reach_next && tnfa->firstpos_chars) {
-        while (next_c &&
+        while (!AT_END() &&
                !tnfa->firstpos_chars[((const unsigned char *) string)[pos]])
         {
+          if (pos_add_next > stop - pos) break;
           GET_NEXT_WCHAR();
         }
       }
@@ -312,8 +323,8 @@ static reg_errcode_t tre_tnfa_run_parallel(const tre_tnfa_t *tnfa,
         break;
     }
 
-    /* Check for end of string. */
-    if (!next_c) break;
+    /* Assertions see next_c even when it cannot be consumed. */
+    if (AT_END() || pos_add_next > stop - pos) break;
 
     GET_NEXT_WCHAR();
 
@@ -565,17 +576,16 @@ typedef struct tre_backtrack_struct
    from the capture's, so retain the last character from the subject. */
 static regoff_t tre_match_icase_backref(const char *group,
                                         regoff_t group_byte_count,
-                                        const char *subject, tre_char_t *last_c)
+                                        const char *subject, const char *end,
+                                        tre_char_t *last_c)
 {
   const char *group_end = group + group_byte_count;
   const char *cursor = subject;
 
   do {
     tre_char_t group_c, subject_c;
-    int group_char_byte_count =
-        tre_mbrtowc(&group_c, group, (size_t) (group_end - group), NULL);
-    int subject_char_byte_count =
-        tre_mbrtowc(&subject_c, cursor, MB_LEN_MAX, NULL);
+    int group_char_byte_count = tre_read_char(&group_c, group, group_end);
+    int subject_char_byte_count = tre_read_char(&subject_c, cursor, end);
     if (group_char_byte_count <= 0 || subject_char_byte_count <= 0) return -1;
     if (group_c != subject_c && tre_tolower(group_c) != subject_c &&
         tre_toupper(group_c) != subject_c)
@@ -589,13 +599,15 @@ static regoff_t tre_match_icase_backref(const char *group,
 }
 
 static reg_errcode_t tre_tnfa_run_backtrack(const tre_tnfa_t *tnfa,
-                                            const void *string,
+                                            const char *string,
+                                            const char *string_end, regoff_t start,
+                                            regoff_t stop, tre_char_t before,
                                             regoff_t *match_tags, int eflags,
                                             regoff_t *match_end_ofs)
 {
   /* State variables required by GET_NEXT_WCHAR. */
-  tre_char_t prev_c = 0, next_c = 0;
-  const char *str_byte = string;
+  tre_char_t prev_c = 0, next_c = before;
+  const char *str_byte = string + start;
   regoff_t pos = 0;
   regoff_t pos_add_next = 1;
 #ifdef TRE_MBSTATE
@@ -610,7 +622,7 @@ static reg_errcode_t tre_tnfa_run_backtrack(const tre_tnfa_t *tnfa,
      started from. */
   int next_c_start;
   const char *str_byte_start;
-  regoff_t pos_start = -1;
+  regoff_t pos_start = start - 1;
 #ifdef TRE_MBSTATE
   mbstate_t mbstate_start;
 #endif /* TRE_MBSTATE */
@@ -677,9 +689,10 @@ retry: {
   GET_NEXT_WCHAR();
   /* A match cannot start at a byte outside firstpos_chars. */
   if (tnfa->firstpos_chars) {
-    while (next_c &&
+    while (!AT_END() &&
            !tnfa->firstpos_chars[((const unsigned char *) string)[pos]])
     {
+      if (pos_add_next > stop - pos) break;
       GET_NEXT_WCHAR();
     }
   }
@@ -771,8 +784,8 @@ retry: {
         tre_char_t last_c;
         regoff_t len = tre_match_icase_backref(group, eo - so,
                                                (const char *) string + pos,
-                                               &last_c);
-        if (len < 0) goto backtrack;
+                                               string_end, &last_c);
+        if (len < 0 || len > stop - pos) goto backtrack;
         pos += len;
         str_byte = (const char *) string + pos;
         next_c = last_c;
@@ -780,7 +793,9 @@ retry: {
         GET_NEXT_WCHAR();
       } else {
         regoff_t len = eo - so;
-        if (strncmp(group, (const char *) string + pos, (size_t) len) != 0)
+        if (len > stop - pos || (string_end
+            ? memcmp(group, string + pos, (size_t) len)
+            : strncmp(group, string + pos, (size_t) len)) != 0)
           goto backtrack;
         regoff_t end = pos + len;
         do {
@@ -790,7 +805,7 @@ retry: {
       states_seen[trans_i->state_id] = empty_br_match ? (int) pos + 1 : 0;
     } else {
       /* Check for end of string. */
-      if (next_c == L'\0') goto backtrack;
+      if (AT_END() || pos_add_next > stop - pos) goto backtrack;
 
       /* Read the next character. */
       GET_NEXT_WCHAR();
@@ -847,7 +862,7 @@ backtrack:
       } else if (match_eo < 0) {
         /* Try starting from a later position in the input string. */
         /* Check for end of string at the start of this attempt. */
-        if (next_c_start == L'\0') {
+        if (str_byte_start == string + pos_start || str_byte_start - string > stop) {
           break;
         }
         next_c = next_c_start;
@@ -940,8 +955,10 @@ static void tre_fill_pmatch(size_t nmatch, regmatch_t pmatch[], int cflags,
   Wrapper functions for POSIX compatible regexp matching.
 */
 
-int regexec(const regex_t *restrict preg, const char *restrict string,
-            size_t nmatch, regmatch_t pmatch[restrict], int eflags)
+static int tre_regexec(const regex_t *preg, const char *string,
+                       const char *string_end, regoff_t start, regoff_t stop,
+                       tre_char_t before, size_t nmatch,
+                       regmatch_t pmatch[], int eflags)
 {
   tre_tnfa_t *tnfa = (void *) preg->TRE_REGEX_T_FIELD;
   reg_errcode_t status;
@@ -955,14 +972,50 @@ int regexec(const regex_t *restrict preg, const char *restrict string,
   /* Dispatch to the appropriate matcher. */
   if (tnfa->have_backrefs) {
     /* The regex has back references, use the backtracking matcher. */
-    status = tre_tnfa_run_backtrack(tnfa, string, tags, eflags, &eo);
+    status = tre_tnfa_run_backtrack(tnfa, string, string_end, start, stop,
+                                    before, tags, eflags, &eo);
   } else {
     /* Exact matching, no back references, use the parallel matcher. */
-    status = tre_tnfa_run_parallel(tnfa, string, tags, eflags, &eo);
+    status = tre_tnfa_run_parallel(tnfa, string, string_end, start, stop,
+                                   before, tags, eflags, &eo);
   }
 
   if (status == REG_OK) /* A match was found, so fill the submatch registers. */
     tre_fill_pmatch(nmatch, pmatch, tnfa->cflags, tnfa, tags, eo);
   if (tags) xfree(tags);
+  return status;
+}
+
+int regexec(const regex_t *restrict preg, const char *restrict string,
+            size_t nmatch, regmatch_t pmatch[restrict], int eflags)
+{
+  return tre_regexec(preg, string, NULL, 0, PTRDIFF_MAX, 0, nmatch, pmatch,
+                     eflags);
+}
+
+/* A search window limits consumption, not the input visible to assertions. */
+int kosh_regexec_span(const void *preg, const char *string, size_t length,
+                      ptrdiff_t *startp, ptrdiff_t *endp)
+{
+  regoff_t start = *startp, stop = *endp;
+  regmatch_t span;
+  tre_char_t before = 0;
+  if (start > 0) {
+    regoff_t previous = start - 1;
+    while (previous > 0 && start - previous < MB_LEN_MAX &&
+           ((unsigned char) string[previous] & 0xc0) == 0x80)
+      previous--;
+    int width = tre_read_char(&before, string + previous, string + length);
+    if (width > start - previous) start = previous + width;
+    else if (width != start - previous)
+      before = (unsigned char) string[start - 1];
+  }
+  if (start > stop) return REG_NOMATCH;
+  int status = tre_regexec(preg, string, string + length, start, stop, before,
+                           1, &span, 0);
+  if (status == REG_OK) {
+    *startp = span.rm_so;
+    *endp = span.rm_eo;
+  }
   return status;
 }

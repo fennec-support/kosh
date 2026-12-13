@@ -1986,6 +1986,11 @@ struct regex_span
 struct compiled_regex
 {
   regex_t re{};
+#if defined KOSH_SEPARATE_SPAN_REGEX
+  void *span_regex{nullptr};
+#elif (K_PLATFORM_IS K_ANDROID) && !defined KOSH_VENDORED_REGEX
+  Maybe<regex_t> followed_by_character;
+#endif
 };
 
 enum class regex_match_result : u8
@@ -2006,7 +2011,6 @@ struct regex_execution_options
   StringView           subject{};
   Allocator            scratch;
   regex_start_position start_position{regex_start_position::Beginning};
-  bool                 is_truncated_end{false};
 };
 
 struct RegexExecutionReport
@@ -2027,6 +2031,18 @@ fn
 compile_basic_regex(StringView       pattern,
                     case_sensitivity sensitivity) throws
     -> Maybe<compiled_regex>;
+
+fn
+compile_word_regex(StringView       pattern,
+                   case_sensitivity sensitivity,
+                   bool             is_extended) throws -> Maybe<compiled_regex>;
+
+/* A shorter maximum end requests an alternative at the same start. */
+fn
+find_regex_span(compiled_regex &compiled,
+                StringView      subject,
+                usize           start,
+                usize           maximum_end) throws -> Maybe<regex_span>;
 
 fn
 execute_regex(compiled_regex                &compiled,

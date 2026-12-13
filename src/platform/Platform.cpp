@@ -121,7 +121,9 @@ get_environment_epoch() wontthrow -> u64
 #endif
 #endif
 
-#if defined KOSH_VENDORED_REGEX
+#if defined KOSH_VENDORED_REGEX || defined KOSH_SEPARATE_SPAN_REGEX
+#include "../../vendor/regex/span.h"
+
 struct alignas(max_align_t) regex_allocation_header
 {
   size_t allocation_length;
@@ -1185,6 +1187,143 @@ compile_basic_regex(StringView       pattern,
   return compiled;
 }
 
+#if !defined REG_STARTEND
+static fn
+terminated_regex_subject(StringView subject, Allocator allocator) throws
+    -> String
+{
+  let text = String{allocator};
+  text.reserve(subject.length);
+  while (let const nul = subject.find_character('\0')) {
+    text.append(subject.substring_of_length(0, *nul));
+    text.push('\n');
+    subject = subject.substring(*nul + 1);
+  }
+  text.append(subject);
+  return text;
+}
+#endif
+
+fn
+compile_word_regex(StringView       pattern,
+                   case_sensitivity sensitivity,
+                   bool             is_extended) throws -> Maybe<compiled_regex>
+{
+#if defined KOSH_SEPARATE_SPAN_REGEX
+  if (is_regex_expansion_too_large(pattern, is_extended)) return None;
+  let const text = is_extended ? String{heap_allocator(), pattern}
+                               : without_repeated_basic_stars(pattern);
+  compiled_regex compiled{};
+  compiled.span_regex = kosh_compile_span_regex(
+      text.c_str(), is_extended, sensitivity == case_sensitivity::Insensitive);
+  if (compiled.span_regex == nullptr) return None;
+  return compiled;
+#else
+  let compiled = is_extended ? compile_regex(pattern, sensitivity)
+                             : compile_basic_regex(pattern, sensitivity);
+#if (K_PLATFORM_IS K_ANDROID) && !defined KOSH_VENDORED_REGEX
+  if (!compiled.has_value()) return None;
+  /* The final capture records the start of the following character. Bionic's
+     POSIX ERE has no backreferences; a BRE has them, so add its capture after
+     the original groups. A terminal BRE $ only matches at the real end, where
+     no retry is needed. */
+  let text = String{heap_allocator()};
+  if (is_extended) {
+    text += '(';
+    text += pattern;
+    text += ")(.)";
+  } else {
+    text = without_repeated_basic_stars(pattern);
+    text += "\\(.\\)";
+  }
+  regex_t followed{};
+  int flags = is_extended ? REG_EXTENDED : 0;
+  if (sensitivity == case_sensitivity::Insensitive) flags |= REG_ICASE;
+  if (regcomp(&followed, text.c_str(), flags) != 0) {
+    free_regex(*compiled);
+    return None;
+  }
+  compiled->followed_by_character = followed;
+#endif
+  return compiled;
+#endif
+}
+
+fn
+find_regex_span(compiled_regex &compiled,
+                StringView      subject,
+                usize           start,
+                usize           maximum_end) throws -> Maybe<regex_span>
+{
+  let const data = subject.is_empty() ? "" : subject.data;
+#if defined KOSH_VENDORED_REGEX || defined KOSH_SEPARATE_SPAN_REGEX
+  ptrdiff_t first = static_cast<ptrdiff_t>(start);
+  ptrdiff_t last  = static_cast<ptrdiff_t>(maximum_end);
+#if defined KOSH_SEPARATE_SPAN_REGEX
+  let const regex = compiled.span_regex;
+#else
+  let const regex = &compiled.re;
+#endif
+  if (kosh_regexec_span(regex, data, subject.length, &first, &last) != 0)
+    return None;
+  return regex_span{first, last};
+#elif K_PLATFORM_IS K_ANDROID
+  let const is_retry = maximum_end < subject.length;
+  /* On a retry match one extra character. It supplies the real right-hand
+     context without letting the original expression consume past the cap.
+     Start with the full data pointer so REG_NOTBOL retains the left context. */
+  regmatch_t bounds{static_cast<regoff_t>(start),
+                    static_cast<regoff_t>(maximum_end + is_retry)};
+  let const flags = REG_STARTEND | (start != 0 ? REG_NOTBOL : 0) |
+                    (is_retry ? REG_NOTEOL : 0);
+  if (!is_retry) {
+    if (regexec(&compiled.re, data, 1, &bounds, flags) != 0) return None;
+    return regex_span{bounds.rm_so, bounds.rm_eo};
+  }
+
+  let const &regex = *compiled.followed_by_character;
+  let const count  = regex.re_nsub + 1;
+  regmatch_t local[3];
+  let        extra   = ArrayList<regmatch_t>{heap_allocator()};
+  let       *matches = local;
+  if (count > 3) {
+    extra.reserve(count);
+    for (usize i = 0; i < count; i++)
+      extra.push(regmatch_t{});
+    matches = extra.begin();
+  }
+  matches[0] = bounds;
+  if (regexec(&regex, data, count, matches, flags) != 0) return None;
+  return regex_span{matches[0].rm_so, matches[count - 1].rm_so};
+#else
+  if (subject.length > INT_MAX) return None;
+  let const length = static_cast<regoff_t>(subject.length);
+  let const from   = static_cast<regoff_t>(start);
+  if (maximum_end == subject.length) {
+    regoff_t first = 0, last = 0;
+    re_registers registers{1, &first, &last};
+    compiled.re.regs_allocated = REGS_FIXED;
+    if (re_search(&compiled.re, data, length, from, length - from,
+                  &registers) < 0)
+      return None;
+    return regex_span{first, last};
+  }
+
+  /* GNU regex can step past stop in a multibyte or backreference transition.
+     Lower the stop until the longest match fits the requested byte range. */
+  for (regoff_t stop = static_cast<regoff_t>(maximum_end); stop >= from;
+       stop--)
+  {
+    let const count = re_match_2(&compiled.re, data, length, "", 0, from,
+                                 nullptr, stop);
+    if (count < 0) return None;
+    if (static_cast<usize>(count) <= maximum_end - start)
+      return regex_span{from, static_cast<i64>(from) + count};
+  }
+  return None;
+#endif
+}
+
 /* memory: matches, the report spans, and any error_message are allocated in
            options.scratch, which the caller owns. the ASan branch and the
            branch without REG_STARTEND also copy subject into options.scratch.
@@ -1209,8 +1348,6 @@ execute_regex(compiled_regex                &compiled,
       options.start_position == regex_start_position::NotBeginning ? REG_NOTBOL
                                                                    : 0;
 
-  if (options.is_truncated_end) execute_flags |= REG_NOTEOL;
-
 #if defined REG_STARTEND
   matches[0].rm_so = 0;
   matches[0].rm_eo = static_cast<regoff_t>(options.subject.length);
@@ -1222,19 +1359,8 @@ execute_regex(compiled_regex                &compiled,
   let const subject_data = options.subject.data;
 #endif
 #else
-  let subject_text = String{options.scratch};
-
-  subject_text.reserve(options.subject.length);
-  let remaining = options.subject;
-
-  while (let const nul = remaining.find_character('\0')) {
-    subject_text.append(remaining.substring_of_length(0, *nul));
-    subject_text.push('\n');
-    remaining = remaining.substring(*nul + 1);
-  }
-
-  subject_text.append(remaining);
-
+  let const subject_text =
+      terminated_regex_subject(options.subject, options.scratch);
   let const subject_data = subject_text.c_str();
 #endif
 
@@ -1270,6 +1396,15 @@ execute_regex(compiled_regex                &compiled,
 fn
 free_regex(compiled_regex &compiled) wontthrow -> void
 {
+#if defined KOSH_SEPARATE_SPAN_REGEX
+  if (compiled.span_regex != nullptr) {
+    kosh_free_span_regex(compiled.span_regex);
+    return;
+  }
+#elif (K_PLATFORM_IS K_ANDROID) && !defined KOSH_VENDORED_REGEX
+  if (compiled.followed_by_character.has_value())
+    regfree(&*compiled.followed_by_character);
+#endif
   regfree(&compiled.re);
 }
 
@@ -1292,14 +1427,8 @@ regex_matches(compiled_regex &compiled, StringView subject) throws
   return regexec(&compiled.re, subject.data, 1, bounds, REG_STARTEND) == 0;
 #endif
 #else
-  let null_terminated = String{heap_allocator()};
-
-  null_terminated.reserve(subject.length);
-
-  for (usize position = 0; position < subject.length; position++) {
-    let const byte = subject[position];
-    null_terminated.push(byte == '\0' ? '\n' : byte);
-  }
+  let const null_terminated =
+      terminated_regex_subject(subject, heap_allocator());
 
   return regexec(&compiled.re, null_terminated.c_str(), 0, nullptr, 0) == 0;
 #endif

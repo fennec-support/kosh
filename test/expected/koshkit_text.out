@@ -1416,6 +1416,16 @@ status 1
 a b bc
 foo
 status 1
+--- grep -w assertions see both neighbors on a retry ---
+right status 1
+left status 1
+a.
+right status 0
+.
+left status 0
+cat
+0
+byte retry status 1
 --- grep -B allocates for the lines it holds ---
 a
 b

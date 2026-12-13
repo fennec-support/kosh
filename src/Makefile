@@ -174,6 +174,14 @@ endif
 endif
 ifneq ($(filter Windows_NT Darwin,$(TARGET))$(filter 1,$(IS_MUSL_LIBC)),)
 REGEX_SOURCES := regcomp regerror regexec tre-mem
+REGEX_DEFINITION := -DKOSH_VENDORED_REGEX
+else ifneq ($(filter cosmo cosmo_dbg,$(MODE)),)
+# Keep the system regex for normal calls; only grep -w needs bounded matches.
+REGEX_SOURCES := regcomp regexec tre-mem
+REGEX_DEFINITION := -DKOSH_SEPARATE_SPAN_REGEX
+REGEX_PRIVATE_NAMES := -Dregcomp=kosh_span_regcomp -Dregfree=kosh_span_regfree \
+	-Dregexec=kosh_span_regexec -D__tre_mem_new_impl=kosh_span_mem_new \
+	-D__tre_mem_alloc_impl=kosh_span_mem_alloc -D__tre_mem_destroy=kosh_span_mem_free
 endif
 
 REGEX_OBJECTS := $(REGEX_SOURCES:%=$(OBJECT_DIRECTORY)/vendor/regex/%.o)
@@ -338,7 +346,7 @@ BUILD_DEFINITIONS := \
 	$(if $(filter tinyrel,$(MODE)),-DKOSH_TINYREL,) \
 	$(if $(filter 1,$(NO_TOILETLINE)),-DKOSH_NO_TOILETLINE,) \
 	$(if $(filter 1,$(NO_KOSHKIT)),-DKOSH_NO_KOSHKIT,) \
-	$(if $(REGEX_SOURCES),-DKOSH_VENDORED_REGEX,)
+	$(REGEX_DEFINITION)
 
 KOSH_CXXFLAGS := \
 	-Wall \
@@ -648,7 +656,7 @@ endif
 
 REGEX_COMPILER_FLAGS := \
 	$(filter-out -std=c++23 -fno-rtti,$(KOSH_CXXFLAGS)) -std=c11 -I../vendor/regex \
-	-Wno-sign-compare
+	-Wno-sign-compare $(REGEX_PRIVATE_NAMES)
 
 .DEFAULT_GOAL := kosh
 
