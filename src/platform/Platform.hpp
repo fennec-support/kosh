@@ -2006,6 +2006,7 @@ struct regex_execution_options
   StringView           subject{};
   Allocator            scratch;
   regex_start_position start_position{regex_start_position::Beginning};
+  bool                 is_truncated_end{false};
 };
 
 struct RegexExecutionReport

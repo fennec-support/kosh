@@ -1005,15 +1005,20 @@ public:
   find_span(StringView value,
             usize      from,
             usize     &out_start,
-            usize     &out_end) throws -> bool
+            usize     &out_end,
+            bool       is_truncated_end = false) throws -> bool
   {
     if (m_should_use_literal_search) {
       let const needle = m_options.should_ignore_case
                              ? StringView{m_folded_pattern.view()}
                              : m_options.pattern;
 
-      if (needle.is_empty() || value.length < needle.length) {
+      if (from > value.length || needle.length > value.length - from) {
         return false;
+      }
+      if (needle.is_empty()) {
+        out_start = out_end = from;
+        return true;
       }
 
       if (!m_options.should_ignore_case) {
@@ -1056,7 +1061,8 @@ public:
         os::regex_execution_options{
             value.substring(from), heap_allocator(),
             from == 0 ? os::regex_start_position::Beginning
-                        : os::regex_start_position::NotBeginning});
+                        : os::regex_start_position::NotBeginning,
+            is_truncated_end});
 
     if (report.result != os::regex_match_result::Matched) return false;
 
@@ -1776,8 +1782,7 @@ private:
 
   /* the first span of matcher at or after position with no word byte on
      either side. a span that ends beside a word byte gives way to a shorter
-     span at the same start, unless the pattern holds a $, which would match at
-     the shortened end. */
+     span at the same start. */
   fn
   find_word_span(GrepMatcher &matcher,
                  StringView   value,
@@ -1803,9 +1808,8 @@ private:
           usize shorter_start = 0;
 
           if (end == start ||
-              matcher.get_pattern().find_character('$').has_value() ||
               !matcher.find_span(value.substring_of_length(0, end - 1), start,
-                                 shorter_start, end) ||
+                                 shorter_start, end, true) ||
               shorter_start != start)
           {
             break;

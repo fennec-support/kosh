@@ -1209,6 +1209,8 @@ execute_regex(compiled_regex                &compiled,
       options.start_position == regex_start_position::NotBeginning ? REG_NOTBOL
                                                                    : 0;
 
+  if (options.is_truncated_end) execute_flags |= REG_NOTEOL;
+
 #if defined REG_STARTEND
   matches[0].rm_so = 0;
   matches[0].rm_eo = static_cast<regoff_t>(options.subject.length);
