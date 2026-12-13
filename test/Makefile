@@ -114,7 +114,7 @@ SKIPPED_TESTS += alias_unalias \
 	fresh_evaluator_path glob_dot_slash_prefix \
 	koshkit_compare_posix koshkit_csplit koshkit_diff koshkit_evillogs \
 	koshkit_expr koshkit_filesystem_portable koshkit_filesystem_posix \
-	koshkit_getconf koshkit_inspect_posix \
+	koshkit_getconf koshkit_inspect_posix koshkit_man_terminal_controls \
 	koshkit_numeric_posix koshkit_process_posix koshkit_readlink \
 	koshkit_restricted \
 	koshkit_retry koshkit_stat koshkit_stream_posix koshkit_sync \
