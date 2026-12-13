@@ -548,38 +548,25 @@ private:
     let const mask        = new_capacity - 1;
 
     try {
-      if constexpr (is_nothrow_move_assignable_v<Value>) {
-        for (usize i = 0; i < old_capacity; i++) {
-          if (old_slots[i].get_state() != Slot::Occupied) continue;
+      for (usize i = 0; i < old_capacity; i++) {
+        let &source = old_slots[i];
+        if (source.get_state() != Slot::Occupied) continue;
 
-          let index = static_cast<usize>(old_slots[i].get_hash()) & mask;
-
-          while (fresh_slots[index].get_state() == Slot::Occupied)
-            index = (index + 1) & mask;
-
-          let &destination = fresh_slots[index];
-
-          destination.key    = steal(old_slots[i].key);
-          destination.value  = steal(old_slots[i].value);
-          destination.packed = old_slots[i].packed;
-          fresh_count++;
+        let index = static_cast<usize>(source.get_hash()) & mask;
+        while (fresh_slots[index].get_state() == Slot::Occupied) {
+          index = (index + 1) & mask;
         }
-      } else {
-        for (usize i = 0; i < old_capacity; i++) {
-          if (old_slots[i].get_state() != Slot::Occupied) continue;
 
-          let index = static_cast<usize>(old_slots[i].get_hash()) & mask;
-
-          while (fresh_slots[index].get_state() == Slot::Occupied)
-            index = (index + 1) & mask;
-
-          let &destination = fresh_slots[index];
-
-          destination.key    = old_slots[i].key;
-          destination.value  = old_slots[i].value;
-          destination.packed = old_slots[i].packed;
-          fresh_count++;
+        let &destination = fresh_slots[index];
+        if constexpr (is_nothrow_move_assignable_v<Value>) {
+          destination.key   = steal(source.key);
+          destination.value = steal(source.value);
+        } else {
+          destination.key   = source.key;
+          destination.value = source.value;
         }
+        destination.packed = source.packed;
+        fresh_count++;
       }
     } catch (...) {
       for (usize i = 0; i < new_capacity; i++)
