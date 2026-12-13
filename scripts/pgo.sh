@@ -62,10 +62,16 @@ train() (
     "$kosh" --mood bash "$bench/pgo-builtins.bash" "$root/src" >/dev/null
     "$kosh" "$bench/pgo-lines.kosh" >"$work/lines"
 
+    set --
     for flags in '' -n -k4,4n '-k2,2 -k3,3n' -f -r -u -k4; do
         "$kosh" -c "koshkit sort $flags \"\$1\"" kosh "$work/lines" >/dev/null &
+        set -- "$@" "$!"
     done
-    wait
+    status=0
+    for pid do
+        wait "$pid" || status=$?
+    done
+    [ "$status" -eq 0 ] || exit "$status"
 
     "$kosh" "$bench/pgo-text.kosh" "$work/lines" >/dev/null
 )
