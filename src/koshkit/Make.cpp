@@ -2824,10 +2824,7 @@ parse_makefile_into(EvalContext                     &cxt,
   ArrayList<conditional_state> conditionals{cxt.scratch_allocator()};
 
   let const do_is_active = [&]() -> bool {
-    for (let const &state : conditionals)
-      if (!state.is_branch_active) return false;
-
-    return true;
+    return conditionals.is_empty() || conditionals.back().is_branch_active;
   };
 
   let const do_append_recipe_line = [&](usize      index,

@@ -107,7 +107,8 @@ Unexpand::execute(const ExecContext               &ec,
       if (should_convert && (byte == ' ' || byte == '\t')) {
         /* past the last tab stop no tab can stand for blanks, so they are
            copied as they are. */
-        if (utils::get_next_tab_column(column, tab_stops) == column) {
+        let const target = utils::get_next_tab_column(column, tab_stops);
+        if (target == column) {
           do_flush_blanks();
           output += byte;
           column++;
@@ -123,10 +124,8 @@ Unexpand::execute(const ExecContext               &ec,
         if (byte == ' ')
           column++;
         else {
-          has_pending_tab  = true;
-          let const target = utils::get_next_tab_column(column, tab_stops);
-
-          column = target == column ? column + 1 : target;
+          has_pending_tab = true;
+          column          = target;
         }
 
         continue;

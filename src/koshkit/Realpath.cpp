@@ -291,7 +291,10 @@ resolve_without_links(StringView          operand,
       let       is_last = true;
 
       for (usize i = 0; i < suffix.length; i++) {
-        if (!os::is_directory_separator(suffix[i])) is_last = false;
+        if (!os::is_directory_separator(suffix[i])) {
+          is_last = false;
+          break;
+        }
       }
 
       let const should_require_directory = suffix_requires_directory(suffix);
