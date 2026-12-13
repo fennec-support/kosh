@@ -2288,15 +2288,9 @@ format_bash_function_source(StringView source) throws -> String
 
   let const pieces = scan_format_pieces(source_view);
   let   formatted  = render_format_pieces(pieces, 0, 0, format_layout{4, true});
-  usize trailing_newline_count = 0;
-
-  while (!formatted.is_empty() && formatted.back() == '\n') {
+  if (!formatted.is_empty() && formatted.back() == '\n') {
     formatted.pop_back();
-    trailing_newline_count++;
   }
-
-  for (usize index = 1; index < trailing_newline_count; index++)
-    formatted += '\n';
 
   return formatted;
 }

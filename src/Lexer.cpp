@@ -78,19 +78,7 @@ is_shell_sentinel(char ch) wontthrow -> bool
 hot pure fn
 is_part_of_identifier(char ch) wontthrow -> bool
 {
-  switch (ch) {
-  case ' ':
-  case '\t':
-  case '\n':
-  case '|':
-  case '(':
-  case ')':
-  case '&':
-  case ';':
-  case '<':
-  case '>':  return false;
-  default:   return true;
-  }
+  return !is_whitespace(ch) && !is_shell_sentinel(ch);
 }
 
 hot pure static fn

@@ -265,13 +265,7 @@ is_plain_decimal_operand(StringView value) wontthrow -> bool
   }
   if (value[0] == '0') return value.length == 1;
 
-  for (usize index = 0; index < value.length; index++) {
-    if (value[index] < '0' || value[index] > '9') {
-      return false;
-    }
-  }
-
-  return true;
+  return value.is_all_decimal_digits();
 }
 
 /* the brackets of a subscript in expanded arithmetic text, located from the
