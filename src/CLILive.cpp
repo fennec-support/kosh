@@ -823,9 +823,7 @@ append_shown_character(String    &output,
 struct pager_source
 {
   StringView       label;
-  input_descriptor input;
-  Maybe<u64>       byte_count;
-  bool             did_fail_read{false};
+  i32              error_number{0};
 };
 
 struct pager_line
@@ -885,11 +883,12 @@ compile_pager_pattern(StringView pattern,
 class PagerText
 {
 public:
-  PagerText(ArrayList<pager_source> &sources,
+  PagerText(const ExecContext       &ec,
+            ArrayList<pager_source> &sources,
             bool                     should_show_headers,
             bool                     should_squeeze,
             usize                    byte_limit) throws
-      : m_sources(sources), m_bytes(heap_allocator()),
+      : m_ec(ec), m_sources(sources), m_bytes(heap_allocator()),
         m_lines(heap_allocator()), m_byte_limit(byte_limit),
         m_should_show_headers(should_show_headers),
         m_should_squeeze(should_squeeze)
@@ -898,9 +897,17 @@ public:
     bool is_size_known       = true;
 
     for (let const &source : sources) {
-      if (!source.byte_count.has_value()) is_size_known = false;
-      if (source.byte_count.has_value())
-        expected_byte_count += *source.byte_count;
+      os::file_status status{};
+      if (source.label == "-") {
+        let const size = os::regular_descriptor_file_size(ec.in_fd.value_or(KOSH_STDIN));
+        if (!size.has_value()) { is_size_known = false; break; }
+        expected_byte_count += *size;
+      } else if (os::stat_path(source.label, status) && os::file_type_letter(status.mode) == '-') {
+        expected_byte_count += status.size;
+      } else {
+        is_size_known = false;
+        break;
+      }
 
       if (should_show_headers) {
         expected_byte_count +=
@@ -909,6 +916,11 @@ public:
     }
 
     if (is_size_known) m_expected_byte_count = expected_byte_count;
+  }
+
+  ~PagerText()
+  {
+    if (m_input.has_value()) close_input_descriptor(*m_input);
   }
 
   mustuse fn
@@ -1079,6 +1091,8 @@ private:
     }
 
     m_line_start        = m_bytes.length();
+    close_input_descriptor(*m_input);
+    m_input.reset();
     m_is_source_started = false;
     m_source_index++;
   }
@@ -1098,6 +1112,12 @@ private:
     let &source = m_sources[m_source_index];
 
     if (!m_is_source_started) {
+      m_input = open_named_or_stdin(m_ec, source.label);
+      if (!m_input.has_value()) {
+        source.error_number = os::get_last_system_error_number();
+        m_source_index++;
+        return true;
+      }
       m_is_source_started  = true;
       m_line_number        = 0;
       m_was_previous_blank = false;
@@ -1127,7 +1147,7 @@ private:
 
     char      buffer[PAGER_READ_BYTE_COUNT];
     let const read_byte_count =
-        os::read_fd(source.input.descriptor, buffer, sizeof(buffer));
+        os::read_fd(m_input->descriptor, buffer, sizeof(buffer));
 
     if (!read_byte_count.has_value() && os::INTERRUPT_REQUESTED != 0) {
       finish_source();
@@ -1137,7 +1157,7 @@ private:
       return false;
     }
 
-    if (!read_byte_count.has_value()) source.did_fail_read = true;
+    if (!read_byte_count.has_value()) source.error_number = os::get_last_system_error_number();
     if (!read_byte_count.has_value() || *read_byte_count == 0) {
       finish_source();
 
@@ -1177,6 +1197,8 @@ private:
            m_lines.count() * sizeof(pager_line);
   }
 
+  const ExecContext       &m_ec;
+  Maybe<input_descriptor>  m_input;
   ArrayList<pager_source> &m_sources;
   String                   m_bytes;
   ArrayList<pager_line>    m_lines;
@@ -2016,7 +2038,8 @@ report_pager_read_failures(
   bool did_fail = false;
 
   for (let const &source : sources) {
-    if (!source.did_fail_read) continue;
+    if (source.error_number == 0) continue;
+    os::set_last_system_error(source.error_number);
 
     KOSHKIT_REPORT_PATH_ERROR("read", source.label);
     did_fail = true;
@@ -2041,6 +2064,13 @@ copy_pager_sources(const ExecContext       &ec,
     i32 status = 0;
 
     for (let const &source : sources) {
+      let const input = open_named_or_stdin(ec, source.label);
+      if (!input.has_value()) {
+        KOSHKIT_REPORT_PATH_ERROR("read", source.label);
+        status = 1;
+        continue;
+      }
+      defer { close_input_descriptor(*input); };
       if (options.should_copy_headers) {
         let header = String{cxt.scratch_allocator()};
 
@@ -2052,7 +2082,7 @@ copy_pager_sources(const ExecContext       &ec,
 
       loop {
         let const read_byte_count =
-            os::read_fd(source.input.descriptor, buffer, sizeof(buffer));
+            os::read_fd(input->descriptor, buffer, sizeof(buffer));
 
         if (!read_byte_count.has_value()) {
           if (os::INTERRUPT_REQUESTED) return 130;
@@ -2073,7 +2103,7 @@ copy_pager_sources(const ExecContext       &ec,
   /* a copy writes and releases the lines as it reads them, so it has no limit
      on the input size. A pattern with no match keeps every line until the
      end of the input. */
-  let text = PagerText{sources, options.should_copy_headers,
+  let text = PagerText{ec, sources, options.should_copy_headers,
                        options.should_squeeze, SIZE_MAX};
 
   usize first_line = text.find_line_number(options.first_line_number);
@@ -2161,23 +2191,11 @@ run_pager(const ExecContext           &ec,
   let terminal_fd = Maybe<os::descriptor>{None};
 
   defer {
-    for (let const &source : sources)
-      close_input_descriptor(source.input);
-
     if (terminal_fd.has_value()) unused(os::close_fd(*terminal_fd));
   };
 
   for (let const path : paths) {
-    let const input = open_named_or_stdin(ec, path);
-
-    if (!input.has_value()) {
-      KOSHKIT_REPORT_PATH_ERROR("read", path);
-      status = 1;
-      continue;
-    }
-
-    sources.push(pager_source{
-        path, *input, os::regular_descriptor_file_size(input->descriptor)});
+    sources.push(pager_source{path});
   }
 
   if (sources.is_empty()) return status;
@@ -2201,7 +2219,7 @@ run_pager(const ExecContext           &ec,
       return copy_status != 0 ? copy_status : status;
     }
 
-    let text  = PagerText{sources, options.should_show_headers,
+    let text  = PagerText{ec, sources, options.should_show_headers,
                          options.should_squeeze, PAGER_BYTE_LIMIT};
     let pager = Pager{ec, text, options, *terminal_fd};
 
