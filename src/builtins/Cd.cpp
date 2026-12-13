@@ -380,6 +380,9 @@ Cd::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
   if (!is_to_previous && operand_count > 0) {
     let relative_target = Path{arg_path};
 
+    if (old_directory.is_empty())
+      old_directory = logical_working_directory(cxt);
+
     if (relative_target.is_relative() && relative_target.is_directory() &&
         !Path::set_current_directory(relative_target).is_error())
     {

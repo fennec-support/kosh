@@ -738,7 +738,7 @@ long_name=$(printf 'a%.0s' $(seq 200))
   for depth in $(seq 30); do
     mkdir "$long_name" && cd "$long_name" 2>/dev/null || exit 1
   done
-  "$BIN" -c 'cd -P .. && echo entered'
+  "$BIN" -c 'before=$PWD; cd -P .. && test "$OLDPWD" = "$before" && test "$PWD" = "${before%/*}" && echo entered'
 )
 
 echo "--- a multicall timeout passes --version to its command ---"
