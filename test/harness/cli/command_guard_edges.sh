@@ -42,11 +42,11 @@ kosh_missing_handler_command "two words" "" "\$(literal)" "a;b" "quote'"'"'value
 printf "handler-status=%s state=%s\n" "$?" "$handler_changed"
 command kosh_missing_handler_command wrapped
 printf "command-status=%s\n" "$?"
-kosh_missing_handler_command piped | koshkit cat
+kosh_missing_handler_command piped | "$BIN_DIR/invoke-koshkit" cat
 printf "pipeline-status=%s\n" "${PIPESTATUS[0]}"
 kosh_missing_handler_command redirected > "$1/handler-output"
 printf "redirect-status=%s\n" "$?"
-koshkit cat "$1/handler-output"
+"$BIN_DIR/invoke-koshkit" cat "$1/handler-output"
 command_not_found_handle() { read -r value; printf "handler-input=<%s>\n" "$value"; }
 kosh_missing_handler_command <<EOF
 handler heredoc
@@ -86,7 +86,7 @@ done
 handler_source='
 command_not_found_handle() {
   printf "value=%s new=%s\n" "$value" "${new_value-unset}"
-  printf "%s" "$2" | koshkit od -An -t x1
+  printf "%s" "$2" | "$BIN_DIR/invoke-koshkit" od -An -t x1
 }
 value=old
 printf -v argument "a\r\nb"
