@@ -449,7 +449,7 @@ internal::command_word_of(StringView line) wontthrow -> StringView
     return command.has_value() ? *command : StringView{};
   }
 
-  usize position     = command_segment_start(line, line.length);
+  usize position     = segment_start;
   let   time_command = StringView{};
 
   loop {

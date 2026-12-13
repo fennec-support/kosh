@@ -522,10 +522,7 @@ History::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
       if (FLAG_HISTORY_READ_NEW.is_enabled() &&
           history_file_identity_matches(import_state.identity,
                                         source_identity) &&
-          import_state.imported_prefix.length() <= imported.length &&
-          imported.substring_of_length(0,
-                                       import_state.imported_prefix.length()) ==
-              import_state.imported_prefix.view())
+          imported.starts_with(import_state.imported_prefix.view()))
       {
         imported = imported.substring(import_state.imported_prefix.length());
       }

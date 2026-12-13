@@ -737,8 +737,7 @@ LiveView::append_frame_start(String                     &frame,
       let const hints_length = get_hints_length(shown_hints);
       let const gap_length   = width - used_length - hints_length - 1;
 
-      for (usize index = 0; index < gap_length; index++)
-        frame += ' ';
+      frame.append_repeated(' ', gap_length);
 
       append_hints(frame, shown_hints, should_style);
       used_length += gap_length + hints_length;
