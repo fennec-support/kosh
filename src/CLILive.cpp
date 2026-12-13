@@ -1259,7 +1259,9 @@ public:
     bool should_present = !m_options.is_full_screen;
 
     loop {
-      if (should_exit_at_end()) return finish(0);
+      let const is_finished = should_exit_at_end();
+      if (os::INTERRUPT_REQUESTED) return finish_interrupted();
+      if (is_finished) return finish(0);
       if (should_present) present();
 
       should_present = true;
@@ -1276,8 +1278,10 @@ public:
 
       let const action = handle_key(key);
 
+      if (os::INTERRUPT_REQUESTED || action == pager_action::Interrupt) {
+        return finish_interrupted();
+      }
       if (action == pager_action::Quit) return finish(0);
-      if (action == pager_action::Interrupt) return finish_interrupted();
     }
   }
 
