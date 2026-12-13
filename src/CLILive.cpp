@@ -1069,7 +1069,6 @@ private:
     m_line_start        = m_bytes.length();
     close_input_descriptor(*m_input);
     m_input.reset();
-    m_is_source_started = false;
     m_source_index++;
   }
 
@@ -1087,7 +1086,7 @@ private:
 
     let &source = m_sources[m_source_index];
 
-    if (!m_is_source_started) {
+    if (!m_input.has_value()) {
       m_input = open_named_or_stdin(m_ec, source.label);
       if (!m_input.has_value()) {
         if (os::INTERRUPT_REQUESTED) {
@@ -1098,7 +1097,6 @@ private:
         m_source_index++;
         return true;
       }
-      m_is_source_started  = true;
       m_line_number        = 0;
       m_was_previous_blank = false;
       if (m_should_show_headers) {
@@ -1193,7 +1191,6 @@ private:
   usize                    m_byte_limit{0};
   bool                     m_should_show_headers{false};
   bool                     m_should_squeeze{false};
-  bool                     m_is_source_started{false};
   bool                     m_is_complete{false};
   bool                     m_was_truncated{false};
   bool                     m_was_previous_blank{false};
