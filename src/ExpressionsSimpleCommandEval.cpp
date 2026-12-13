@@ -954,7 +954,8 @@ SimpleCommand::evaluate_with_arguments(EvalContext         &cxt,
       ArrayList<handler_prefix_assignment>{cxt.scratch_allocator()};
   let const retain_handler_assignments =
       has_prefix_assignments && command_word_function == nullptr &&
-      utils::has_command_not_found_handler(cxt);
+      cxt.runtime_state().is_bash_compatible() &&
+      cxt.execution_store().was_started_interactive();
 
   let const do_is_source_evaluating_name = [&]() throws -> bool {
     let const kind = cxt.find_enabled_builtin(program_args[0].view());
