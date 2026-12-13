@@ -1415,13 +1415,7 @@ completion_path_parent(const char *candidate, char *closing_quote) -> const char
     let const token     = StringView{candidate, strlen(candidate)};
     let const decoded   = utils::decode_shell_word(token, allocator);
     *closing_quote = decoded.quote_character;
-    let       path      = decoded.text.view();
-    let const root_size = os::path_root_length(path);
-    while (path.length > root_size &&
-           os::is_directory_separator(path[path.length - 1]))
-    {
-      path = path.substring_of_length(0, path.length - 1);
-    }
+    let const path = trim_editor_path_root(decoded.text.view());
     let const part = split_path_token(path).directory_part;
     let       parent    = part.is_empty()
                               ? String{allocator, "./"}
