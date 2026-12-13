@@ -87,9 +87,9 @@ def run_pty(binary, command, keys=()):
         output.extend(chunk)
     _, status = os.waitpid(pid, 0)
     # Each frame row starts with an erase to the end of the line.
-    all_parts = bytes(output).replace(LINE_ERASE, b"").split(FRAME_MARKER)
-    # Skip the final part because it contains both the last frame and terminal cleanup.
-    frame_parts = all_parts[1:-1]
+    updates = bytes(output).replace(LINE_ERASE, b"").split(SYNC_START)[1:]
+    frame_parts = [update.split(SYNC_END, 1)[0].split(FRAME_MARKER, 1)[1]
+                   for update in updates if SYNC_END in update and FRAME_MARKER in update]
     blank_counts = [part.count(b"\r\n\r\n") for part in frame_parts]
     tree_frames = [tree_rows(part) for part in frame_parts if tree_rows(part)]
     small_frames = [rows for rows in tree_frames if len(rows) <= 10]
@@ -255,7 +255,7 @@ def main():
          "--cumulative=0.1 -1",
          ((b"s", b"SORT name"), (b"s", b"SORT pid"), (b"s", b"SORT cpu"),
           (b"s", b"SORT memory"), (b"s", None), (b"/", b"SEARCH /"),
-          (b"1", b"SEARCH /1"), (b"\r", None), (b"\x1b", None))),
+          (b"1", b"SEARCH /1"), (b"\r", None), (b"\x1b", b"SORT tree\r\n"))),
     ):
         result = run_pty(binary, command, keys)
         requirements = {"status": 130, "resized": True,

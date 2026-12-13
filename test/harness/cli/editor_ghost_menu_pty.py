@@ -135,6 +135,7 @@ class Screen:
         self.saved_screen = None
         self.saved_cursor = (0, 0)
         self.margins = None
+        self.is_synchronized_update = False
 
     def get_cells(self):
         while len(self.rows) <= self.row:
@@ -213,6 +214,9 @@ class Screen:
             self.row = max(0, self.row - 1)
 
     def apply_private_csi(self, parameter_text, final):
+        if parameter_text == "?2026" and final in ("h", "l"):
+            self.is_synchronized_update = final == "h"
+            return
         if parameter_text != "?1049":
             return
         if final == "h" and self.saved_screen is None:
@@ -457,11 +461,11 @@ class Session:
     def wait_until(self, is_ready):
         deadline = time.monotonic() + WAIT_SECONDS
         while time.monotonic() < deadline:
-            if is_ready(self.screen):
+            if not self.screen.is_synchronized_update and is_ready(self.screen):
                 return True
             if not self.pump(0.02):
-                return is_ready(self.screen)
-        return is_ready(self.screen)
+                break
+        return not self.screen.is_synchronized_update and is_ready(self.screen)
 
     def wait_for_raw_mode(self):
         deadline = time.monotonic() + WAIT_SECONDS
