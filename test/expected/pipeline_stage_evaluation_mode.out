@@ -55,3 +55,4 @@ debug=[false]
 debug=[echo "status=$?"]
 status=0
 rc=0
+enclosing-shell-survived

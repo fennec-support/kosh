@@ -878,9 +878,10 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
           if (stage_in.has_value()) os::restore_descriptor(saved_stdin);
         };
 
+        let const was_in_stage = cxt.job_table_store().is_in_pipeline_stage();
         cxt.job_table_store().set_in_pipeline_stage(true);
         defer {
-          cxt.job_table_store().set_in_pipeline_stage(false);
+          cxt.job_table_store().set_in_pipeline_stage(was_in_stage);
         };
 
         let const saved_stage_depth =

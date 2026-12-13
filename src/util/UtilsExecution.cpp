@@ -885,9 +885,10 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
         stage_status[stage_index] = *preflight_status;
         ec.close_fds();
       } else if (!forked_child.has_value()) {
+        let const was_in_stage = cxt.job_table_store().is_in_pipeline_stage();
         cxt.job_table_store().set_in_pipeline_stage(true);
         defer {
-          cxt.job_table_store().set_in_pipeline_stage(false);
+          cxt.job_table_store().set_in_pipeline_stage(was_in_stage);
         };
 
         let const saved_stage_depth =
@@ -952,9 +953,10 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
         last_child = child;
       }
     } else {
+      let const was_in_stage = cxt.job_table_store().is_in_pipeline_stage();
       cxt.job_table_store().set_in_pipeline_stage(true);
       defer {
-        cxt.job_table_store().set_in_pipeline_stage(false);
+        cxt.job_table_store().set_in_pipeline_stage(was_in_stage);
       };
 
       let const saved_stage_depth =
