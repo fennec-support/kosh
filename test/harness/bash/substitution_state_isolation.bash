@@ -20,6 +20,8 @@ sys=$PATH
   captured=$(probe=${ cd ../b && printf changed; } prefix_value)
   printf 'prefix substitution: %s, original directory: ' "$captured"
   if [ -f stateprobe ]; then echo yes; else echo no; fi
+  captured=$( (( ${ cd ../b && printf 1; } )) )
+  if [ -f stateprobe ]; then echo arithmetic-cwd-preserved; else echo arithmetic-cwd-lost; fi
 )
 
 alias keep='echo kept'

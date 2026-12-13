@@ -773,7 +773,8 @@ ArithmeticCommand::can_evaluate_in_process_substitution(
   unused(cxt);
   unused(active_functions);
 
-  return !is_async() && !is_timed();
+  return !is_async() && !is_timed() &&
+         !utils::has_command_substitution(m_expression);
 }
 
 cold fn
