@@ -893,29 +893,6 @@ public:
         m_should_show_headers(should_show_headers),
         m_should_squeeze(should_squeeze)
   {
-    u64  expected_byte_count = 0;
-    bool is_size_known       = true;
-
-    for (let const &source : sources) {
-      os::file_status status{};
-      if (source.label == "-") {
-        let const size = os::regular_descriptor_file_size(ec.in_fd.value_or(KOSH_STDIN));
-        if (!size.has_value()) { is_size_known = false; break; }
-        expected_byte_count += *size;
-      } else if (os::stat_path(source.label, status) && os::file_type_letter(status.mode) == '-') {
-        expected_byte_count += status.size;
-      } else {
-        is_size_known = false;
-        break;
-      }
-
-      if (should_show_headers) {
-        expected_byte_count +=
-            PAGER_HEADER_RULE.length * 2 + source.label.length + 3;
-      }
-    }
-
-    if (is_size_known) m_expected_byte_count = expected_byte_count;
   }
 
   ~PagerText()
@@ -1114,6 +1091,10 @@ private:
     if (!m_is_source_started) {
       m_input = open_named_or_stdin(m_ec, source.label);
       if (!m_input.has_value()) {
+        if (os::INTERRUPT_REQUESTED) {
+          m_is_complete = true;
+          return false;
+        }
         source.error_number = os::get_last_system_error_number();
         m_source_index++;
         return true;
@@ -1141,6 +1122,10 @@ private:
       }
 
       m_line_start = m_bytes.length();
+      if (m_source_index + 1 == m_sources.count()) {
+        let const size = os::regular_descriptor_file_size(m_input->descriptor);
+        if (size.has_value()) m_expected_byte_count = m_line_start + *size;
+      }
 
       return true;
     }
@@ -2066,6 +2051,7 @@ copy_pager_sources(const ExecContext       &ec,
     for (let const &source : sources) {
       let const input = open_named_or_stdin(ec, source.label);
       if (!input.has_value()) {
+        if (os::INTERRUPT_REQUESTED) return 130;
         KOSHKIT_REPORT_PATH_ERROR("read", source.label);
         status = 1;
         continue;
@@ -2229,6 +2215,18 @@ run_pager(const ExecContext           &ec,
       KOSHKIT_REPORT_ERROR("Invalid pattern '" + options.initial_pattern + "'");
 
       return 1;
+    }
+
+    if (!text.has_line(0)) {
+      if (os::INTERRUPT_REQUESTED) return 130;
+      bool has_opened_source = false;
+      for (let const &source : sources) {
+        if (source.error_number == 0) has_opened_source = true;
+      }
+      if (!has_opened_source) {
+        report_pager_read_failures(ec, cxt, sources);
+        return 1;
+      }
     }
 
     pager.set_top_line(text.find_line_number(options.first_line_number));
