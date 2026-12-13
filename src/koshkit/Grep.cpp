@@ -1762,7 +1762,7 @@ private:
       usize start = 0;
       usize end   = 0;
 
-      return find_best_span(value, 0, start, end);
+      return find_best_span(value, 0, start, end, false);
     }
 
     for (let &matcher : m_matchers)
@@ -1828,11 +1828,16 @@ private:
   find_best_span(StringView value,
                  usize      position,
                  usize     &best_start,
-                 usize     &best_end) throws -> bool
+                 usize     &best_end,
+                 bool       should_skip_empty_patterns) throws -> bool
   {
     let did_find = false;
 
     for (let &matcher : m_matchers) {
+      if (should_skip_empty_patterns && matcher.get_pattern().is_empty()) {
+        continue;
+      }
+
       usize start = 0;
       usize end   = 0;
 
@@ -1896,7 +1901,7 @@ private:
       usize end   = value.length;
 
       if (!m_options.is_whole_line &&
-          !find_best_span(value, position, start, end))
+          !find_best_span(value, position, start, end, true))
       {
         break;
       }
@@ -2146,7 +2151,7 @@ private:
       usize best_start = 0;
       usize best_end   = 0;
 
-      if (!find_best_span(value, position, best_start, best_end)) break;
+      if (!find_best_span(value, position, best_start, best_end, true)) break;
 
       if (best_end == best_start) {
         position = best_start + 1;
