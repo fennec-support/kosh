@@ -282,6 +282,66 @@ path_is_executable(const Path &path) wontthrow -> bool
   return ::access(path.c_str(), X_OK) == 0;
 }
 
+/* Some libcs expose the kernel's pathname limit even for a larger getcwd
+   buffer. Walk parent descriptors without changing the process directory. */
+cold static fn
+read_long_current_directory() throws -> Path
+{
+  let child      = reference_current_directory();
+  let components = ArrayList<String>{heap_allocator()};
+  struct stat child_status{};
+
+  if (!child.is_valid() || ::fstat(child.get(), &child_status) != 0) {
+    return Path{};
+  }
+
+  loop {
+    let parent = DirectoryReference{::openat(
+        child.get(), "..", O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
+    struct stat parent_status{};
+
+    if (!parent.is_valid() || ::fstat(parent.get(), &parent_status) != 0) {
+      return Path{};
+    }
+    if (parent_status.st_dev == child_status.st_dev &&
+        parent_status.st_ino == child_status.st_ino)
+    {
+      break;
+    }
+
+    let const entries = ::fdopendir(parent.get());
+    if (entries == nullptr) return Path{};
+    (void)parent.take();
+    defer { ::closedir(entries); };
+
+    loop {
+      let const entry = ::readdir(entries);
+      if (entry == nullptr) return Path{};
+
+      let const name = StringView{entry->d_name};
+      if (name == "." || name == "..") continue;
+      struct stat candidate{};
+      if (::fstatat(::dirfd(entries), entry->d_name, &candidate,
+                    AT_SYMLINK_NOFOLLOW) == 0 &&
+          candidate.st_dev == child_status.st_dev &&
+          candidate.st_ino == child_status.st_ino)
+      {
+        components.push(String{heap_allocator(), name});
+        break;
+      }
+    }
+    child = DirectoryReference{::fcntl(::dirfd(entries), F_DUPFD_CLOEXEC, 0)};
+    if (!child.is_valid()) return Path{};
+    child_status = parent_status;
+  }
+
+  let path = Path{"/"};
+  for (usize i = components.count(); i != 0; --i) {
+    path.append(components[i - 1].view());
+  }
+  return path;
+}
+
 cold fn
 read_current_directory() throws -> Path
 {
@@ -292,6 +352,7 @@ read_current_directory() throws -> Path
   errno = 0;
   if (::getcwd(local_buffer, sizeof(local_buffer)) != nullptr)
     return Path{StringView{local_buffer}};
+  if (errno == ENAMETOOLONG) return read_long_current_directory();
   if (errno != ERANGE) return Path{};
 
   let   buffer            = ArrayList<char>{heap_allocator()};
@@ -302,6 +363,7 @@ read_current_directory() throws -> Path
     errno = 0;
     if (::getcwd(buffer.begin(), buffer_byte_count) != nullptr)
       return Path{StringView{buffer.begin()}};
+    if (errno == ENAMETOOLONG) return read_long_current_directory();
     if (errno != ERANGE) return Path{};
     buffer_byte_count *= 2;
   }

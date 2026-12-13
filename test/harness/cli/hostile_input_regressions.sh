@@ -735,10 +735,16 @@ echo "--- -o posix applies under the bash mood ---"
 echo "--- cd -P .. works past the path length limit ---"
 long_name=$(printf 'a%.0s' $(seq 200))
 (
+  before=$(pwd -P) || exit 1
   for depth in $(seq 30); do
-    mkdir "$long_name" && cd "$long_name" 2>/dev/null || exit 1
+    mkdir "$long_name" && cd -P "$long_name" 2>/dev/null || exit 1
+    before=$before/$long_name
   done
-  "$BIN" -c 'before=$PWD; cd -P .. && test "$OLDPWD" = "$before" && test "$PWD" = "${before%/*}" && echo entered'
+  "$BIN" -c '
+    test "$PWD" = "$1" && cd -P .. &&
+      test "$OLDPWD" = "$1" && test "$PWD" = "${1%/*}" &&
+      test "$(pwd -P)" = "$PWD" && echo entered
+  ' _ "$before"
 )
 
 echo "--- a multicall timeout passes --version to its command ---"
