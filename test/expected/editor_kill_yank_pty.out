@@ -278,6 +278,7 @@ shell-fuzzy-escape-restores-the-unaccepted-path PASS
 shell-fuzzy-tab-replaces-the-path-without-quoting PASS
 shell-fuzzy-preserves-nested-command-substitution PASS
 shell-fuzzy-preserves-adjacent-redirection PASS
+shell-fuzzy-right-moves-inside-the-query PASS
 shell-fuzzy-right-descends-into-selected-directory PASS
 shell-fuzzy-enter-inserts-and-closes-without-running PASS
 shell-fuzzy-accepted-path-runs-literally-on-next-enter PASS

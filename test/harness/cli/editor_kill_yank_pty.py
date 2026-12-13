@@ -1373,7 +1373,11 @@ def run_slurp_fuzzy_checks(binary, directory, command_directory, report):
         session.send(b"printf '<%s>\\n' " + CTRL_X_CTRL_F + b"zz selected")
         session.wait_until(lambda screen: has_picker_row(
             screen, directory_row, True, is_shell=True, query="./zz selected"))
-        session.send(RIGHT)
+        session.send(LEFT + LEFT + RIGHT)
+        report.record("shell-fuzzy-right-moves-inside-the-query", session,
+                      lambda screen: get_picker_query(screen, "./zz selected",
+                                                      caret=len("./zz selecte")) is not None)
+        session.send(RIGHT + RIGHT)
         report.record("shell-fuzzy-right-descends-into-selected-directory", session,
                       lambda screen: get_picker_query(screen, directory_row) is not None)
         session.send(KITTY_ESCAPE)
