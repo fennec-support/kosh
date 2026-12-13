@@ -1,7 +1,9 @@
 #!/bin/bash
 if [ "$#" -eq 0 ]; then
-  "${BASHP:-bash}" "$0" cases && echo 'Bash candidates match'
-  "$BIN" --mood bash "$0" cases && echo 'Kosh candidates match'
+  "${BASHP:-bash}" "$0" cases || exit $?
+  echo 'Bash candidates match'
+  "$BIN" --mood bash "$0" cases || exit $?
+  echo 'Kosh candidates match'
   exit
 fi
 
