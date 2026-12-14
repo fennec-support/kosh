@@ -16,7 +16,6 @@
 #include "../Koshkit.hpp"
 #include "../Toiletline.hpp"
 #include "../base/Arena.hpp"
-#include "../base/StaticStringMap.hpp"
 #include "../platform/Platform.hpp"
 #include "../util/Utils.hpp"
 #include "../util/UtilsOwnership.hpp"
@@ -109,33 +108,19 @@ enum class evilps_parent_display_mode : u8
   FollowAncestors,
 };
 
-struct evilps_sort_spec
-{
-  evilps_sort_key key;
-  const char     *name;
-};
-
-static constexpr static_string_entry<evilps_sort_spec> SORT_KEY_ENTRIES[] = {
-    {SSK("cpu"),    {evilps_sort_key::Cpu, "cpu"}      },
-    {SSK("memory"), {evilps_sort_key::Memory, "memory"}},
-    {SSK("name"),   {evilps_sort_key::Name, "name"}    },
-    {SSK("pid"),    {evilps_sort_key::Pid, "pid"}      },
-};
-
-static constexpr StaticStringMap SORT_KEYS{SORT_KEY_ENTRIES};
+static constexpr StringView SORT_NAMES[] = {"name", "pid", "cpu", "memory"};
 
 fn
 resolve_sort_key(StringView value) throws -> Maybe<evilps_sort_key>
 {
-  if (let const exact = SORT_KEYS.find(value); exact.has_value())
-    return exact->key;
-
   Maybe<evilps_sort_key> match{};
 
-  for (let const &entry : SORT_KEY_ENTRIES) {
-    if (!StringView{entry.value.name}.starts_with(value)) continue;
+  for (usize index = 0; index < sizeof(SORT_NAMES) / sizeof(SORT_NAMES[0]);
+       index++)
+  {
+    if (!SORT_NAMES[index].starts_with(value)) continue;
     if (match.has_value()) return None;
-    match = entry.value.key;
+    match = static_cast<evilps_sort_key>(index);
   }
 
   return match;
@@ -1048,16 +1033,9 @@ EvilPS::execute(const ExecContext               &ec,
       }
 
       frame += "SORT ";
-      if (!state.sort_key.has_value())
-        frame += "tree";
-      else if (*state.sort_key == evilps_sort_key::Name)
-        frame += "name";
-      else if (*state.sort_key == evilps_sort_key::Pid)
-        frame += "pid";
-      else if (*state.sort_key == evilps_sort_key::Cpu)
-        frame += "cpu";
-      else
-        frame += "memory";
+      frame += state.sort_key.has_value()
+                   ? SORT_NAMES[static_cast<usize>(*state.sort_key)]
+                   : StringView{"tree"};
       if (!state.search.is_empty() || !state.input.is_empty()) {
         frame += " | SEARCH ";
         if (!state.input.is_empty())
