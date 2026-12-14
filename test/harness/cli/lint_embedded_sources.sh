@@ -238,6 +238,13 @@ count_variable_and_missing_executable()
   printf '%s %s' "$variable_count" "$command_count"
 }
 
+for workflow_directory in .github/workflows .gitea/workflows .forgejo/workflows .woodpecker; do
+  printf 'if true; then\n' > "$root/$workflow_directory/helper.sh"
+  output=$("$BIN" --lint --no-traces "$root/$workflow_directory/helper.sh" 2>&1)
+  printf '%s helper syntax errors=%s\n' "$workflow_directory" \
+    "$(printf '%s' "$output" | grep -c 'has no closing')"
+done
+
 github_output=$("$BIN" --lint --no-traces \
   "$root/.github/workflows/check.yml" 2>&1)
 github=$(printf '%s' "$github_output" | grep -c "The variable 'EMBEDDED_GITHUB'")

@@ -222,26 +222,30 @@ detect_format_kind(const parser_format_input &input) throws
   let const language_id =
       input.language_id.has_value() ? *input.language_id : StringView{};
 
-  if (path_has_directory(path, ".github/workflows/") ||
+  let const is_yaml = has_yaml_extension(path);
+
+  if ((is_yaml && path_has_directory(path, ".github/workflows/")) ||
       named_kind == parser_format_kind::GithubActions)
   {
     return parser_format_kind::GithubActions;
   }
 
-  if (path_has_directory(path, ".gitea/workflows/"))
+  if (is_yaml && path_has_directory(path, ".gitea/workflows/")) {
     return parser_format_kind::GiteaActions;
-  if (path_has_directory(path, ".forgejo/workflows/"))
+  }
+  if (is_yaml && path_has_directory(path, ".forgejo/workflows/")) {
     return parser_format_kind::ForgejoActions;
+  }
   if (named_kind == parser_format_kind::GitlabCi)
     return parser_format_kind::GitlabCi;
   if (named_kind == parser_format_kind::Drone) return parser_format_kind::Drone;
-  if (path_has_directory(path, ".woodpecker/") ||
+  if ((is_yaml && path_has_directory(path, ".woodpecker/")) ||
       named_kind == parser_format_kind::Woodpecker)
   {
     return parser_format_kind::Woodpecker;
   }
 
-  if (path_has_directory(path, ".circleci/") && has_yaml_extension(path)) {
+  if (is_yaml && path_has_directory(path, ".circleci/")) {
     return parser_format_kind::CircleCi;
   }
 
@@ -249,7 +253,7 @@ detect_format_kind(const parser_format_input &input) throws
     return parser_format_kind::AzurePipelines;
   if (named_kind == parser_format_kind::BitbucketPipelines)
     return parser_format_kind::BitbucketPipelines;
-  if ((path_has_directory(path, ".buildkite/") && has_yaml_extension(path)) ||
+  if ((is_yaml && path_has_directory(path, ".buildkite/")) ||
       named_kind == parser_format_kind::Buildkite)
   {
     return parser_format_kind::Buildkite;
@@ -852,23 +856,18 @@ parser_format_host_replacement(const ParserFormatFragment &fragment,
 
   let const host = host_source.substring_of_length(
       fragment.host_start, fragment.host_end - fragment.host_start);
-  let text = restored->view();
-
   if (host.is_empty() || host[host.length - 1] != '\n') {
-    while (!text.is_empty() && text[text.length - 1] == '\n')
-      text = text.substring_of_length(0, text.length - 1);
+    restored->strip_trailing_newlines();
   }
 
   if (fragment.codec != parser_format_codec::Indented &&
       !host.find_character('\n').has_value() &&
-      text.find_character('\n').has_value())
+      restored->find_character('\n').has_value())
   {
     return None;
   }
 
-  /* at this point: text views restored, and text has a newline only when
-     the host has one or the codec is indented. */
-  return String{heap_allocator(), text};
+  return restored;
 }
 
 /* memory: deindented holds each line without up to indent_length leading
@@ -1789,8 +1788,11 @@ add_yaml_scalar_fragment(parsed_format_document &document,
   let  analysis = parser_format_masked_template_source(
       source, item.start, item.end, template_syntax, did_mask, &masks);
   let const fragment_count      = document.fragments.count();
-  usize     first_line_position = item.start;
-  let const first_line          = source.next_line(first_line_position);
+  let const item_length         = item.end - item.start;
+  usize     first_line_position = 0;
+  let const first_line =
+      source.substring_of_length(item.start, item_length)
+          .next_line(first_line_position);
   let const first_content =
       first_line.substring(parser_format_leading_spaces(first_line));
 
@@ -1808,8 +1810,7 @@ add_yaml_scalar_fragment(parsed_format_document &document,
     analysis = steal(blanked);
   }
 
-  let const masked      = analysis.clone();
-  let const item_length = item.end - item.start;
+  let const masked = analysis.clone();
 
   if (item.block_indent != 0) {
     if (item.is_folded) {

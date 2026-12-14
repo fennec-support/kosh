@@ -1,3 +1,7 @@
+.github/workflows helper syntax errors=1
+.gitea/workflows helper syntax errors=1
+.forgejo/workflows helper syntax errors=1
+.woodpecker helper syntax errors=1
 github=1 markdown=1 container=1 make=1 package=1
 github-host=0
 make-host=0
