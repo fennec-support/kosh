@@ -8,6 +8,8 @@ echo "${v//ö/o}|${v//[éö]/_}|${v//\[x\]/X}|${v//\*/S}|${v//?/.}|${v//b?/Z}|${
 shopt -s extglob
 echo "${v//+(l)/L}|${v//@(wö|he)/_}"
 shopt -u extglob
+quoted_negator='!abcde]'
+echo "${quoted_negator/["!"]abcde]/X}"
 w='aaa'
 echo "${w//aa/X}|${w//a?/Y}|${w/#a?/Z}|${w/%?a/Q}|${w//[[:alpha:]]/c}"
 long=""

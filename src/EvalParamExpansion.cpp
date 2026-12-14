@@ -3918,7 +3918,7 @@ longest_possible_pattern_match(StringView    pattern,
     if (byte == '[') {
       usize close = i + 1;
 
-      if (close < pattern.length &&
+      if (close < pattern.length && do_is_active(close) &&
           (pattern[close] == '!' || pattern[close] == '^'))
       {
         close++;
