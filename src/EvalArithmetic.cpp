@@ -2131,11 +2131,16 @@ public:
       let const &argument = tree.nodes[index];
 
       if (argument.kind == arith_node_kind::Error) throw_error_node(argument);
-      arguments.push(CalculatorArgument{evaluate(argument.first),
-                                        argument.start, argument.end});
+      let value = evaluate(argument.first);
+
+      if (!m_is_skipping) {
+        arguments.push(CalculatorArgument{steal(value), argument.start,
+                                          argument.end});
+      }
     }
 
     pos = node.end;
+    if (m_is_skipping) return ArithmeticValue{};
 
     return apply_calculator_function(
         source.substring_of_length(node.start, node.length), node.start,
@@ -2379,6 +2384,7 @@ public:
       return ArithmeticValue{evaluate(node.first).is_zero() ? 1 : 0};
     case arith_node_kind::BitNot: {
       let const value = evaluate(node.first);
+      if (m_is_skipping) return ArithmeticValue{};
 
       return is_exact ? ArithmeticValue::bit_not(value, arena)
                       : ArithmeticValue{~value.wrapped_i64()};
@@ -3306,8 +3312,16 @@ lex_explicit_radix(StringView from) throws -> Maybe<explicit_radix>
     return None;
   }
 
-  let const base =
-      parse_arithmetic_operand(from.substring_of_length(0, base_digit_count));
+  let digits = from.substring_of_length(0, base_digit_count);
+  let const radix = arithmetic_internal::detect_radix_prefix(digits).radix;
+  digits = digits.substring_of_length(
+      0, arithmetic_internal::count_leading_digits(digits, radix));
+
+  while (!digits.is_empty() && digits[0] == '0') {
+    digits = digits.substring(1);
+  }
+
+  let const base = digits.length <= 3 ? fold_leading_digits(digits, radix) : 0;
 
   if (base < 2 || base > 64) {
     throw ErrorWithDetails{"The arithmetic base must be between 2 and 64",

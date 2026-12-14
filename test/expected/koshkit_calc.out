@@ -68,6 +68,13 @@ note: Use `**`, the Bash power operator, if you meant exponentiation.
 -0.4161468365
 22026.46579
 0.00000000
+=== overflowing explicit base ===
+status=1
+The arithmetic base must be between 2 and 64
+=== short-circuited operations ===
+1
+7
+0
 === decimal function errors ===
 -c:2:18: error: Logarithm operand is not positive.
      2 |  koshkit calc "ln(0)"

@@ -84,6 +84,15 @@ koshkit calc "exp(10, 5)"
 koshkit calc "exp(-1000, 8)"
 '
 
+echo "=== overflowing explicit base ==="
+output=$("$BIN" -c 'koshkit calc "18446744073709551618#10"' 2>&1)
+base_status=$?
+printf 'status=%s\n' "$base_status"
+printf '%s\n' "$output" | grep -o 'The arithmetic base must be between 2 and 64'
+
+echo "=== short-circuited operations ==="
+"$BIN" -c 'koshkit calc "1 || ln(0)"; koshkit calc "1 ? 7 : sqrt(-1)"; echo "$((0 && ~1.5))"'
+
 echo "=== decimal function errors ==="
 "$BIN" -c '
 koshkit calc "ln(0)"
