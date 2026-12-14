@@ -230,6 +230,8 @@ slurp-fuzzy-ctrl-k-kills-to-the-end PASS
 slurp-ctrl-x-ctrl-f-opens-the-fuzzy-picker PASS
 slurp-fuzzy-down-moves-highlight-and-colors-directory PASS
 slurp-fuzzy-right-browses-the-selected-directory PASS
+slurp-fuzzy-ctrl-k-preserves-complete-root-components PASS
+slurp-fuzzy-clearing-root-refreshes-matches PASS
 slurp-fuzzy-ctrl-left-moves-within-the-directory-query PASS
 slurp-fuzzy-ctrl-right-moves-within-the-directory-query PASS
 slurp-fuzzy-ctrl-a-moves-to-query-start PASS

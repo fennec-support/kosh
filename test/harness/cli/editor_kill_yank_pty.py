@@ -1197,6 +1197,26 @@ def run_slurp_fuzzy_checks(binary, directory, command_directory, report):
                       lambda screen: get_slurp_picker_query(screen, PICKER_DIRECTORY) is not None
                       and has_text("child.txt")(screen)
                       and not has_text("picker data done.txt")(screen))
+        session.send(LEFT * 4 + CTRL_K)
+        report.record("slurp-fuzzy-ctrl-k-preserves-complete-root-components", session,
+                      lambda screen: get_slurp_picker_query(screen, "./a-brow")
+                      is not None and has_picker_row(screen, PICKER_DIRECTORY, True))
+        session.send(RIGHT)
+        session.wait_until(lambda screen: get_slurp_picker_query(
+            screen, PICKER_DIRECTORY) is not None and has_text(PICKER_CHILD)(screen))
+        session.send(LEFT * len(PICKER_DIRECTORY) + BACKSPACE)
+        report.record("slurp-fuzzy-clearing-root-refreshes-matches", session,
+                      lambda screen: get_slurp_picker_query(
+                          screen, PICKER_DIRECTORY[:-1], caret=0) is not None
+                      and has_row("no matches")(screen)
+                      and not has_text(PICKER_CHILD)(screen))
+        session.send(KITTY_ESCAPE)
+        session.wait_until(lambda screen: not has_slurp_picker(screen))
+        session.send(CTRL_X_CTRL_F)
+        session.wait_until(has_initial_rows)
+        session.send(RIGHT)
+        session.wait_until(lambda screen: get_slurp_picker_query(
+            screen, PICKER_DIRECTORY) is not None and has_text(PICKER_CHILD)(screen))
         session.send(b"\x1b[1;5D")
         report.record("slurp-fuzzy-ctrl-left-moves-within-the-directory-query", session,
                       lambda screen: get_slurp_picker_query(
