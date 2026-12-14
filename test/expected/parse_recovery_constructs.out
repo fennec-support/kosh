@@ -16,6 +16,21 @@
 -c:3:10: error: ';;' is only valid between the arms of a 'case'.
 -c:5:1: error: Expected a command after '&&'.
 -c:6:1: error: 'fi' has no matching 'if'.
+== the condition keeps its own then
+-c:1:12: error: Expected a command after '&&'.
+== recovery resumes after an asynchronous separator
+-c:1:6: error: Expected a command after the pipe to receive the output.
+-c:1:15: error: Expected a command after the pipe to receive the output.
+== a descriptor operator does not end recovery
+-c:1:8: error: A '!' cannot start a stage of a pipeline.
+-c:1:26: error: Expected a command after the pipe to receive the output.
+== a descriptor operand does not end an enclosing list
+-c:1:19: error: A '!' cannot start a stage of a pipeline.
+== a keyword argument does not end an enclosing list
+-c:1:19: error: A '!' cannot start a stage of a pipeline.
+== recovery preserves case arm terminators
+-c:1:21: error: A '!' cannot start a stage of a pipeline.
+-c:1:41: error: Expected a command after the pipe to receive the output.
 == an unindented body recovers the same way
 -c:3:8: error: Expected a command after the pipe to receive the output.
 -c:5:8: error: ';;' is only valid between the arms of a 'case'.

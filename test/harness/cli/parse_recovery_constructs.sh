@@ -45,6 +45,13 @@ do_check "every error inside one body is reported" 'if true; then
 fi
 fi'
 
+do_check "the condition keeps its own then" 'if true && then :; fi'
+do_check "recovery resumes after an asynchronous separator" 'echo | & echo |;'
+do_check "a descriptor operator does not end recovery" 'echo | ! echo >&fi; echo |;'
+do_check "a descriptor operand does not end an enclosing list" 'if :; then echo | ! echo >&else x; else :; fi'
+do_check "a keyword argument does not end an enclosing list" 'if :; then echo | ! echo else x; else :; fi'
+do_check "recovery preserves case arm terminators" 'case x in a) echo | ! echo x ;; b) echo |; esac'
+
 do_check "an unindented body recovers the same way" 'f() {
 if true; then
 echo a |;

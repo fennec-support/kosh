@@ -584,16 +584,18 @@ Parser::skip_failed_statement(ArrayList<Token::Kind> &open_closers,
   let const outer_mask          = m_enclosing_terminator_mask;
   bool      is_command_position = true;
 
-  loop {
-    Token *token = nullptr;
-
+  let const do_peek = [&]() -> Token * {
     try {
-      token = m_lexer.peek_shell_token();
+      return m_lexer.peek_shell_token();
     } catch (const ErrorWithLocation &error) {
       record_caught_error(error);
       m_is_input_exhausted = true;
       throw;
     }
+  };
+
+  loop {
+    let const token = do_peek();
 
     ASSERT(token != nullptr);
     if (token->kind() == Token::Kind::EndOfFile) {
@@ -653,25 +655,35 @@ Parser::skip_failed_statement(ArrayList<Token::Kind> &open_closers,
     }
 
     let const is_separator = token->kind() == Token::Kind::Newline ||
-                             token->kind() == Token::Kind::Semicolon;
+                             token->kind() == Token::Kind::Semicolon ||
+                             token->kind() == Token::Kind::Ampersand;
 
     /* an orphan keyword that starts a list ends the skip after itself, and an
        orphan elif also takes its condition and then. */
     if (open_closers.is_empty()) {
-      switch (token->kind()) {
-      case Token::Kind::Then:
-      case Token::Kind::Do:
-      case Token::Kind::Else: m_lexer.advance_past_last_peek(); return;
-      case Token::Kind::Elif:
-        m_lexer.advance_past_last_peek();
-        unused(parse_command_list(get_skipped_condition_mask(Token::Kind::If)));
-        if (m_lexer.peek_shell_token()->kind() == Token::Kind::Then)
-          m_lexer.advance_past_last_peek();
+      let const kind = token->kind();
+      let const is_word = kind == Token::Kind::Word || token_kind_is_keyword(kind);
+
+      if ((was_command_position || !is_word) && is_list_terminator(token, mask))
+      {
         return;
-      default: break;
       }
 
-      if (is_list_terminator(token, mask)) return;
+      if (was_command_position) {
+        switch (token->kind()) {
+        case Token::Kind::Then:
+        case Token::Kind::Do:
+        case Token::Kind::Else: m_lexer.advance_past_last_peek(); return;
+        case Token::Kind::Elif:
+          m_lexer.advance_past_last_peek();
+          unused(parse_command_list(get_skipped_condition_mask(Token::Kind::If)));
+          if (do_peek()->kind() == Token::Kind::Then)
+            m_lexer.advance_past_last_peek();
+          return;
+        default: break;
+        }
+      }
+
       if (is_separator) {
         m_lexer.advance_past_last_peek();
 
@@ -680,6 +692,26 @@ Parser::skip_failed_statement(ArrayList<Token::Kind> &open_closers,
     }
 
     m_lexer.advance_past_last_peek();
+    if (token->kind() == Token::Kind::Greater ||
+        token->kind() == Token::Kind::Less)
+    {
+      let const after = do_peek();
+      let const location = token->source_location();
+
+      if (after->kind() == Token::Kind::Ampersand &&
+          after->source_location().position ==
+              location.position + location.length)
+      {
+        m_lexer.advance_past_last_peek();
+        let const operand_kind = do_peek()->kind();
+
+        if (operand_kind == Token::Kind::Word ||
+            token_kind_is_keyword(operand_kind))
+        {
+          m_lexer.advance_past_last_peek();
+        }
+      }
+    }
   }
 }
 
