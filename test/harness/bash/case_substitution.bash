@@ -9,6 +9,7 @@ echo "alt=$(case b in a|b) echo alternation ;; esac)"
 echo "nest=$(case x in x) case y in y) echo nested ;; esac ;; esac)"
 echo "sub=$(case x in x) echo body-$( echo inner ) ;; esac)"
 echo "word=$(case esac in esac) echo pattern-esac ;; esac)"
+echo "subject=$(case case in case) echo pattern-case ;; esac)"
 
 # A keyword that introduces a command keeps the next word at command position,
 # so a case header after do, then, or a brace is still recognized.
