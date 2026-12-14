@@ -7,3 +7,6 @@ final_word
 echo \
 привет мир! \
 hello sailor!
+set -- "\
+"
+printf '%s:<%s>\n' "$#" "$1"

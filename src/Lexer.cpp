@@ -470,8 +470,8 @@ Lexer::walk_heredoc_body(usize              start,
     if (m_parse_session.should_collect_analysis_metadata() && !is_delimiter &&
         !has_near_miss && line_length > delimiter.length)
     {
-      usize content_start = line_offset;
-      usize content_end   = line_offset + line_length;
+      usize content_start = stripped_offset;
+      usize content_end   = line_end_position;
 
       while (content_start < content_end && (m_source[content_start] == ' ' ||
                                              m_source[content_start] == '\t'))
@@ -491,10 +491,10 @@ Lexer::walk_heredoc_body(usize              start,
           m_source.substring_of_length(content_start, delimiter.length) ==
               delimiter)
       {
-        let const leading_length     = content_start - line_offset;
+        let const leading_length     = content_start - stripped_offset;
         let       is_tab_indentation = leading_length > 0;
 
-        for (usize at = line_offset; at < content_start; at++)
+        for (usize at = stripped_offset; at < content_start; at++)
           is_tab_indentation = is_tab_indentation && m_source[at] == '\t';
 
         has_near_miss = true;
@@ -972,8 +972,8 @@ Lexer::lex_identifier() throws -> Token *
 
     if (ch == '\\') {
       if (quote_char == '"') {
-        did_quote_enclose_content = true;
-        let const escaped_next    = chop_character(byte_count + 1);
+        let const escaped_next = chop_character(byte_count + 1);
+        if (escaped_next != '\n') did_quote_enclose_content = true;
 
         switch (escaped_next) {
         case '$':
@@ -1640,118 +1640,77 @@ Lexer::lex_sentinel() throws -> Token *
 {
   ASSERT(has_character());
 
-  let const ch    = chop_character();
-  let      &arena = m_parse_session.get_arena();
-
-  usize extra_length = 0;
-
-  Token *token{};
-
-#define TOKEN_CASE_ONE(byte, t)                                                \
-  case byte:                                                                   \
-    token = arena.create<tokens::LiteralToken>(here(m_cursor_position, 1),     \
-                                               Token::Kind::t);                \
-    break;
-
-#define TOKEN_CASE_THREE(byte, t, ch2, t2, ch3, t3)                            \
-  case byte: {                                                                 \
-    if (chop_character(1) == ch2) {                                            \
-      token = arena.create<tokens::LiteralToken>(here(m_cursor_position, 2),   \
-                                                 Token::Kind::t2);             \
-      extra_length++;                                                          \
-    } else if (chop_character(1) == ch3) {                                     \
-      token = arena.create<tokens::LiteralToken>(here(m_cursor_position, 2),   \
-                                                 Token::Kind::t3);             \
-      extra_length++;                                                          \
-    } else {                                                                   \
-      token = arena.create<tokens::LiteralToken>(here(m_cursor_position, 1),   \
-                                                 Token::Kind::t);              \
-    }                                                                          \
-  } break;
+  let const ch   = chop_character();
+  let const next = chop_character(1);
+  let       kind = Token::Kind::Newline;
+  usize     byte_count = 1;
 
   switch (ch) {
-    TOKEN_CASE_ONE(')', RightParen);
-    TOKEN_CASE_ONE('(', LeftParen);
-  case ';': {
-    if (chop_character(1) == ';') {
+  case ')': kind = Token::Kind::RightParen; break;
+  case '(': kind = Token::Kind::LeftParen; break;
+  case '\n': break;
+  case ';':
+    kind = Token::Kind::Semicolon;
+    switch (next) {
+    case ';':
       if (chop_character(2) == '&') {
-        token = arena.create<tokens::LiteralToken>(
-            here(m_cursor_position, 3), Token::Kind::DoubleSemicolonAmpersand);
-        extra_length += 2;
+        kind = Token::Kind::DoubleSemicolonAmpersand;
+        byte_count = 3;
       } else {
-        token = arena.create<tokens::LiteralToken>(
-            here(m_cursor_position, 2), Token::Kind::DoubleSemicolon);
-        extra_length++;
+        kind = Token::Kind::DoubleSemicolon;
+        byte_count = 2;
       }
-    } else if (chop_character(1) == '&') {
-      token = arena.create<tokens::LiteralToken>(
-          here(m_cursor_position, 2), Token::Kind::SemicolonAmpersand);
-      extra_length++;
-    } else {
-      token = arena.create<tokens::LiteralToken>(here(m_cursor_position, 1),
-                                                 Token::Kind::Semicolon);
+      break;
+    case '&':
+      kind = Token::Kind::SemicolonAmpersand;
+      byte_count = 2;
+      break;
     }
-  } break;
-    TOKEN_CASE_ONE('\n', Newline);
-  case '&': {
-    if (bash_additions_enabled() && chop_character(1) == '>') {
-      if (chop_character(2) == '>') {
-        token = arena.create<tokens::LiteralToken>(
-            here(m_cursor_position, 3), Token::Kind::AmpersandDoubleGreater);
-        extra_length += 2;
-      } else {
-        token = arena.create<tokens::LiteralToken>(
-            here(m_cursor_position, 2), Token::Kind::AmpersandGreater);
-        extra_length++;
-      }
-    } else if (chop_character(1) == '&') {
-      token = arena.create<tokens::LiteralToken>(here(m_cursor_position, 2),
-                                                 Token::Kind::DoubleAmpersand);
-      extra_length++;
-    } else {
-      token = arena.create<tokens::LiteralToken>(here(m_cursor_position, 1),
-                                                 Token::Kind::Ampersand);
+    break;
+  case '&':
+    kind = Token::Kind::Ampersand;
+    if (next == '&') {
+      kind = Token::Kind::DoubleAmpersand;
+      byte_count = 2;
+    } else if (next == '>' && bash_additions_enabled()) {
+      let const is_append = chop_character(2) == '>';
+      kind = is_append ? Token::Kind::AmpersandDoubleGreater
+                       : Token::Kind::AmpersandGreater;
+      byte_count = is_append ? 3 : 2;
     }
-  } break;
-
-  case '|': {
-    if (chop_character(1) == '|') {
-      token = arena.create<tokens::LiteralToken>(here(m_cursor_position, 2),
-                                                 Token::Kind::DoublePipe);
-      extra_length++;
-    } else if (bash_additions_enabled() && chop_character(1) == '&') {
-      token = arena.create<tokens::LiteralToken>(here(m_cursor_position, 2),
-                                                 Token::Kind::PipeAmpersand);
-      extra_length++;
-    } else {
-      token = arena.create<tokens::LiteralToken>(here(m_cursor_position, 1),
-                                                 Token::Kind::Pipe);
+    break;
+  case '|':
+    kind = Token::Kind::Pipe;
+    if (next == '|') {
+      kind = Token::Kind::DoublePipe;
+      byte_count = 2;
+    } else if (next == '&' && bash_additions_enabled()) {
+      kind = Token::Kind::PipeAmpersand;
+      byte_count = 2;
     }
-  } break;
-
-    TOKEN_CASE_THREE('>', Greater, '>', DoubleGreater, '=', GreaterEquals);
-
-  case '<': {
-    if (chop_character(1) == '<') {
+    break;
+  case '>':
+    kind = Token::Kind::Greater;
+    switch (next) {
+    case '>': kind = Token::Kind::DoubleGreater; byte_count = 2; break;
+    case '=': kind = Token::Kind::GreaterEquals; byte_count = 2; break;
+    }
+    break;
+  case '<':
+    kind = Token::Kind::Less;
+    switch (next) {
+    case '<':
       if (chop_character(2) == '<' && bash_additions_enabled()) {
-        token = arena.create<tokens::LiteralToken>(here(m_cursor_position, 3),
-                                                   Token::Kind::TripleLess);
-        extra_length += 2;
+        kind = Token::Kind::TripleLess;
+        byte_count = 3;
       } else {
-        token = arena.create<tokens::LiteralToken>(here(m_cursor_position, 2),
-                                                   Token::Kind::DoubleLess);
-        extra_length++;
+        kind = Token::Kind::DoubleLess;
+        byte_count = 2;
       }
-    } else if (chop_character(1) == '=') {
-      token = arena.create<tokens::LiteralToken>(here(m_cursor_position, 2),
-                                                 Token::Kind::LessEquals);
-      extra_length++;
-    } else {
-      token = arena.create<tokens::LiteralToken>(here(m_cursor_position, 1),
-                                                 Token::Kind::Less);
+      break;
+    case '=': kind = Token::Kind::LessEquals; byte_count = 2; break;
     }
-  } break;
-
+    break;
   default: {
     let source_text = String{heap_allocator()};
     source_text += "Unknown operator '";
@@ -1761,9 +1720,9 @@ Lexer::lex_sentinel() throws -> Token *
   }
   }
 
-  ASSERT(token != nullptr);
-
-  m_cached_offset = 1 + extra_length;
+  let const token = m_parse_session.get_arena().create<tokens::LiteralToken>(
+      here(m_cursor_position, byte_count), kind);
+  m_cached_offset = byte_count;
 
   return token;
 }
