@@ -95,14 +95,8 @@ EvalContext::get_or_create_diagnostic_highlight_cache() throws
     let const cache =
         heap_allocator().alloc_array<completion::ShellHighlightCache>(1);
 
-    if (cache == nullptr) throw std::bad_alloc{};
-    try {
-      diagnostics_store().runtime_diagnostic_highlight_cache() =
-          new (cache) completion::ShellHighlightCache{heap_allocator()};
-    } catch (...) {
-      heap_allocator().free_array(cache, 1);
-      throw;
-    }
+    diagnostics_store().runtime_diagnostic_highlight_cache() =
+        new (cache) completion::ShellHighlightCache{heap_allocator()};
   }
 
   /* at this point: diagnostic_highlight_cache() is null, and
@@ -989,8 +983,6 @@ EvalContext::show_runtime_warning_at(SourceLocation location,
 
   try {
     let const resolved_source = resolve_render_source(location);
-    let const line_offset =
-        resolved_source.is_windowed ? resolved_source.line_offset : isize{0};
 
     location = resolved_source.rebase(location);
     if (resolved_source.text == nullptr ||
@@ -1005,7 +997,8 @@ EvalContext::show_runtime_warning_at(SourceLocation location,
        is at most resolved_source.text->count(). */
     let warning = WarningWithLocationAndDetails{location, message, note};
 
-    if (resolved_source.is_windowed) warning.set_line_offset(line_offset);
+    if (resolved_source.is_windowed)
+      warning.set_line_offset(resolved_source.line_offset);
     show_message(warning.to_string(resolved_source.text->view(), this));
     print_source_backtrace(trace_location);
   } catch (...) {
@@ -1021,8 +1014,6 @@ EvalContext::show_runtime_error_at(SourceLocation location,
 
   try {
     let const resolved_source = resolve_render_source(location);
-    let const line_offset =
-        resolved_source.is_windowed ? resolved_source.line_offset : isize{0};
 
     location = resolved_source.rebase(location);
     if (resolved_source.text == nullptr ||
@@ -1037,7 +1028,8 @@ EvalContext::show_runtime_error_at(SourceLocation location,
        is at most resolved_source.text->count(). */
     let error = ErrorWithLocation{location, message};
 
-    if (resolved_source.is_windowed) error.set_line_offset(line_offset);
+    if (resolved_source.is_windowed)
+      error.set_line_offset(resolved_source.line_offset);
     show_message(error.to_string(resolved_source.text->view(), this));
     print_source_backtrace(trace_location);
   } catch (...) {
@@ -1171,8 +1163,12 @@ fn
 EvalContext::report_unset_reference(StringView name) throws -> void
 {
   if (runtime_control_store().is_warning_suppressed(
-          suppressible_warning::UnsetReference))
+          suppressible_warning::UnsetReference) ||
+      runtime_control_store().is_warning_suppressed(
+          suppressible_warning::UnsetTestOperand))
+  {
     return;
+  }
 
   let const should_demote = strict_diagnostics_are_warnings();
 
@@ -1194,9 +1190,7 @@ EvalContext::report_unset_reference(StringView name) throws -> void
   }
 
   if (runtime_state().error_unset() &&
-      (runtime_state().was_error_unset_set_explicitly() || !should_demote) &&
-      !runtime_control_store().is_warning_suppressed(
-          suppressible_warning::UnsetTestOperand))
+      (runtime_state().was_error_unset_set_explicitly() || !should_demote))
   {
     let const message =
         "Unable to expand '" + name + "' because the parameter is not set";
@@ -1217,18 +1211,11 @@ EvalContext::report_unset_reference(StringView name) throws -> void
   }
 
   if (execution_store().completion_function_running()) return;
-  if (runtime_control_store().is_warning_suppressed(
-          suppressible_warning::UnsetTestOperand))
-    return;
 
-  /* at this point: the UnsetReference and UnsetTestOperand warnings are not
-     suppressed, and no completion function is running. */
-  if (runtime_state().error_unset() || should_demote) {
-    show_runtime_warning_at(locate_variable_reference(name),
-                            "The variable '" + name +
-                                "' is not set and expands to an empty string",
-                            empty_expansion_note.view());
-  }
+  show_runtime_warning_at(locate_variable_reference(name),
+                          "The variable '" + name +
+                              "' is not set and expands to an empty string",
+                          empty_expansion_note.view());
 }
 
 fn
