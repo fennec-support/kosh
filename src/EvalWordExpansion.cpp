@@ -170,13 +170,15 @@ EvalContext::expand_word(const Word &word) throws
 
       for (usize i = 0; i < tilde_expanded_segments.count(); i++) {
         let const is_word_continued = i + 1 < tilde_expanded_segments.count();
+        usize     directory_byte_count = 0;
 
         if (do_starts_after_separator(i)) {
-          expand_tilde(tilde_expanded_segments[i], is_word_continued, true);
+          expand_tilde(tilde_expanded_segments[i], is_word_continued, true,
+                       &directory_byte_count);
         }
 
         expand_colon_tildes(tilde_expanded_segments[i], is_word_continued,
-                            i == 0 ? equals : None);
+                            directory_byte_count, i == 0 ? equals : None);
       }
 
       segments = &tilde_expanded_segments;
@@ -1248,14 +1250,18 @@ EvalContext::expand_word_for_assignment(const Word &word,
   let const has_colon_tilde   = word.has_fact(Word::Fact::HasColonTilde);
 
   if (has_leading_tilde || has_colon_tilde) {
+    usize directory_byte_count = 0;
+
     tilde_expanded_segments = clone_word_segments(word, scratch_allocator());
     if (has_leading_tilde)
       expand_tilde(tilde_expanded_segments.front(),
-                   tilde_expanded_segments.count() > 1, true);
+                   tilde_expanded_segments.count() > 1, true,
+                   &directory_byte_count);
     if (has_colon_tilde)
       for (usize i = 0; i < tilde_expanded_segments.count(); i++)
         expand_colon_tildes(tilde_expanded_segments[i],
-                            i + 1 < tilde_expanded_segments.count());
+                            i + 1 < tilde_expanded_segments.count(),
+                            i == 0 ? directory_byte_count : 0);
 
     segments = &tilde_expanded_segments;
   }

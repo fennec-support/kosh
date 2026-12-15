@@ -1982,6 +1982,7 @@ protected:
   fn
   expand_colon_tildes(WordSegment &segment,
                       bool         is_word_continued,
+                      usize        scan_position,
                       Maybe<usize> equals_position = None) const throws
       -> void;
 };

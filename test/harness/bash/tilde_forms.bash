@@ -30,3 +30,8 @@ echo "~:x"
 # A tilde inside a word or inside single quotes stays literal.
 echo pre~mid
 echo '~raw'
+
+HOME='/tmp/a:~/b'
+p=~:~/bin
+export q=~:~/bin
+printf '%s\n' "$p" "$q" path=~:~/bin

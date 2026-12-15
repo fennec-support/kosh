@@ -848,14 +848,15 @@ EvalContext::resolve_tilde_prefix(StringView name) const throws
 fn
 EvalContext::expand_colon_tildes(WordSegment &segment,
                                  bool         is_word_continued,
+                                 usize        scan_position,
                                  Maybe<usize> equals_position) const throws -> void
 {
   if (!segment.is_tilde_candidate()) return;
 
-  let const view        = segment.text.view();
-  let       rewritten   = String{heap_allocator()};
-  let       was_changed = false;
-  usize     i           = 0;
+  let const view          = segment.text.view();
+  let       rewritten     = String{heap_allocator()};
+  usize     copy_position = 0;
+  usize     i             = scan_position;
 
   while (i < view.length) {
     let const is_separator = view[i] == ':' || (equals_position.has_value() &&
@@ -874,20 +875,21 @@ EvalContext::expand_colon_tildes(WordSegment &segment,
         let const name = view.substring_of_length(i + 2, prefix_end - i - 2);
 
         if (let const directory = resolve_tilde_prefix(name)) {
-          rewritten += view[i];
+          rewritten.append(
+              view.substring_of_length(copy_position, i + 1 - copy_position));
           rewritten.append(directory->view());
-          i           = prefix_end;
-          was_changed = true;
+          copy_position = prefix_end;
+          i             = prefix_end;
           continue;
         }
       }
     }
 
-    rewritten += view[i];
     i++;
   }
 
-  if (was_changed) {
+  if (copy_position != 0) {
+    rewritten.append(view.substring(copy_position));
     LOG(All, "rewrote colon tilde prefixes in an assignment value");
     segment.text.assign_copy(heap_allocator(), rewritten.view());
   }

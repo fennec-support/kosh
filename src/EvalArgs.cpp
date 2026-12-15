@@ -890,15 +890,18 @@ EvalContext::process_args(const ArrayList<const Token *> &args,
         if (runtime_state().is_bash_compatible() &&
             !runtime_state().is_posix_mode() && !is_array_literal)
         {
-          let &segments = fallback_word->segments;
+          let  &segments             = fallback_word->segments;
+          usize directory_byte_count = 0;
 
           if (value.has_fact(Word::Fact::HasLeadingTilde)) {
             expand_tilde(segments[value_start],
-                         segments.count() > value_start + 1, true);
+                         segments.count() > value_start + 1, true,
+                         &directory_byte_count);
           }
 
           for (usize i = value_start; i < segments.count(); i++)
-            expand_colon_tildes(segments[i], i + 1 < segments.count());
+            expand_colon_tildes(segments[i], i + 1 < segments.count(),
+                                i == value_start ? directory_byte_count : 0);
         }
 
         fallback_word->finish();
