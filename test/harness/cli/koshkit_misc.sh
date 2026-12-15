@@ -68,6 +68,7 @@ wait "$probe"
 echo "probe=$?"' _ "$probe_dir/$probe_name" "$probe_name" 2>&1 | grep -v '^\['
 echo "--- pkill rejects an empty session id ---"
 "$BIN" -c 'koshkit pkill -s 1,,2 x' 2>&1 | grep -c "Invalid session id ''"
+"$BIN" -c 'koshkit pkill -s -1 kosh_no_such_process_4aef' 2>&1 | grep -c "Invalid session id '-1'"
 
 echo "--- kill is a builtin, not a koshkit utility ---"
 "$BIN" -c 'koshkit kill' 2>&1

@@ -55,15 +55,19 @@ Pkill::execute(const ExecContext               &ec,
   SourceLocation dash_signal_location{};
   bool           has_dash_signal    = false;
   bool           is_after_separator = false;
+  bool           is_option_value    = false;
 
   for (usize index = 0; index < args.count(); index++) {
     let const argument = args[index].view();
+    let const can_scan = index > 0 && !is_after_separator && !is_option_value;
 
-    if (argument == "--") is_after_separator = true;
+    if (can_scan && argument == "--") {
+      is_after_separator = true;
+    }
 
-    let const is_dash_signal = index > 0 && !is_after_separator &&
-                               !has_dash_signal && argument.length > 1 &&
-                               argument[0] == '-' && argument[1] != '-' &&
+    let const is_dash_signal = can_scan && !has_dash_signal &&
+                               argument.length > 1 && argument[0] == '-' &&
+                               argument[1] != '-' &&
                                is_signal_spelling(argument.substring(1));
 
     if (is_dash_signal) {
@@ -73,6 +77,12 @@ Pkill::execute(const ExecContext               &ec,
       continue;
     }
 
+    is_option_value =
+        can_scan && (argument == "--session" || argument == "--signal" ||
+                     (argument.length > 1 && argument[0] == '-' &&
+                      argument[1] != '-' &&
+                      short_cluster_takes_next_word(FLAG_LIST,
+                                                    argument.substring(1))));
     filtered_args.push(String{cxt.scratch_allocator(), argument});
     filtered_locations.push(arg_locations[index]);
   }
