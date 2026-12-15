@@ -8,7 +8,7 @@ rc=0
 == wait resolves a job by its command name:
 rc=0
 == wait resolves a pipeline by its unresolved command name:
-rc=127
+rc=0
 == bg by name resumes a stopped job:
 [1] sleep 0.3 &
 rc=0

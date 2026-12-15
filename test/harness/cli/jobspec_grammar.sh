@@ -11,7 +11,7 @@ echo "== fg by %+ selects the current job:"
 echo "== wait resolves a job by its command name:"
 "$BIN" --mood bash -c 'sleep 0.2 & wait %sleep; echo rc=$?' 2>&1
 echo "== wait resolves a pipeline by its unresolved command name:"
-"$BIN" --mood bash -c 'kosh_missing_async_left | kosh_missing_async_right & wait %kosh_missing_async_left; echo rc=$?' 2>/dev/null
+"$BIN" --mood bash -c 'kosh_missing_async_left | true & wait %kosh_missing_async_left; echo rc=$?' 2>/dev/null
 echo "== bg by name resumes a stopped job:"
 "$BIN" --mood bash -c 'sleep 0.3 & kill -STOP %sleep; bg %sleep; echo rc=$?; wait' 2>&1
 echo "== bg refuses a job that has already finished:"
