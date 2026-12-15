@@ -1312,7 +1312,7 @@ print_directory_stack(EvalContext       &cxt,
                       Maybe<usize>       selected_index) throws -> void
 {
   let const &stack       = cxt.variable_store().directory_stack();
-  let const  pwd         = logical_working_directory(cxt).text().clone();
+  let const  pwd         = logical_working_directory(cxt);
   let const  entry_count = stack.count() + 1;
   let const  first_index = selected_index.value_or(0);
   let const  end_index =
@@ -1321,7 +1321,8 @@ print_directory_stack(EvalContext       &cxt,
   let out = String{cxt.scratch_allocator()};
 
   for (usize i = first_index; i < end_index; i++) {
-    let const entry = i == 0 ? pwd.view() : stack[stack.count() - i].view();
+    let const entry =
+        i == 0 ? pwd.text().view() : stack[stack.count() - i].view();
 
     if (should_print_numbers) {
       out += String::from(i, cxt.scratch_allocator());
@@ -1333,8 +1334,7 @@ print_directory_stack(EvalContext       &cxt,
     else
       out.append(
           abbreviate_home_directory(entry, cxt.scratch_allocator()).view());
-    if (should_print_one_per_line || should_print_numbers ||
-        selected_index.has_value() || i + 1 == entry_count)
+    if (should_print_one_per_line || should_print_numbers || i + 1 == end_index)
     {
       out += '\n';
     } else {
