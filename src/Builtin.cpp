@@ -646,6 +646,11 @@ continue_job(Job &job) throws -> void
   if (job.process_group_id > 0 &&
       os::signal_process(os::process_from_pid(-job.process_group_id), *cont))
   {
+    job.primary_stop_status = 0;
+    for (let &stop_status : job.earlier_stop_statuses) {
+      stop_status = 0;
+    }
+
     job.state = Job::State::Running;
 
     return;
@@ -653,11 +658,19 @@ continue_job(Job &job) throws -> void
 
   bool did_resume = true;
 
-  if (job.is_primary_process_active)
+  if (job.is_primary_process_active) {
     did_resume = os::signal_process(job.pid, *cont);
+    if (did_resume) job.primary_stop_status = 0;
+  }
 
-  for (let const process : job.earlier_pipeline_processes)
-    if (!os::signal_process(process, *cont)) did_resume = false;
+  for (usize index = 0; index < job.earlier_pipeline_processes.count(); index++)
+  {
+    if (os::signal_process(job.earlier_pipeline_processes[index], *cont)) {
+      job.earlier_stop_statuses[index] = 0;
+    } else {
+      did_resume = false;
+    }
+  }
 
   if (!did_resume) throw Error{"Unable to continue the stopped job"};
 
