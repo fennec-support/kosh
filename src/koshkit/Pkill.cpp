@@ -162,8 +162,10 @@ Pkill::execute(const ExecContext               &ec,
   let const signal_number =
       has_dash_signal
           ? resolve_koshkit_signal(dash_signal, dash_signal_location)
-          : resolve_koshkit_signal(FLAG_PKILL_SIGNAL.value(),
-                                   FLAG_PKILL_SIGNAL.value_location());
+          : resolve_koshkit_signal(
+                FLAG_PKILL_SIGNAL.is_set() ? FLAG_PKILL_SIGNAL.value()
+                                           : StringView{"TERM"},
+                FLAG_PKILL_SIGNAL.value_location());
 
   let const should_invert  = FLAG_PKILL_INVERSE.is_enabled();
   let const self_pid       = os::get_shell_process_id();

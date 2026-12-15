@@ -1593,8 +1593,6 @@ fn
 resolve_koshkit_signal(StringView     spelled,
                        SourceLocation location) throws -> i32
 {
-  if (spelled.is_empty()) return SIGTERM;
-
   let const parsed = spelled.to<i64>();
 
   if (!parsed.is_error()) {

@@ -823,6 +823,8 @@ note: Use a signal name such as TERM or a number such as 15.
      1 |  koshkit pkill --signal 999999999999999999999 process
        |                         ^~~~~~~~~~~~~~~~~~~~~
 note: Use a signal name such as TERM or a number such as 15.
+killall empty signal status=1 diagnostics=1
+pkill empty signal status=1 diagnostics=1
 === sed implicit script location ===
 -c:1:13: error: Koshkit `sed`: Unterminated delimited expression.
      1 |  koshkit sed 's/a'

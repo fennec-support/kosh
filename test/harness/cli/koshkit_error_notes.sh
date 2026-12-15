@@ -527,6 +527,13 @@ echo "=== pkill signal location ==="
 echo "=== pkill signal range location ==="
 "$BIN" -c 'koshkit pkill --signal 999999999999999999999 process' 2>&1
 
+for utility in killall pkill; do
+  output=$("$BIN" -c "koshkit $utility --signal '' kosh_no_such_process_4aef" 2>&1)
+  result=$?
+  printf '%s empty signal status=%s diagnostics=%s\n' "$utility" "$result" \
+    "$(printf '%s\n' "$output" | grep -c "Unknown signal ''")"
+done
+
 echo "=== sed implicit script location ==="
 "$BIN" -c "koshkit sed 's/a'" 2>&1
 
