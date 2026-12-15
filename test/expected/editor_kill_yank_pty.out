@@ -90,6 +90,7 @@ kitty-ctrl-x-shows-what-it-waits-for PASS
 kitty-ctrl-x-ctrl-u-undoes PASS
 kitty-escape-closes-the-menu PASS
 paste-arrives-under-extended-keys PASS
+multicursor-paste-stays-in-the-buffer PASS
 kitty-escape-enters-vi-command-mode PASS
 option-off-sends-no-request PASS
 prompt-command-sees-the-usual-terminal PASS

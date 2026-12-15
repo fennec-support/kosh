@@ -2530,7 +2530,11 @@ def run_history_preview_checks(binary, directory, report):
                     and all(not cell[1] and cell[3] == (92,) for cell in cells))
 
         report.record("plain-history-query-uses-light-green", session, has_plain_query)
-        session.send(ESCAPE)
+        session.send(b"\x1b[200~ suffix\nsecond-paste-line\x1b[201~")
+        report.record("plain-history-paste-stays-in-the-buffer", session,
+                      lambda screen: is_line("echo hist-view-single suffix")(screen)
+                      and screen.get_lines()[screen.get_prompt_row() + 1].strip()
+                      == "second-paste-line")
         clear_line(session)
         session.send(b"printf 'history-preview-done\\n'; exit\r")
         saw_marker = session.wait_until(

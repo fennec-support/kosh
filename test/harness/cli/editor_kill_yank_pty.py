@@ -396,6 +396,14 @@ def run_extended_key_checks(session, report, directory):
     session.send(KITTY_CTRL_C)
     session.wait_until(is_line(""))
 
+    session.send(CTRL_V + b"\x1b[200~echo modal-paste\nsecond-paste-line\x1b[201~")
+    report.record("multicursor-paste-stays-in-the-buffer", session,
+                  lambda screen: is_line("echo modal-paste")(screen)
+                  and screen.get_lines()[screen.get_prompt_row() + 1].strip()
+                  == "second-paste-line")
+    session.send(KITTY_CTRL_C)
+    session.wait_until(is_line(""))
+
     session.send(b"set -o vi; echo vi-on\r")
     session.wait_until(has_output("vi-on", 1))
     session.send(b"echo abc")
