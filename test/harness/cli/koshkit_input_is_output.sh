@@ -44,8 +44,12 @@ if [ -c /dev/full ] && [ "${OS-}" != Windows_NT ]; then
   echo "yes-full=$?"
   printf 'kept\n' | "$BIN" -c 'koshkit tee tee-copy' > /dev/full 2> /dev/null
   echo "tee-full=$? copy=$(cat tee-copy)"
+  yes | timeout 3 "$BIN" -c 'koshkit tee' > /dev/full 2> /dev/null
+  echo "tee-no-output=$?"
+  yes | timeout 3 "$BIN" -c 'koshkit tee /dev/full' > /dev/full 2> /dev/null
+  echo "tee-last-output=$?"
 else
-  printf 'sort-full=2\nuniq-full=1\nyes-full=1\ntee-full=1 copy=kept\n'
+  printf 'sort-full=2\nuniq-full=1\nyes-full=1\ntee-full=1 copy=kept\ntee-no-output=1\ntee-last-output=1\n'
 fi
 
 echo "--- uniq output ---"

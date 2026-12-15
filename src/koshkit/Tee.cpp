@@ -175,6 +175,8 @@ Tee::execute(const ExecContext               &ec,
         return 130;
       }
     }
+
+    if (has_stdout_failed && output_descriptors.is_empty()) return status;
   }
 
   return status;

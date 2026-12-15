@@ -12,6 +12,8 @@ sort-full=2
 uniq-full=1
 yes-full=1
 tee-full=1 copy=kept
+tee-no-output=1
+tee-last-output=1
 --- uniq output ---
 same=1 kept=3
 --- head ---
