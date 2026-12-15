@@ -9,6 +9,9 @@ below-ceiling=0123456
 stored=stored
 gone=[]
 gone-status=0
+KOSH_GIT_BRANCH rejects a circular ceiling
+KOSH_GIT_AHEAD rejects a circular ceiling
+KOSH_GIT_BEHIND rejects a circular ceiling
 ahead=[]
 planted-git=not-run
 rc=0

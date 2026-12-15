@@ -32,18 +32,37 @@
 namespace koshka {
 
 fn
-GitStatusCache::refresh_branch(usize      command_index,
-                               StringView ceiling_directories) const throws -> void
+GitStatusCache::get_ceiling_directories(const EvalContext &context) const throws -> String
 {
-  m_branch               = utils::current_git_branch(ceiling_directories);
+  if (m_is_resolving_ceiling) {
+    throw Error{"GIT_CEILING_DIRECTORIES depends on a Git status variable that "
+                "reads it"};
+  }
+
+  m_is_resolving_ceiling = true;
+  defer { m_is_resolving_ceiling = false; };
+  let directories = context.get_variable_value("GIT_CEILING_DIRECTORIES");
+
+  return directories.has_value() ? steal(*directories)
+                                 : String{heap_allocator()};
+}
+
+fn
+GitStatusCache::refresh_branch(usize              command_index,
+                               const EvalContext &context) const throws
+    -> void
+{
+  m_branch = utils::current_git_branch(get_ceiling_directories(context).view());
   m_branch_command_index = command_index;
 }
 
 fn
-GitStatusCache::refresh_status(usize      command_index,
-                               StringView ceiling_directories) const throws -> void
+GitStatusCache::refresh_status(usize              command_index,
+                               const EvalContext &context) const throws
+    -> void
 {
-  let status = utils::git_status(ceiling_directories, heap_allocator());
+  let status = utils::git_status(get_ceiling_directories(context).view(),
+                                 heap_allocator());
 
   m_branch               = steal(status.branch);
   m_ahead_count          = status.ahead_count;
@@ -583,13 +602,7 @@ EvalContext::get_variable_value(StringView name) const throws
             evaluation_metrics_store().command_evaluation_index();
 
         if (!git_status_cache().is_branch_current(command_index)) {
-          let const ceiling_directories =
-              get_variable_value("GIT_CEILING_DIRECTORIES");
-
-          git_status_cache().refresh_branch(command_index,
-                                            ceiling_directories.has_value()
-                                                ? ceiling_directories->view()
-                                                : StringView{});
+          git_status_cache().refresh_branch(command_index, *this);
         }
 
         return String{heap_allocator(), git_status_cache().get_branch()};
@@ -600,13 +613,7 @@ EvalContext::get_variable_value(StringView name) const throws
             evaluation_metrics_store().command_evaluation_index();
 
         if (!git_status_cache().is_count_current(command_index)) {
-          let const ceiling_directories =
-              get_variable_value("GIT_CEILING_DIRECTORIES");
-
-          git_status_cache().refresh_status(command_index,
-                                            ceiling_directories.has_value()
-                                                ? ceiling_directories->view()
-                                                : StringView{});
+          git_status_cache().refresh_status(command_index, *this);
         }
 
         let const count = info->kind == dynamic_var::KOSH_GIT_AHEAD

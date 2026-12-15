@@ -1088,9 +1088,9 @@ public:
   }
 
   fn
-  refresh_branch(usize command_index, StringView ceiling_directories) const throws -> void;
+  refresh_branch(usize command_index, const EvalContext &context) const throws -> void;
   fn
-  refresh_status(usize command_index, StringView ceiling_directories) const throws -> void;
+  refresh_status(usize command_index, const EvalContext &context) const throws -> void;
 
   pure fn
   get_branch() const wontthrow -> StringView
@@ -1111,6 +1111,11 @@ public:
   }
 
 private:
+  fn
+  get_ceiling_directories(const EvalContext &context) const throws
+      -> String;
+
+  mutable bool   m_is_resolving_ceiling{false};
   mutable usize  m_branch_command_index{static_cast<usize>(-1)};
   mutable usize  m_counts_command_index{static_cast<usize>(-1)};
   mutable String m_branch{heap_allocator()};

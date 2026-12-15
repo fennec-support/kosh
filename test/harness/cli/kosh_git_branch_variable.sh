@@ -30,6 +30,18 @@ GIT_CEILING_DIRECTORIES=$ceiling "$BIN" -c "cd '$root' && echo \"outside=[\$KOSH
 mkdir -p "$root/gone"
 GIT_CEILING_DIRECTORIES=$ceiling timeout 10 "$BIN" -c "cd '$root/gone' && rmdir \"\$PWD\" 2>/dev/null; echo \"gone=[\$KOSH_GIT_BRANCH]\""
 echo "gone-status=$?"
+for git_variable in KOSH_GIT_BRANCH KOSH_GIT_AHEAD KOSH_GIT_BEHIND; do
+    output=$(timeout 10 "$BIN" -M bash -c '
+        declare -n GIT_CEILING_DIRECTORIES="$1" || exit
+        printf "%s\n" "${!1}"
+    ' kosh "$git_variable" 2>&1)
+    status=$?
+    case "$status:$output" in
+        1:*'GIT_CEILING_DIRECTORIES depends on a Git status variable that reads it'*)
+            printf '%s rejects a circular ceiling\n' "$git_variable" ;;
+        *) printf '%s status=%s output=%s\n' "$git_variable" "$status" "$output" ;;
+    esac
+done
 # KOSH_GIT_AHEAD starts git only from a trusted absolute directory, so a git
 # planted in the repository and reached through an empty PATH entry never runs.
 upstream=$root/upstream
