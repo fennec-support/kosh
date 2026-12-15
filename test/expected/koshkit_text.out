@@ -1157,6 +1157,9 @@ cT      ,
 5TTTT    7
 6TTTT    8
 9
+--- pr preserves a header that looks like a page selector ---
+D                               +2                                Page 1
+first
 --- od skips with a zero count ---
 0000005
 status=0

@@ -471,6 +471,24 @@ Pr::execute(const ExecContext               &ec,
     }
     filtered_args.push(args[index].clone());
     filtered_locations.push(arg_locations[index]);
+
+    if (index + 1 < args.count() && argument.length > 1 &&
+        argument[0] == '-')
+    {
+      let const *long_flag = argument[1] == '-'
+                                 ? find_long_flag(FLAG_LIST, argument.substring(2))
+                                 : nullptr;
+      let const takes_next_word =
+          argument[1] == '-'
+              ? long_flag != nullptr && takes_separate_value(*long_flag)
+              : short_cluster_takes_next_word(FLAG_LIST, argument.substring(1));
+
+      if (takes_next_word) {
+        index++;
+        filtered_args.push(args[index].clone());
+        filtered_locations.push(arg_locations[index]);
+      }
+    }
   }
 
   KOSHKIT_PARSE_OPERANDS_OR_HELP(filtered_args, filtered_locations);
