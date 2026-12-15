@@ -505,8 +505,13 @@ collect_globstar_paths(const Path        &dir,
       continue;
     }
 
-    let child_dir = dir;
-    child_dir.append(name);
+    let const should_descend = is_directory[index] && !is_symbolic_link[index];
+
+    if (should_match_directories_only && !should_descend &&
+        !(is_directory[index] && should_list_symlinked_directories))
+    {
+      continue;
+    }
 
     let child_relative = String{allocator};
 
@@ -519,12 +524,10 @@ collect_globstar_paths(const Path        &dir,
 
     child_relative.append(name);
 
-    let const is_listed =
-        !should_match_directories_only ||
-        (is_directory[index] &&
-         (should_list_symlinked_directories || !is_symbolic_link[index]));
-    if (is_listed) out.push_managed(child_relative.view());
-    if (is_directory[index] && !is_symbolic_link[index]) {
+    out.push_managed(child_relative.view());
+    if (should_descend) {
+      let child_dir = dir;
+      child_dir.append(name);
       collect_globstar_paths(
           child_dir, child_relative.view(), should_match_directories_only,
           should_match_dotfiles, should_list_symlinked_directories, false,
