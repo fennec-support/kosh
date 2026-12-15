@@ -1520,6 +1520,18 @@ get_startup_random() wontthrow -> u64
   return value ^ static_cast<u64>(reinterpret_cast<uintptr>(&value));
 }
 
+fn
+get_system_random_u32() throws -> u32
+{
+  u32 value;
+
+  if (RtlGenRandom(&value, sizeof(value)) == FALSE) {
+    throw Error{"Unable to read from the system random source"};
+  }
+
+  return value;
+}
+
 static fn
 make_internal_pipe_path() throws -> String
 {

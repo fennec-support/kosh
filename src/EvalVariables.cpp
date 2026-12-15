@@ -664,10 +664,9 @@ EvalContext::get_variable_value(StringView name) const throws
         case dynamic_var::SHELLOPTS: {
           return enabled_shell_option_names(*this);
         }
-        case dynamic_var::SRANDOM: {
-          return String::from(static_cast<i64>(next_random_u32()),
+        case dynamic_var::SRANDOM:
+          return String::from(static_cast<i64>(os::get_system_random_u32()),
                               heap_allocator());
-        }
         case dynamic_var::EPOCHSECONDS:
           return String::from(static_cast<i64>(time(nullptr)),
                               heap_allocator());

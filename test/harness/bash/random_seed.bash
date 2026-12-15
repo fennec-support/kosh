@@ -34,6 +34,14 @@ else
 fi
 echo seeded-sequence-done
 
+RANDOM=42
+: "$SRANDOM"
+if [ "$RANDOM" = "$first" ] && [ "$RANDOM" = "$second" ]; then
+  echo system-random=independent
+else
+  echo system-random=changes-seeded-sequence
+fi
+
 echo text-value
 RANDOM=abc
 from_text=$RANDOM

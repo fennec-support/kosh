@@ -228,6 +228,39 @@ get_startup_random() wontthrow -> u64
 }
 
 fn
+get_system_random_u32() throws -> u32
+{
+  u32 value;
+
+#if K_PLATFORM_IS(K_APPLE | K_FREEBSD | K_OPENBSD | K_NETBSD)
+  arc4random_buf(&value, sizeof(value));
+#else
+  let const descriptor = retry_interrupted(
+      [] { return ::open("/dev/urandom", O_RDONLY | O_CLOEXEC); });
+  if (descriptor == KOSH_INVALID_FD) {
+    throw Error{"Unable to open the system random source"};
+  }
+
+  defer { ::close(descriptor); };
+  let   bytes      = reinterpret_cast<u8 *>(&value);
+  usize byte_count = 0;
+
+  while (byte_count < sizeof(value)) {
+    let const read_byte_count = retry_interrupted([&] {
+      return ::read(descriptor, bytes + byte_count, sizeof(value) - byte_count);
+    });
+    if (read_byte_count <= 0) {
+      throw Error{"Unable to read from the system random source"};
+    }
+
+    byte_count += static_cast<usize>(read_byte_count);
+  }
+#endif
+
+  return value;
+}
+
+fn
 drop_elevated_identity() wontthrow -> bool
 {
   let const real_group_id = getgid();

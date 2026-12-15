@@ -2717,7 +2717,8 @@ read_system_owned_file(const Path &path) throws -> system_file_reading;
    existing entry. it returns false if the entry exists and throws if it cannot
    install the template securely. */
 fn
-create_system_template(const Path &path, StringView contents) throws -> bool;
+create_system_template(const Path &path, StringView contents) throws
+    -> bool;
 
 fn
 get_home_for_user(StringView username) throws -> Maybe<Path>;
@@ -2836,6 +2837,9 @@ monotonic_nanos() wontthrow -> u64;
 
 fn
 realtime_microseconds() wontthrow -> u64;
+
+fn
+get_system_random_u32() throws -> u32;
 
 inline fn
 current_unix_seconds() wontthrow -> i64
