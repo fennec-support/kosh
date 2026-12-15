@@ -978,11 +978,10 @@ internal::complete_from_builtin_flags(StringView      line,
                                       bool           &is_tier_ranked) throws
     -> Maybe<ArrayList<String>>
 {
-  let expanded_line = String{completion_allocator(), line};
+  let expanded_line = String{completion_allocator()};
 
   for (usize depth = 0; depth < 8; depth++) {
-    let const view    = expanded_line.view();
-    let const command = command_word_of(view);
+    let const command = command_word_of(line);
 
     if (command.is_empty()) {
       break;
@@ -998,18 +997,19 @@ internal::complete_from_builtin_flags(StringView      line,
       break;
     }
 
-    let const command_start = static_cast<usize>(command.data - view.data);
+    let const command_start = static_cast<usize>(command.data - line.data);
     let       rewritten     = String{completion_allocator(),
-                           view.substring_of_length(0, command_start)};
+                           line.substring_of_length(0, command_start)};
 
     rewritten += *expansion;
-    rewritten += view.substring(command_start + command.length);
-    token_start   = token_start + rewritten.length() - view.length;
+    rewritten += line.substring(command_start + command.length);
+    token_start   = token_start + rewritten.length() - line.length;
     expanded_line = steal(rewritten);
+    line          = expanded_line.view();
   }
 
-  return complete_from_flags_in_line(expanded_line.view(), token, token_start,
-                                     context, mode, is_tier_ranked);
+  return complete_from_flags_in_line(line, token, token_start, context, mode,
+                                     is_tier_ranked);
 }
 
 static fn
