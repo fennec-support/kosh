@@ -698,6 +698,12 @@ services:
       dockerfile_inline: |
         FROM alpine
         RUN if true; then
+  attached:
+    command: ["kosh", "-ec=if true; then"]
+  separated:
+    command: ["kosh", "--command", "-", "case x in"]
+  mood:
+    command: ["kosh", "-M=sh", "--command=[[ -n x ]]"]
 EOF
 printf '%s\n' '.RECIPEPREFIX = >' 'all:' '> echo ok' '> case x in' \
   > "$more/make/Makefile"
@@ -717,7 +723,10 @@ cat > "$more/.vscode/tasks.json" <<'EOF'
   {"label": "c", "type": "process", "command": "bash", "args": ["+x", "-o", "pipefail", "-Ec", "echo \"${workspaceFolder}\" \"$VSCODE_ARGS_EMBEDDED\"; missing_vscode_args_executable"]},
   {"label": "d", "type": "process", "command": "bash", "args": ["script.sh", "-c", "if true; then"]},
   {"label": "e", "type": "process", "command": "bash", "args": ["-oOc", "pipefail", "dotglob", "missing_vscode_args_control"]},
-  {"label": "f", "type": "process", "command": "kosh", "args": ["--command", "--mood", "sh", "-c", "[[ -n x ]]"]}
+  {"label": "f", "type": "process", "command": "kosh", "args": ["--command", "--mood", "sh", "-c", "[[ -n x ]]"]},
+  {"command": "kosh", "args": ["-ec=if true; then"]},
+  {"command": "kosh", "args": ["--command", "-", "case x in"]},
+  {"command": "kosh", "args": ["-M=sh", "--command=[[ -n x ]]"]}
 ]}
 EOF
 for more_file in hooks/package.json configmap.yaml workflow.yaml \

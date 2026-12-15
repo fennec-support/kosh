@@ -56,12 +56,18 @@ hooks/package.json:4:36: error: This loop has no closing 'done'.
 configmap.yaml:6:5: error: This 'if' has no closing 'fi'.
 workflow.yaml:9:9: error: This 'case' has no closing 'esac'.
 compose/compose.yaml:6:13: error: This 'if' has no closing 'fi'.
+compose/compose.yaml:8:28: error: This 'if' has no closing 'fi'.
+compose/compose.yaml:10:42: error: This 'case' has no closing 'esac'.
+compose/compose.yaml:12:43: error: The [[ conditional is a bash extension.
 make/Makefile:4:3: error: This 'case' has no closing 'esac'.
 session.md:6:3: error: This loop has no closing 'done'.
 .vscode/tasks.json:2:72: error: This 'if' has no closing 'fi'.
 .vscode/tasks.json:4:127: warning: The variable 'VSCODE_ARGS_EMBEDDED' is used before any assignment gives it a value. (SC2154)
 .vscode/tasks.json:6:97: warning: The command 'missing_vscode_args_control' was not found.
 .vscode/tasks.json:7:101: error: The [[ conditional is a bash extension.
+.vscode/tasks.json:8:37: error: This 'if' has no closing 'fi'.
+.vscode/tasks.json:9:51: error: This 'case' has no closing 'esac'.
+.vscode/tasks.json:10:52: error: The [[ conditional is a bash extension.
           #!/bin/bash|
 |
           if true|
