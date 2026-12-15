@@ -48,7 +48,7 @@ azure-pipelines-ci.yml:8:13: error: This 'if' has no closing 'fi'.
 .drone.yaml:4:5: error: This 'if' has no closing 'fi'.
 cloudbuild-prod.yaml:4:51: error: This 'if' has no closing 'fi'.
 .gitlab-ci.yaml:4:7: error: This 'if' has no closing 'fi'.
-compose.override.yml:3:15: error: This 'case' has no closing 'esac'.
+compose.override.yml:3:42: error: This 'case' has no closing 'esac'.
 Dockerfile-shebang:4:1: error: The [[ conditional is a bash extension.
 Dockerfile-shebang:8:1: error: This 'if' has no closing 'fi'.
 hooks/package.json:3:39: error: This 'case' has no closing 'esac'.
@@ -60,7 +60,8 @@ make/Makefile:4:3: error: This 'case' has no closing 'esac'.
 session.md:6:3: error: This loop has no closing 'done'.
 .vscode/tasks.json:2:72: error: This 'if' has no closing 'fi'.
 .vscode/tasks.json:4:127: warning: The variable 'VSCODE_ARGS_EMBEDDED' is used before any assignment gives it a value. (SC2154)
-.vscode/tasks.json:6:85: warning: The command 'missing_vscode_args_control' was not found.
+.vscode/tasks.json:6:97: warning: The command 'missing_vscode_args_control' was not found.
+.vscode/tasks.json:7:101: error: The [[ conditional is a bash extension.
           #!/bin/bash|
 |
           if true|

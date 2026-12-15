@@ -2100,11 +2100,29 @@ parser_format_extract_yaml_value_at(parsed_format_document &document,
     add_yaml_scalar_fragment(document, source, item, *mood, template_syntax);
 }
 
-static pure fn
-is_shell_command_flag(StringView word) wontthrow -> bool
+static fn
+scan_shell_option(StringView  word,
+                  bool        is_kosh,
+                  usize      &option_operand_count,
+                  bool       &has_command_flag,
+                  bool       &has_pending_mood,
+                  mimic_mood &mood) throws -> bool
 {
-  if (word.length < 2 || word[0] != '-' || word[1] == '-') {
+  if (word.length < 2 || (word[0] != '-' && word[0] != '+') || word == "--") {
     return false;
+  }
+  if (word.starts_with("--")) {
+    option_operand_count = word == "--rcfile" || word == "--init-file" ||
+                           (is_kosh && (word == "--mood" ||
+                                        word == "--init-moods" ||
+                                        word == "--tab-selector"));
+    has_command_flag |= is_kosh && word == "--command";
+    has_pending_mood = is_kosh && word == "--mood";
+    if (is_kosh && word.starts_with("--mood=")) {
+      mood = parse_mood_name(word.substring(7)).value_or(mood);
+    }
+
+    return true;
   }
 
   for (usize position = 1; position < word.length; position++) {
@@ -2113,9 +2131,20 @@ is_shell_command_flag(StringView word) wontthrow -> bool
     if ((letter < 'a' || letter > 'z') && (letter < 'A' || letter > 'Z')) {
       return false;
     }
+    if (letter == 'c' && word[0] == '-') has_command_flag = true;
+    if (letter == 'o' || letter == 'O') option_operand_count++;
+    if (is_kosh && (letter == 'M' || letter == 'L' || letter == 'X')) {
+      if (position + 1 == word.length) {
+        option_operand_count++;
+        has_pending_mood = letter == 'M';
+      } else if (letter == 'M') {
+        mood = parse_mood_name(word.substring(position + 1)).value_or(mood);
+      }
+      break;
+    }
   }
 
-  return word.find_character('c').has_value();
+  return true;
 }
 
 static fn
@@ -2288,24 +2317,38 @@ parser_format_extract_yaml_exec_keys(parsed_format_document &document,
 
     if (!mood.has_value()) continue;
 
-    usize script_index = 0;
+    let const is_kosh = *mood == mimic_mood::Default;
+    let       script_mood = *mood;
+    usize     script_index = first + 1;
+    bool      has_command_flag = false;
 
-    for (usize index = first + 1; index + 1 < argv.count(); index++) {
-      let const word = yaml_item_text(source, argv[index]);
+    while (script_index < argv.count()) {
+      if (has_command_flag && !is_kosh) break;
 
-      if (word.is_empty() || word[0] != '-') {
+      let const word = yaml_item_text(source, argv[script_index]);
+      usize     option_operand_count = 0;
+      bool      has_pending_mood = false;
+
+      if (!scan_shell_option(word, is_kosh, option_operand_count,
+                             has_command_flag, has_pending_mood, script_mood))
+      {
+        if (word == "--") script_index++;
         break;
       }
-      if (is_shell_command_flag(word)) {
-        script_index = index + 1;
-        break;
+
+      script_index += 1 + option_operand_count;
+      if (has_pending_mood && script_index <= argv.count()) {
+        script_mood = parse_mood_name(
+            yaml_item_text(source, argv[script_index - 1])).value_or(script_mood);
       }
     }
 
-    if (script_index == 0 || script_index < prefix.count()) {
+    if (!has_command_flag || script_index >= argv.count() ||
+        script_index < prefix.count())
+    {
       continue;
     }
-    add_yaml_scalar_fragment(document, source, argv[script_index], *mood,
+    add_yaml_scalar_fragment(document, source, argv[script_index], script_mood,
                              template_syntax);
   }
 }
@@ -2542,42 +2585,47 @@ add_json_shell_args(parsed_format_document       &document,
                     const parser_format_json_key &key,
                     u8                            template_syntax) throws -> void
 {
-  usize position           = skip_json_trivia(source, args_start);
-  bool  is_script          = false;
-  bool  is_option_argument = false;
+  let const is_kosh = mood == mimic_mood::Default;
+  usize position = skip_json_trivia(source, args_start);
+  usize option_operand_count = 0;
+  bool has_command_flag = false;
+  bool has_pending_mood = false;
+  bool has_option_terminator = false;
 
   while (position < source.length && source[position] == '"') {
     let const start = position + 1;
     let const end   = parser_format_json_string_end(source, start);
 
     if (end == source.length) return;
-    if (is_script && !is_option_argument) {
-      add_json_command_fragment(document, source, start, end, mood, key,
-                                template_syntax);
-      return;
-    }
+    let const word = source.substring_of_length(start, end - start);
 
     position = skip_json_trivia(source, end + 1);
-    if (is_option_argument) {
-      is_option_argument = false;
+    if (option_operand_count > 0) {
+      option_operand_count--;
+      if (has_pending_mood && option_operand_count == 0) {
+        mood = parse_mood_name(word).value_or(mood);
+        has_pending_mood = false;
+      }
       continue;
     }
 
-    let const word = source.substring_of_length(start, end - start);
-
-    if (word.length < 2 || (word[0] != '-' && word[0] != '+') ||
-        word == "--")
-    {
-      return;
+    if ((!has_command_flag || is_kosh) && !has_option_terminator) {
+      if (scan_shell_option(word, is_kosh, option_operand_count,
+                            has_command_flag, has_pending_mood, mood)) {
+        continue;
+      }
+      if (word == "--" && has_command_flag) {
+        has_option_terminator = true;
+        continue;
+      }
     }
 
-    is_script = is_shell_command_flag(word);
-    if (word[1] == '-') {
-      is_option_argument = word == "--rcfile" || word == "--init-file";
-    } else {
-      is_option_argument = word.find_character('o').has_value() ||
-                           word.find_character('O').has_value();
+    if (has_command_flag) {
+      add_json_command_fragment(document, source, start, end, mood, key,
+                                template_syntax);
     }
+
+    return;
   }
 }
 

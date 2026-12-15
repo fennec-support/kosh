@@ -645,7 +645,7 @@ EOF
 cat > "$cases/compose.override.yml" <<'EOF'
 services:
   app:
-    command: "case x in"
+    command: ["bash", "-Oc", "dotglob", "case x in"]
 EOF
 for case_file in .github/workflows/shells.yml roles/web/tasks/main.yml \
   Makefile.inc pkg.spec.in guide.mdx just/justfile run.j2 package.json \
@@ -716,7 +716,8 @@ cat > "$more/.vscode/tasks.json" <<'EOF'
   {"label": "b", "type": "process", "command": "python3", "args": ["-c", "if True: pass"]},
   {"label": "c", "type": "process", "command": "bash", "args": ["+x", "-o", "pipefail", "-Ec", "echo \"${workspaceFolder}\" \"$VSCODE_ARGS_EMBEDDED\"; missing_vscode_args_executable"]},
   {"label": "d", "type": "process", "command": "bash", "args": ["script.sh", "-c", "if true; then"]},
-  {"label": "e", "type": "process", "command": "bash", "args": ["-co", "pipefail", "missing_vscode_args_control"]}
+  {"label": "e", "type": "process", "command": "bash", "args": ["-oOc", "pipefail", "dotglob", "missing_vscode_args_control"]},
+  {"label": "f", "type": "process", "command": "kosh", "args": ["--command", "--mood", "sh", "-c", "[[ -n x ]]"]}
 ]}
 EOF
 for more_file in hooks/package.json configmap.yaml workflow.yaml \
