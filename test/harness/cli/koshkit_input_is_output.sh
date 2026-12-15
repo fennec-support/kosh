@@ -5,7 +5,7 @@ trap 'cd / && [ -n "$root" ] && "$BIN_DIR/invoke-koshkit" rm -rf -- "$root"' EXI
 cd "$root" || exit 1
 
 # split and uniq refuse an output name that is their input, cat refuses to
-# read the regular file it writes to unless that file is empty, sort -o and
+# read its output file once it may contain data, sort -o and
 # uniq report a failed write instead of succeeding, and head leaves the rest
 # of a seekable standard input for the next reader.
 

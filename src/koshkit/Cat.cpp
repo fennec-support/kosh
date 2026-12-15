@@ -305,8 +305,7 @@ Cat::execute(const ExecContext               &ec,
       source_list_from_operands(operands, cxt.scratch_allocator());
 
   let const output_descriptor = ec.out_fd.value_or(KOSH_STDOUT);
-  let const is_regular_output =
-      os::regular_file_byte_count(output_descriptor).has_value();
+  let const output_byte_count = os::regular_file_byte_count(output_descriptor);
 
   let const do_is_output = [&](StringView source) wontthrow -> bool {
     if (source == "-")
@@ -330,7 +329,9 @@ Cat::execute(const ExecContext               &ec,
   let sources      = ArrayList<StringView>{cxt.scratch_allocator()};
 
   for (let const source : operand_sources) {
-    if (is_regular_output && do_is_output(source)) {
+    if (output_byte_count.has_value() && do_is_output(source)) {
+      if (*output_byte_count == 0 && sources.is_empty()) continue;
+
       report_soft_koshkit_error(ec, cxt,
                                 "The input file '" +
                                     String{cxt.scratch_allocator(), source} +
