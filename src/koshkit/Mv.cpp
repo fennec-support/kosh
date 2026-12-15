@@ -26,11 +26,13 @@ REGISTER_KOSHKIT_UTIL_FLAGS(Mv);
 namespace koshka::koshkit {
 
 static fn
-move_directory_across_devices(const ExecContext &ec,
-                              EvalContext       &cxt,
-                              StringView         source,
-                              StringView         target,
-                              Allocator          allocator) throws -> void
+move_directory_or_fifo_across_devices(const ExecContext &ec,
+                                      EvalContext       &cxt,
+                                      StringView         source,
+                                      StringView         target,
+                                      bool               is_directory,
+                                      Allocator          allocator) throws
+    -> void
 {
   let const target_path = Path{target, allocator};
   let const temporary_directory =
@@ -43,17 +45,20 @@ move_directory_across_devices(const ExecContext &ec,
         + "': " + os::last_system_error_message()
     };
 
-  bool was_published = false;
+  bool was_directory_published = false;
 
   defer {
-    if (!was_published)
+    if (!was_directory_published) {
       unused(remove_path(temporary_directory->view(), allocator,
                          removal_mode::Recursive));
+    }
   };
 
-  if (!copy_tree_for_move(ec, cxt, source, temporary_directory->view(),
-                          allocator))
-  {
+  let staged_source = temporary_directory->clone_to(allocator);
+
+  if (!is_directory) staged_source.append("fifo");
+
+  if (!copy_tree_for_move(ec, cxt, source, staged_source.view(), allocator)) {
     throw Error{
         "Unable to copy '" + String{allocator, source}
           +
@@ -61,17 +66,17 @@ move_directory_across_devices(const ExecContext &ec,
     };
   }
 
-  /* at this point: temporary_directory holds a copy of source beside target,
-     and was_published is false, so the defer removes the copy on error. */
-  if (!os::rename_path(temporary_directory->view(), target))
+  if (!os::rename_path(staged_source.view(), target))
     throw Error{
         "Unable to publish '" + String{allocator, target}
           +
         "': " + os::last_system_error_message()
     };
-  was_published = true;
 
-  if (!remove_path(source, allocator, removal_mode::Recursive))
+  was_directory_published = is_directory;
+
+  if (!(is_directory ? remove_path(source, allocator, removal_mode::Recursive)
+                     : os::remove_file(source)))
     throw Error{
         "Unable to remove '" + String{allocator, source}
           +
@@ -89,10 +94,15 @@ move_across_devices(const ExecContext &ec,
   let const source_path             = Path{source, allocator};
   let const is_source_symbolic_link = source_path.is_symbolic_link();
 
-  if (!is_source_symbolic_link && source_path.is_directory()) {
-    move_directory_across_devices(ec, cxt, source, target, allocator);
+  if (!is_source_symbolic_link) {
+    let const is_directory = source_path.is_directory();
 
-    return;
+    if (is_directory || os::path_is_fifo(source)) {
+      move_directory_or_fifo_across_devices(ec, cxt, source, target,
+                                            is_directory, allocator);
+
+      return;
+    }
   }
 
   /* the temporary file sits beside target because rename() cannot cross
