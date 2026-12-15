@@ -2302,7 +2302,7 @@ keep_hinted_extension(ArrayList<String> candidates,
   let const hinted_extensions =
       split_hint_extensions(hint_list, candidates.allocator());
 
-  let kept = ArrayList<String>{candidates.allocator()};
+  usize kept_count = 0;
 
   for (usize i = 0; i < candidates.count(); i++) {
     let const candidate = candidates[i].view();
@@ -2313,11 +2313,14 @@ keep_hinted_extension(ArrayList<String> candidates,
     if (is_directory ||
         candidate_extension_is_hinted(candidate, hinted_extensions))
     {
-      kept.push(steal(candidates[i]));
+      if (kept_count != i) candidates[kept_count] = steal(candidates[i]);
+      kept_count++;
     }
   }
 
-  return kept;
+  candidates.truncate(kept_count);
+
+  return candidates;
 }
 
 struct completion_preparation
@@ -2663,12 +2666,8 @@ complete(StringView                   source_line,
         joined.append(candidates[i].view());
       }
 
-      if (has_glob_rows) {
-        candidates[0] = steal(joined);
-      } else {
-        candidates.clear();
-        candidates.push(steal(joined));
-      }
+      candidates[0] = steal(joined);
+      if (!has_glob_rows) candidates.truncate(1);
     } else if (is_command && !has_path_separator) {
       candidates =
           complete_command_names(stage_token, context, extra_command_names,
