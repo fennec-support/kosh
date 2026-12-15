@@ -390,8 +390,10 @@ Timeout::execute(const ExecContext               &ec,
     fallback_locations.reserve(operands.count());
     fallback_args.push_managed(shell_path->view());
     fallback_locations.push(ec.source_location());
+    fallback_args.push_managed(program_path->view());
+    fallback_locations.push(operand_locations[1]);
 
-    for (usize operand_index = 1; operand_index < operands.count();
+    for (usize operand_index = 2; operand_index < operands.count();
          operand_index++)
     {
       fallback_args.push_managed(operands[operand_index]);
