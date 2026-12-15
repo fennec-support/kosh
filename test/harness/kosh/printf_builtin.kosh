@@ -20,7 +20,7 @@ printf '%d\n' "'AB"
 printf '%d %d %x %o\n' 42 010 0x1f 8
 
 printf '%300d\n' 5
-printf '%.290f\n' 1
+LC_ALL=C printf '%.290f\n' 1
 
 printf '%d\n' 99999999999999999999999999
 echo "rc=$?"
@@ -41,12 +41,12 @@ echo "rc=$?"
 # The \e and \E escapes emit ESC in the bash moods and stay literal in the sh
 # mood. The %b conversion follows the same gate.
 set -M bash
-printf '\e' | koshkit od -An -c
-printf '\E' | koshkit od -An -c
-printf '%b' '\e' | koshkit od -An -c
+printf '\e' | "$BIN_DIR/invoke-koshkit" od -An -c
+printf '\E' | "$BIN_DIR/invoke-koshkit" od -An -c
+printf '%b' '\e' | "$BIN_DIR/invoke-koshkit" od -An -c
 set -M bash-posix
-printf '\e' | koshkit od -An -c
+printf '\e' | "$BIN_DIR/invoke-koshkit" od -An -c
 set -M sh
-printf '\e' | koshkit od -An -c
-printf '%b' '\e' | koshkit od -An -c
+printf '\e' | "$BIN_DIR/invoke-koshkit" od -An -c
+printf '%b' '\e' | "$BIN_DIR/invoke-koshkit" od -An -c
 set -M kosh
