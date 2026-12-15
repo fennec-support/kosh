@@ -251,6 +251,9 @@ echo "status=$?"
 koshkit tr a "" < tr-input.txt
 echo "status=$?"
 ' 2>&1
+"$BIN" -c 'koshkit tr a "xy[:upper:]" < tr-input.txt' > tr-trailing-class.txt 2>/dev/null
+printf 'tr-trailing-class-status=%s\n' "$?"
+[ ! -s tr-trailing-class.txt ] && echo tr-trailing-class-no-output
 echo "--- sort keys and orderings ---"
 printf 'b 2 x\na 10 y\nc 1 z\na 10 y\nB 3 w\n  d  -5\n10\n9\n-1.50\n2.5\n' \
   > sort-keys.txt

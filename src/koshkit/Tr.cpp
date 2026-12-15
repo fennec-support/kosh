@@ -445,7 +445,7 @@ are_case_classes_aligned(const TrSet &set1, const TrSet &set2) wontthrow -> bool
   let const do_remaining = [&](const TrSet     &set,
                                const tr_cursor &cursor) wontthrow -> usize {
     return do_is_at_end(set, cursor)
-               ? 1
+               ? usize(-1)
                : set.runs[cursor.run_index].copy_count - cursor.offset;
   };
   let const do_advance = [&](const TrSet &set, tr_cursor &cursor,
@@ -461,15 +461,13 @@ are_case_classes_aligned(const TrSet &set1, const TrSet &set2) wontthrow -> bool
 
   tr_cursor cursor1;
   tr_cursor cursor2;
-  let       case1     = tr_case_class::None;
-  let       case2     = tr_case_class::None;
-  bool      has_ended = false;
+  let       case1 = tr_case_class::None;
+  let       case2 = tr_case_class::None;
 
-  while (!has_ended) {
+  while (!do_is_at_end(set2, cursor2)) {
     let const is_new1 = do_is_element_start(set1, cursor1);
     let const is_new2 = do_is_element_start(set2, cursor2);
 
-    has_ended = do_is_at_end(set1, cursor1) || do_is_at_end(set2, cursor2);
     if (is_new1) case1 = do_get_case(set1, cursor1);
     if (is_new2) case2 = do_get_case(set2, cursor2);
 

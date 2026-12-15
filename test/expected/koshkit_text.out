@@ -317,6 +317,8 @@ status=1
        |               ^~
 note: Supply SET2, or use `-t` to truncate SET1.
 status=1
+tr-trailing-class-status=1
+tr-trailing-class-no-output
 --- sort keys and orderings ---
 sort -n
 -1.50
