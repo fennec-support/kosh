@@ -496,24 +496,14 @@ internal::resolve_listing_directory(
         expanded.has_value())
       return Path{expanded->view()};
 
-  if (leading.is_variable_active)
-    if (Maybe<String> expanded = expand_leading_variable_path(
-            directory_part, leading.variable_end, context);
-        expanded.has_value())
-    {
-      let directory = Path{expanded->view()};
+  Maybe<String> expanded;
 
-      if (directory.is_absolute()) return directory;
+  if (leading.is_variable_active) {
+    expanded = expand_leading_variable_path(directory_part,
+                                            leading.variable_end, context);
+    if (expanded.has_value()) directory_part = expanded->view();
+  }
 
-      let resolved_path = base_directory.clone();
-
-      resolved_path.append(expanded->view());
-
-      return resolved_path;
-    }
-
-  /* at this point: directory_part is nonempty, and no leading tilde or
-     variable prefix was expanded. */
   let directory = Path{directory_part};
 
   if (directory.is_absolute()) return directory;
