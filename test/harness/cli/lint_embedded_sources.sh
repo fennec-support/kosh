@@ -699,7 +699,7 @@ services:
         FROM alpine
         RUN if true; then
   attached:
-    command: ["kosh", "-ec=if true; then"]
+    command: ["kosh", "-ec=:", "-c", "if true; then", "--command=case x in", "name", "-c=ignored"]
   separated:
     command: ["kosh", "--command", "-", "case x in"]
   mood:
@@ -724,7 +724,7 @@ cat > "$more/.vscode/tasks.json" <<'EOF'
   {"label": "d", "type": "process", "command": "bash", "args": ["script.sh", "-c", "if true; then"]},
   {"label": "e", "type": "process", "command": "bash", "args": ["-oOc", "pipefail", "dotglob", "missing_vscode_args_control"]},
   {"label": "f", "type": "process", "command": "kosh", "args": ["--command", "--mood", "sh", "-c", "[[ -n x ]]"]},
-  {"command": "kosh", "args": ["-ec=if true; then"]},
+  {"command": "kosh", "args": ["-ec=:", "-c", "if true; then", "--command=case x in", "name", "-c=ignored"]},
   {"command": "kosh", "args": ["--command", "-", "case x in"]},
   {"command": "kosh", "args": ["-M=sh", "--command=[[ -n x ]]"]}
 ]}

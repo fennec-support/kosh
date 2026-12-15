@@ -2106,8 +2106,14 @@ scan_shell_option(StringView  word,
                   bool       &has_command_flag,
                   bool       &has_pending_mood,
                   mimic_mood &mood,
-                  usize      &command_offset) throws -> bool
+                  usize      &command_offset,
+                  bool        is_continuation) throws -> bool
 {
+  if (is_continuation && word != "-c" && word != "--command" &&
+      !word.starts_with("-c=") && !word.starts_with("--command="))
+  {
+    return false;
+  }
   if (word.length < 2 || (word[0] != '-' && word[0] != '+') || word == "--") {
     return false;
   }
@@ -2329,47 +2335,54 @@ parser_format_extract_yaml_exec_keys(parsed_format_document &document,
 
     if (!mood.has_value()) continue;
 
-    let const is_kosh          = *mood == mimic_mood::Default;
-    let       script_mood      = *mood;
-    usize     script_index     = first + 1;
-    bool      has_command_flag = false;
-    usize     command_offset   = 0;
+    let const is_kosh               = *mood == mimic_mood::Default;
+    let       script_mood           = *mood;
+    usize     script_index          = first + 1;
+    bool      has_command_flag      = false;
+    bool      is_continuation       = false;
+    bool      has_option_terminator = false;
 
     while (script_index < argv.count()) {
-      if (has_command_flag && !is_kosh) break;
-
-      let const word = yaml_item_text(source, argv[script_index]);
+      let       script               = argv[script_index];
+      let const word                 = yaml_item_text(source, script);
       usize     option_operand_count = 0;
       bool      has_pending_mood     = false;
+      usize     command_offset       = 0;
+      let const should_scan =
+          !has_option_terminator && (!has_command_flag || is_kosh);
 
-      if (!scan_shell_option(word, is_kosh, option_operand_count,
-                             has_command_flag, has_pending_mood, script_mood,
-                             command_offset))
+      if (should_scan &&
+          scan_shell_option(word, is_kosh, option_operand_count,
+                            has_command_flag, has_pending_mood, script_mood,
+                            command_offset, is_continuation))
       {
-        if (word == "--" || (is_kosh && has_command_flag && word == "-")) {
-          script_index++;
+        if (command_offset == 0) {
+          script_index += 1 + option_operand_count;
+          if (has_pending_mood && script_index <= argv.count()) {
+            script_mood =
+                parse_mood_name(yaml_item_text(source, argv[script_index - 1]))
+                    .value_or(script_mood);
+          }
+          is_continuation = false;
+          continue;
         }
+      } else if (is_continuation || !has_command_flag) {
         break;
+      } else if (should_scan && (word == "--" || (is_kosh && word == "-"))) {
+        has_option_terminator = true;
+        script_index++;
+        continue;
       }
-      if (command_offset != 0) break;
 
-      script_index += 1 + option_operand_count;
-      if (has_pending_mood && script_index <= argv.count()) {
-        script_mood =
-            parse_mood_name(yaml_item_text(source, argv[script_index - 1]))
-                .value_or(script_mood);
+      if (script_index >= prefix.count()) {
+        script.start += command_offset;
+        add_yaml_scalar_fragment(document, source, script, script_mood,
+                                 template_syntax);
       }
+      if (!is_kosh || has_option_terminator) break;
+      is_continuation = true;
+      script_index++;
     }
-
-    if (!has_command_flag || script_index >= argv.count() ||
-        script_index < prefix.count())
-    {
-      continue;
-    }
-    let script = argv[script_index];
-    script.start += command_offset;
-    add_yaml_scalar_fragment(document, source, script, script_mood,
-                             template_syntax);
   }
 }
 
@@ -2611,6 +2624,7 @@ add_json_shell_args(parsed_format_document       &document,
   bool      has_command_flag      = false;
   bool      has_pending_mood      = false;
   bool      has_option_terminator = false;
+  bool      is_continuation       = false;
 
   while (position < source.length && source[position] == '"') {
     let const start = position + 1;
@@ -2633,15 +2647,16 @@ add_json_shell_args(parsed_format_document       &document,
       usize command_offset = 0;
       if (scan_shell_option(word, is_kosh, option_operand_count,
                             has_command_flag, has_pending_mood, mood,
-                            command_offset))
+                            command_offset, is_continuation))
       {
-        if (command_offset != 0) {
+        is_continuation = command_offset != 0;
+        if (is_continuation) {
           add_json_command_fragment(document, source, start + command_offset,
                                     end, mood, key, template_syntax);
-          return;
         }
         continue;
       }
+      if (is_continuation) return;
       if (has_command_flag && (word == "--" || (is_kosh && word == "-"))) {
         has_option_terminator = true;
         continue;
@@ -2651,6 +2666,10 @@ add_json_shell_args(parsed_format_document       &document,
     if (has_command_flag) {
       add_json_command_fragment(document, source, start, end, mood, key,
                                 template_syntax);
+      if (is_kosh && !has_option_terminator) {
+        is_continuation = true;
+        continue;
+      }
     }
 
     return;
