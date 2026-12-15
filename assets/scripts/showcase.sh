@@ -116,12 +116,6 @@ pause()
   sleep "$(scale "$1" "${DEMO_PAUSE_DIVISOR:-1.0}")"
 }
 
-# pause_screen [SECONDS]: generous breathing pause on command outputs / between screens.
-pause_screen()
-{
-  pause "${1:-4.2}"
-}
-
 # jittered_delay BASE CHAR: returns a human-like randomized keystroke delay
 # scaled by DEMO_TYPE_DIVISOR, with subtle extra hesitation on spaces, flags,
 # punctuation, and occasional natural rhythm pauses.
@@ -229,7 +223,7 @@ pause 0.7
 # 1. Live command synopsis (explainshell-style, short flags — no Tab menu so synopsis stays visible)
 type_text "tar -xzvf release.tar.gz -C ~/Downloads" 0.065
 wait_for "changes the directory" 10
-pause_screen 3.8
+pause 3.8
 key C-u
 pause 0.8
 
@@ -252,7 +246,7 @@ wait_for "SC2086" 10
 pause 2.4
 key Enter
 wait_for "SC2115" 10
-pause_screen 4.4
+pause 4.4
 
 # 2. Interactive Tab completion with right-hand preview + Ctrl-Enter multi-file picking
 key C-l
@@ -286,7 +280,7 @@ key Tab
 pause 0.8
 key Enter
 wait_for "warnings generated" 10
-pause_screen 4.6
+pause 4.6
 
 # 3. Fuzzy file picker (Ctrl-X Ctrl-F) launched straight from an open Tab menu, with glob (*.bash)
 key C-l
@@ -317,7 +311,7 @@ key Enter
 pause 0.8
 key Enter
 wait_for "esac" 10
-pause_screen 4.2
+pause 4.2
 
 # 4. Multi-cursor editing (Ctrl-V) + undo/redo (Ctrl-Z / Ctrl-Shift-Z) + Emacs M-x replace-regexp
 key C-l
@@ -397,7 +391,7 @@ key Enter
 pause 0.55
 key Enter
 wait_for ">> koshka :3" 10
-pause_screen 4.0
+pause 4.0
 
 # 5. Arbitrary-precision decimal arithmetic + koshkit ls --tree
 key C-l
@@ -439,7 +433,7 @@ key Tab
 pause 0.45
 key Enter
 wait_for "playbook.yml" 10
-pause_screen 3.8
+pause 3.8
 
 # 6. Built-in bench --extended (own screen so all 28 metric rows fit cleanly)
 key C-l
@@ -463,7 +457,7 @@ key Tab
 pause 0.45
 key Enter
 wait_for "logical writes" 15
-pause_screen 4.8
+pause 4.8
 
 key C-d
 finish
