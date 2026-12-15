@@ -7,6 +7,10 @@ status=1
      1 |  koshkit rm rm-plain.txt/x 2>&1; printf "status=%s\n" "$?"; koshkit rm rm-missing.txt 2>&1; printf "status=%s\n" "$?"
        |                                                             ^~~~~~~~~~~~~~~~~~~~~~~~~
 status=1
+--- mv -i keeps a dangling link when replacement is declined ---
+status=0
+absent
+source
 --- id looks up the given user ---
 0
 0

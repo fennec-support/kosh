@@ -10,6 +10,13 @@ cd "$d" || exit 1
 echo "--- rm reports the error of the failed lookup ---"
 : > rm-plain.txt
 "$BIN" -c 'koshkit rm rm-plain.txt/x 2>&1; printf "status=%s\n" "$?"; koshkit rm rm-missing.txt 2>&1; printf "status=%s\n" "$?"'
+echo "--- mv -i keeps a dangling link when replacement is declined ---"
+printf 'source\n' > mv-source.txt
+ln -s absent mv-target.txt
+printf 'n\n' | "$BIN" -c 'koshkit mv -i mv-source.txt mv-target.txt' 2>/dev/null
+printf 'status=%s\n' "$?"
+readlink mv-target.txt
+cat mv-source.txt
 echo "--- id looks up the given user ---"
 "$BIN" -c 'koshkit id -g root; koshkit id -G root | { read -r first rest; printf "%s\n" "$first"; }; koshkit id -un 0'
 echo "--- chown owner colon sets the login group ---"

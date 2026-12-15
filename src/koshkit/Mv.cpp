@@ -249,12 +249,15 @@ Mv::execute(const ExecContext               &ec,
       continue;
     }
 
-    if (should_prompt &&
-        Path{target.view(), cxt.scratch_allocator()}.exists() &&
-        !confirm_koshkit_action(ec, "overwrite '" + target + "'?",
-                                confirm_default::No))
-    {
-      continue;
+    if (should_prompt) {
+      let const target_path = Path{target.view(), cxt.scratch_allocator()};
+
+      if ((target_path.exists() || target_path.is_symbolic_link()) &&
+          !confirm_koshkit_action(ec, "overwrite '" + target + "'?",
+                                  confirm_default::No))
+      {
+        continue;
+      }
     }
 
     try {
