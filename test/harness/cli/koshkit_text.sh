@@ -614,6 +614,9 @@ printf 'abc\0\n' > grep-binary-dir/b.dat
 echo "--- seq counts long integers exactly ---"
 "$BIN" -c 'koshkit seq 99999999999999999999 100000000000000000001'
 "$BIN" -c 'koshkit seq 18446744073709551615 18446744073709551617'
+"$BIN" -c 'koshkit seq 9007199254740992 9007199254740993'
+"$BIN" -c 'koshkit seq 100000000000000000001 200 100000000000000000201'
+"$BIN" -c 'koshkit seq 0x1P-1 1 1'
 "$BIN" -c 'koshkit seq 0000000000000000003'
 "$BIN" -c 'koshkit seq 1e-99999999999999999999 1 1 | koshkit wc -c'
 

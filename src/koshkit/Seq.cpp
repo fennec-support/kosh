@@ -82,13 +82,14 @@ scan_seq_operand(const String &text, seq_operand &operand) wontthrow -> bool
     arg = arg.substring(1);
   }
 
-  let const decimal_point = arg.find_character('.');
+  let const decimal_point    = arg.find_character('.');
+  let const has_hex_exponent = arg.find_character('p').has_value() ||
+                               arg.find_character('P').has_value();
 
-  operand.column_count = 0;
-  operand.fraction_digit_count =
-      !decimal_point.has_value() && !arg.find_character('p').has_value()
-          ? 0
-          : AUTOMATIC_FRACTION_DIGIT_COUNT;
+  operand.column_count         = 0;
+  operand.fraction_digit_count = decimal_point.has_value() || has_hex_exponent
+                                     ? AUTOMATIC_FRACTION_DIGIT_COUNT
+                                     : 0;
 
   if (arg.find_character('x').has_value() ||
       arg.find_character('X').has_value() || !__builtin_isfinite(operand.value))
@@ -382,10 +383,17 @@ Seq::execute(const ExecContext               &ec,
   }
 
   if (is_integer_sequence) {
-    let const first_value     = static_cast<i64>(first.value);
-    let const increment_value = static_cast<i64>(increment.value);
-    let const last_value      = static_cast<i64>(last.value);
-    let const is_ascending    = increment_value > 0;
+    let const first_value =
+        operands.count() == 1
+            ? 1
+            : utils::parse_decimal_i64(operands[0].view()).value();
+    let const increment_value =
+        operands.count() != 3
+            ? 1
+            : utils::parse_decimal_i64(operands[1].view()).value();
+    let const last_value =
+        utils::parse_decimal_i64(operands.back().view()).value();
+    let const is_ascending = increment_value > 0;
 
     if (is_ascending ? first_value > last_value : first_value < last_value) {
       return 0;
@@ -411,9 +419,6 @@ Seq::execute(const ExecContext               &ec,
     return 0;
   }
 
-  /* non-negative integers of any length count exactly as decimal text with
-     an increment below 200; other operands take the long double path
-     below. */
   let const do_trim_zeros = [](StringView digits) wontthrow -> StringView {
     while (digits.length > 1 && digits[0] == '0')
       digits = digits.substring(1);
@@ -435,8 +440,18 @@ Seq::execute(const ExecContext               &ec,
         is_long_integer_sequence && do_is_digits(operand);
   }
 
-  if (is_long_integer_sequence && increment.value > 0 && increment.value < 200)
-  {
+  u64 step = 0;
+
+  if (is_long_integer_sequence) {
+    step = 1;
+    if (operands.count() == 3) {
+      let const parsed = utils::parse_decimal_u64(operands[1].view());
+
+      step = parsed.is_error() ? 0 : parsed.value();
+    }
+  }
+
+  if (step != 0 && step <= UINT64_MAX - 9) {
     let const first_text = operands.count() == 1
                                ? StringView{"1"}
                                : do_trim_zeros(operands[0].view());
@@ -445,7 +460,6 @@ Seq::execute(const ExecContext               &ec,
     for (usize position = 0; position < first_text.length; position++)
       value.push(first_text[position]);
     let const last_text = do_trim_zeros(operands.back().view());
-    let const step      = static_cast<u32>(increment.value);
 
     let const do_value_view = [&]() wontthrow -> StringView {
       return StringView{value.begin(), value.count()};
@@ -457,12 +471,12 @@ Seq::execute(const ExecContext               &ec,
       output += do_value_view();
 
       /* value += step, from the last digit with the carry. */
-      u32 carry = step;
+      u64 carry = step;
 
       for (usize position = value.count(); position > 0 && carry != 0;
            position--)
       {
-        let const sum = static_cast<u32>(value[position - 1] - '0') + carry;
+        let const sum = static_cast<u64>(value[position - 1] - '0') + carry;
 
         value[position - 1] = static_cast<char>('0' + sum % 10);
         carry               = sum / 10;
@@ -561,7 +575,7 @@ Seq::execute(const ExecContext               &ec,
   for (long double index = 1;; index++) {
     let const previous_value = value;
 
-    utils::append_formatted(output, format, value, allocator);
+    utils::append_formatted(output, format, value, heap_allocator());
     value = first.value + index * increment.value;
     if (do_is_past_last(value)) {
       /* a value past last that prints as last, unlike the previous value,
