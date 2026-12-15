@@ -8,6 +8,9 @@ explicit -W: 0 1
 reset: 0
 unset: []
 explicit unset: unset
+local reset: unset
+readonly reset: keep
+nameref reset: keep
 mimicry: mimicry warnings=3
 mimicry off: warnings=3
 sourced plain: 0

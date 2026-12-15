@@ -1125,14 +1125,15 @@ enum class wire_section : u8
 
 enum class local_binding_wire_flag : u8
 {
-  HasValue        = 1U << 0,
-  HasIndexedArray = 1U << 1,
-  WasAssociative  = 1U << 2,
-  WasExported     = 1U << 3,
-  IsSelfReference = 1U << 4,
+  HasValue           = 1U << 0,
+  HasIndexedArray    = 1U << 1,
+  WasAssociative     = 1U << 2,
+  WasExported        = 1U << 3,
+  IsSelfReference    = 1U << 4,
+  WasEnvironmentOnly = 1U << 5,
 };
 
-static constexpr u8 ALL_LOCAL_BINDING_WIRE_FLAGS = (1U << 5) - 1U;
+static constexpr u8 ALL_LOCAL_BINDING_WIRE_FLAGS = (1U << 6) - 1U;
 
 enum class inherited_frame_wire_flag : u8
 {
@@ -1435,6 +1436,8 @@ ScopeStore::append_wire(String &output) const throws -> void
           flags |= static_cast<u8>(local_binding_wire_flag::WasExported);
         if (binding.is_self_reference)
           flags |= static_cast<u8>(local_binding_wire_flag::IsSelfReference);
+        if (binding.was_environment_only)
+          flags |= static_cast<u8>(local_binding_wire_flag::WasEnvironmentOnly);
 
         append_subshell_bootstrap_text(payload, binding.name.view());
         payload.push(static_cast<char>(flags));
@@ -2315,6 +2318,8 @@ ScopeStore::from_wire(
           do_has_flag(local_binding_wire_flag::WasExported);
       binding.is_self_reference =
           do_has_flag(local_binding_wire_flag::IsSelfReference);
+      binding.was_environment_only =
+          do_has_flag(local_binding_wire_flag::WasEnvironmentOnly);
 
       if (do_has_flag(local_binding_wire_flag::HasValue))
         binding.previous_value = String{heap_allocator(), payload.read_text()};

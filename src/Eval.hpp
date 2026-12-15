@@ -752,7 +752,9 @@ public:
   fn
   overlay_array_with_scalar(StringView name) throws -> local_binding;
   fn
-  restore_local_binding(local_binding &binding) throws -> void;
+  restore_local_binding(local_binding &binding,
+                        bool           should_materialize_scalar = false) throws
+      -> void;
   fn
   assign_associative_elements(
       StringView               name,

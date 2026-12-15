@@ -762,7 +762,7 @@ EvalContext::GlobalBindingScope::exchange(local_binding &binding) throws
     -> void
 {
   let visible = m_context.capture_variable_binding(m_name);
-  m_context.restore_local_binding(binding);
+  m_context.restore_local_binding(binding, true);
   binding = steal(visible);
 }
 
@@ -780,17 +780,22 @@ EvalContext::GlobalBindingScope::~GlobalBindingScope() throws
 }
 
 fn
-EvalContext::restore_local_binding(local_binding &binding) throws
+EvalContext::restore_local_binding(
+    local_binding &binding, bool should_materialize_scalar) throws
     -> void
 {
   let const is_indexed_array_restored =
       binding.previous_indexed_array.has_value();
   let const is_array_restored =
       is_indexed_array_restored || binding.was_previously_associative;
-  if (binding.previous_value.has_value() && !is_array_restored)
+  if (binding.previous_value.has_value() && !is_array_restored) {
     assign_variable(binding.name, *binding.previous_value);
-  else
+    if (binding.was_environment_only && !should_materialize_scalar) {
+      variable_store().shell_variables().erase(binding.name.view());
+    }
+  } else {
     force_unset_shell_variable(binding.name);
+  }
   if (is_prompt_special_variable(binding.name.view())) {
     if (binding.previous_special_definition_location.has_value())
       variable_store().special_variable_definition_locations().set(

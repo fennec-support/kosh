@@ -1224,7 +1224,8 @@ EvalContext::capture_variable_binding(StringView name) throws
       special_variable_definition_location(name);
   let const was_previously_exported = is_exported(name);
 
-  let previous_value = Maybe<String>{};
+  let  previous_value       = Maybe<String>{};
+  bool was_environment_only = false;
 
   if (let const scalar = variable_store().shell_variables().find(name);
       scalar.has_value())
@@ -1237,7 +1238,10 @@ EvalContext::capture_variable_binding(StringView name) throws
               (variable_requires_dynamic_lookup(name) &&
                !was_bash_directory_stack_special)))
   {
-    previous_value = get_variable_value(name);
+    previous_value       = get_variable_value(name);
+    was_environment_only = was_previously_exported &&
+                           previous_value.has_value() &&
+                           !variable_requires_dynamic_lookup(name);
   }
 
   return local_binding{
@@ -1252,7 +1256,8 @@ EvalContext::capture_variable_binding(StringView name) throws
       previous_attributes,
       was_previously_associative,
       was_previously_exported,
-      false
+      false,
+      was_environment_only
   };
 }
 

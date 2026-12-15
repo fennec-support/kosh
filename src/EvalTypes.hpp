@@ -1099,6 +1099,7 @@ struct local_binding
   bool                     was_previously_associative{false};
   bool                     was_previously_exported{false};
   bool                     is_self_reference{false};
+  bool                     was_environment_only{false};
 };
 
 static_assert(sizeof(usize) != 8 || sizeof(local_binding) == 272);
