@@ -15,3 +15,6 @@ koshkit expr x : ab
 echo "length-miss=$?"
 koshkit expr ba : 'x\|a'
 echo "alternation-prefix-miss=$?"
+(koshkit expr 9223372036854775808 = 9223372036854775807) 2>&1
+echo "comparison-overflow=$?"
+koshkit expr 9223372036854775808 '<' text

@@ -19,3 +19,11 @@ capture-miss=1
 length-miss=1
 0
 alternation-prefix-miss=1
+18:35: error: Koshkit `expr`: Integer overflow.
+    18 |  (koshkit expr 9223372036854775808 = 9223372036854775807) 2>&1
+       |                                    ^
+18:1: trace:
+    18 |  (koshkit expr 9223372036854775808 = 9223372036854775807) 2>&1
+       |  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+comparison-overflow=1
+1

@@ -164,14 +164,20 @@ private:
       let const operation = peek_comparison_operator();
 
       if (!operation.has_value()) break;
-      m_position++;
-
-      let const right        = parse_addition();
-      let const left_number  = left.view().to<i64>();
-      let const right_number = right.view().to<i64>();
-      int       order        = 0;
+      let const location              = token_location(m_position++);
+      let const right                 = parse_addition();
+      bool      is_left_out_of_range  = false;
+      bool      is_right_out_of_range = false;
+      let const left_number =
+          utils::parse_decimal_i64(left.view(), &is_left_out_of_range);
+      let const right_number =
+          utils::parse_decimal_i64(right.view(), &is_right_out_of_range);
+      int order = 0;
 
       if (!left_number.is_error() && !right_number.is_error()) {
+        if (is_left_out_of_range || is_right_out_of_range) {
+          throw ErrorWithLocation{location, "Integer overflow"};
+        }
         order = (left_number.value() > right_number.value()) -
                 (left_number.value() < right_number.value());
       } else {
