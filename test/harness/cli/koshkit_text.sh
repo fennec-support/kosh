@@ -41,6 +41,11 @@ echo "--- cat multi-chunk input with a missing operand ---"
 "$BIN" -c \
   'koshkit cat batch-input.txt cat-first.txt missing.txt cat-last.txt > cat-output.txt; printf "status=%s\n" "$?"; koshkit cksum cat-output.txt' \
   2>&1
+echo "--- cat rejects its initially empty output as an input ---"
+: > cat-alias.txt
+"$BIN" -c 'koshkit cat cat-first.txt cat-alias.txt' >> cat-alias.txt 2>/dev/null
+printf 'status=%s\n' "$?"
+cat cat-alias.txt
 echo "--- numbered cat processes later files after a missing operand ---"
 "$BIN" -c \
   'koshkit cat -n cat-first.txt missing.txt cat-last.txt; printf "status=%s\n" "$?"' \

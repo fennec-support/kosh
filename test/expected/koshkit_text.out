@@ -20,6 +20,9 @@
        |  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 status=1
 578497766 108905 cat-output.txt
+--- cat rejects its initially empty output as an input ---
+status=1
+first
 --- numbered cat processes later files after a missing operand ---
 -c:1:1: error: Koshkit `cat`: Cannot read 'missing.txt': No such file or directory.
      1 |  koshkit cat -n cat-first.txt missing.txt cat-last.txt; printf "status=%s\n" "$?"
