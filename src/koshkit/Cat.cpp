@@ -326,9 +326,12 @@ Cat::execute(const ExecContext               &ec,
   i32 input_status = 0;
   let sources      = ArrayList<StringView>{cxt.scratch_allocator()};
 
+  bool has_other_source = false;
+
   for (let const source : operand_sources) {
-    if (has_regular_output && do_is_output(source)) {
-      if (output_status.size == 0 && sources.is_empty()) continue;
+    let const is_output = has_regular_output && do_is_output(source);
+
+    if (is_output && (output_status.size != 0 || has_other_source)) {
 
       report_soft_koshkit_error(ec, cxt,
                                 "The input file '" +
@@ -338,6 +341,7 @@ Cat::execute(const ExecContext               &ec,
       continue;
     }
 
+    has_other_source |= !is_output;
     sources.push(source);
   }
 

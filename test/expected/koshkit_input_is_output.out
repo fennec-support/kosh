@@ -5,6 +5,7 @@ status=1
 stdin=1 lines=1
 operand=1 lines=1
 empty=0
+empty-unreadable=1
 other=0 lines=2
 --- sort and uniq ---
 a,b,

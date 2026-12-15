@@ -25,6 +25,14 @@ echo "operand=$? lines=$("$BIN_DIR/invoke-koshkit" wc -l < f | "$BIN_DIR/invoke-
 : > empty
 "$BIN" -c 'koshkit cat empty >> empty'
 echo "empty=$?"
+: > write-only
+chmod 200 write-only
+if [ -r write-only ]; then
+  echo 'empty-unreadable=1'
+else
+  "$BIN" -c 'koshkit cat write-only >> write-only' 2>/dev/null
+  echo "empty-unreadable=$?"
+fi
 printf 'two\n' > g
 "$BIN" -c 'koshkit cat g f > h'
 echo "other=$? lines=$("$BIN_DIR/invoke-koshkit" wc -l < h | "$BIN_DIR/invoke-koshkit" tr -d ' ')"
