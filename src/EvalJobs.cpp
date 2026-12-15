@@ -179,8 +179,8 @@ JobTable::register_pipeline_job(const ArrayList<os::process> &processes,
   new_job.id                        = claim_job_id();
   new_job.pid                       = primary_process;
   new_job.is_primary_process_active = primary_process != KOSH_INVALID_PROCESS;
-  if (new_job.is_primary_process_active) {
-    new_job.process_id = os::process_id_of(primary_process);
+  if (!processes.is_empty()) {
+    new_job.process_id = os::process_id_of(processes.back());
   } else {
     loop {
       new_job.process_id = os::placeholder_process_id();
