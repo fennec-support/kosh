@@ -56,8 +56,8 @@ hooks/package.json:4:36: error: This loop has no closing 'done'.
 configmap.yaml:6:5: error: This 'if' has no closing 'fi'.
 workflow.yaml:9:9: error: This 'case' has no closing 'esac'.
 compose/compose.yaml:6:13: error: This 'if' has no closing 'fi'.
-compose/compose.yaml:8:39: error: This 'if' has no closing 'fi'.
-compose/compose.yaml:8:66: error: This 'case' has no closing 'esac'.
+compose/compose.yaml:8:50: error: This 'if' has no closing 'fi'.
+compose/compose.yaml:8:77: error: This 'case' has no closing 'esac'.
 compose/compose.yaml:10:42: error: This 'case' has no closing 'esac'.
 compose/compose.yaml:12:43: error: The [[ conditional is a bash extension.
 make/Makefile:4:3: error: This 'case' has no closing 'esac'.

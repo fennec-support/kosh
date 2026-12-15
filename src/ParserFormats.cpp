@@ -2381,7 +2381,7 @@ parser_format_extract_yaml_exec_keys(parsed_format_document &document,
       }
       if (!is_kosh || has_option_terminator) break;
       is_continuation = true;
-      script_index++;
+      script_index += 1 + option_operand_count;
     }
   }
 }

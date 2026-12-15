@@ -699,7 +699,7 @@ services:
         FROM alpine
         RUN if true; then
   attached:
-    command: ["kosh", "-ec=:", "-c", "if true; then", "--command=case x in", "name", "-c=ignored"]
+    command: ["kosh", "-oc=:", "errexit", "-c", "if true; then", "--command=case x in", "name", "-c=ignored"]
   separated:
     command: ["kosh", "--command", "-", "case x in"]
   mood:
