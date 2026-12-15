@@ -25,11 +25,8 @@ case $REMOTE_MACHINE in
   x86_64|amd64) REMOTE_MACHINE=x86_64 ;;
   *) ;;
 esac
-SYSTEM_MISMATCH=0
-MACHINE_MISMATCH=0
-[ "$EXPECTED_SYSTEM" = any ] || [ "$EXPECTED_SYSTEM" = "$REMOTE_SYSTEM" ] || SYSTEM_MISMATCH=1
-[ "$EXPECTED_MACHINE" = any ] || [ "$EXPECTED_MACHINE" = "$REMOTE_MACHINE" ] || MACHINE_MISMATCH=1
-if [ "$SYSTEM_MISMATCH" -ne 0 ] || [ "$MACHINE_MISMATCH" -ne 0 ]; then
+if [ "$EXPECTED_SYSTEM" != "$REMOTE_SYSTEM" ] ||
+   [ "$EXPECTED_MACHINE" != "$REMOTE_MACHINE" ]; then
   printf 'assimilate-error=Cannot install a %s/%s binary on %s/%s\n' \
     "$EXPECTED_SYSTEM" "$EXPECTED_MACHINE" "$REMOTE_SYSTEM" "$REMOTE_MACHINE"
   exit 126
@@ -41,7 +38,6 @@ INSTALL_DIR=
 TARGET=
 REMAINING_PATH=
 PATH_ENTRY=
-HAS_MORE=0
 directory_is_install_candidate() {
   PROPOSED_DIRECTORY=$1
   if [ -z "$PROPOSED_DIRECTORY" ]; then
@@ -106,16 +102,14 @@ directory_accepts_links() {
 }
 path_contains_directory() {
   WANTED_DIRECTORY=$1
-  REMAINING_PATH=${PATH-}
-  while :; do
-    case $REMAINING_PATH in
-      *:*) PATH_ENTRY=${REMAINING_PATH%%:*}; REMAINING_PATH=${REMAINING_PATH#*:}; HAS_MORE=1 ;;
-      *) PATH_ENTRY=$REMAINING_PATH; HAS_MORE=0 ;;
-    esac
+  REMAINING_PATH=${PATH-}:
+  while [ -n "$REMAINING_PATH" ]; do
+    PATH_ENTRY=${REMAINING_PATH%%:*}
+    REMAINING_PATH=${REMAINING_PATH#*:}
     [ -n "$PATH_ENTRY" ] || PATH_ENTRY=.
     [ "$PATH_ENTRY" != "$WANTED_DIRECTORY" ] || return 0
-    [ "$HAS_MORE" -eq 1 ] || return 1
   done
+  return 1
 }
 directory_is_usable() {
   directory_is_install_candidate "$1" && directory_accepts_links
@@ -135,19 +129,16 @@ select_install_directory() {
      directory_is_usable "$HOME/.local/bin"; then
     return 0
   fi
-  REMAINING_PATH=${PATH-}
-  while :; do
-    case $REMAINING_PATH in
-      *:*) PATH_ENTRY=${REMAINING_PATH%%:*}; REMAINING_PATH=${REMAINING_PATH#*:}; HAS_MORE=1 ;;
-      *) PATH_ENTRY=$REMAINING_PATH; HAS_MORE=0 ;;
-    esac
+  REMAINING_PATH=${PATH-}:
+  while [ -n "$REMAINING_PATH" ]; do
+    PATH_ENTRY=${REMAINING_PATH%%:*}
+    REMAINING_PATH=${REMAINING_PATH#*:}
     [ -n "$PATH_ENTRY" ] || PATH_ENTRY=.
     case $PATH_ENTRY in
       /usr/local/bin|*sbin*) ;;
       "${HOME-}/.local/bin") ;;
       *) directory_is_usable "$PATH_ENTRY" && return 0 ;;
     esac
-    [ "$HAS_MORE" -eq 1 ] || break
   done
   printf 'assimilate-error=The %s PATH has no writable directory for kosh\n' "$ASSIMILATE_SIDE"
   return 1
