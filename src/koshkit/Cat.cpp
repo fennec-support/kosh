@@ -304,33 +304,31 @@ Cat::execute(const ExecContext               &ec,
   let const operand_sources =
       source_list_from_operands(operands, cxt.scratch_allocator());
 
-  let const output_descriptor = ec.out_fd.value_or(KOSH_STDOUT);
-  let const output_byte_count = os::regular_file_byte_count(output_descriptor);
+  let const       output_descriptor = ec.out_fd.value_or(KOSH_STDOUT);
+  os::file_status output_status{};
+  let const       has_regular_output =
+      os::stat_descriptor(output_descriptor, output_status) &&
+      output_status.has_file_identity &&
+      os::file_type_letter(output_status.mode) == '-';
 
   let const do_is_output = [&](StringView source) wontthrow -> bool {
-    if (source == "-")
-      return os::descriptors_refer_to_same_file(ec.in_fd.value_or(KOSH_STDIN),
-                                                output_descriptor);
+    os::file_status input_status{};
+    let const       has_input_status =
+        source == "-"
+                  ? os::stat_descriptor(ec.in_fd.value_or(KOSH_STDIN), input_status)
+                  : os::stat_path_following(source, input_status);
 
-    let const opened =
-        os::open_file_descriptor(source, os::file_open_mode::ReadNonblocking);
-
-    if (!opened.has_value()) return false;
-
-    let const is_output =
-        os::descriptors_refer_to_same_file(*opened, output_descriptor);
-
-    os::close_fd(*opened);
-
-    return is_output;
+    return has_input_status && input_status.has_file_identity &&
+           input_status.device_id == output_status.device_id &&
+           input_status.file_id == output_status.file_id;
   };
 
   i32 input_status = 0;
   let sources      = ArrayList<StringView>{cxt.scratch_allocator()};
 
   for (let const source : operand_sources) {
-    if (output_byte_count.has_value() && do_is_output(source)) {
-      if (*output_byte_count == 0 && sources.is_empty()) continue;
+    if (has_regular_output && do_is_output(source)) {
+      if (output_status.size == 0 && sources.is_empty()) continue;
 
       report_soft_koshkit_error(ec, cxt,
                                 "The input file '" +
