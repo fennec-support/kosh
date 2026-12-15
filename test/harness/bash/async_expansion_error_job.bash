@@ -85,4 +85,21 @@ echo "declare-last-stage=${PIPESTATUS[1]}"
 echo "declare-subshell=$?"
 declare locked=2 2>/dev/null
 echo "declare-foreground=$?"
+set -o pipefail
+false | true &
+wait "$!"
+echo "simple-pipefail=$?"
+(exit 7) | (exit 9) | (exit 0) &
+set +o pipefail
+wait "$!"
+echo "compound-pipefail=$?"
+true | kosh_missing_async_pipeline_command 2>/dev/null &
+wait "$!"
+echo "missing-final-stage=$?"
+previous_pid=$!
+kosh_missing_async_pipeline_command 2>/dev/null | kosh_missing_async_pipeline_command 2>/dev/null &
+wait "$!"
+echo "all-missing-stages=$?"
+[ "$!" != "$previous_pid" ]
+echo "fresh-pipeline-id=$?"
 echo end

@@ -434,8 +434,14 @@ record_stopped_foreground_job(EvalContext                  &cxt,
   let  id    = table.register_pipeline_job(remaining, remaining.back(), command,
                                            process_group_id);
 
-  table.jobs().back().state          = Job::State::Stopped;
-  table.jobs().back().stopped_status = status;
+  let &job           = table.jobs().back();
+  job.state          = Job::State::Stopped;
+  job.stopped_status = status;
+  if (job.earlier_stop_statuses.is_empty()) {
+    job.primary_stop_status = status;
+  } else {
+    job.earlier_stop_statuses.front() = status;
+  }
   table.notify_stopped_job(id);
 }
 
@@ -611,7 +617,6 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
   i32 ret = 0;
 
   let            children         = ArrayList<os::process>{heap_allocator()};
-  os::process    last_child       = KOSH_INVALID_PROCESS;
   os::descriptor last_stdin       = KOSH_INVALID_FD;
   i64            process_group_id = 0;
   bool           should_reap_children_on_unwind = true;
@@ -738,7 +743,6 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
       do_note_started_stage(child);
       children.push(child);
       child_stage.push(stage_index);
-      last_child = child;
     } else if (!is_last || is_async || should_fork_last_builtin) {
       let const source_view   = cxt.source_store().current_source_view();
       let const process_group = do_get_stage_group_mode();
@@ -958,7 +962,6 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
         ec.close_fds();
         children.push(child);
         child_stage.push(stage_index);
-        last_child = child;
       }
     } else {
       let const was_in_stage = cxt.job_table_store().is_in_pipeline_stage();
@@ -989,20 +992,48 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
   }
 
   if (is_async) {
-    if (last_child != KOSH_INVALID_PROCESS) {
-      cxt.job_table_store().set_last_background_pid(
-          os::process_id_of(last_child));
+    let const has_final_child =
+        !child_stage.is_empty() && child_stage.back() == stage_count - 1;
+    let const primary_process =
+        has_final_child ? children.back() : KOSH_INVALID_PROCESS;
+    let pending_count  = Maybe<usize>{None};
+    i32 initial_status = stage_status.back();
 
-      const i32 id = cxt.job_table_store().register_pipeline_job(
-          children, last_child, job_command.view(), process_group_id);
+    if (cxt.runtime_state().pipefail()) {
+      let const earlier_count  = children.count() - (has_final_child ? 1 : 0);
+      usize     eligible_count = earlier_count;
 
-      /* the job table owns children after register_pipeline_job() returns, so
-         unwinding must not reap them. */
-      should_reap_children_on_unwind = false;
-      announce_background_job(cxt, id, os::process_id_of(last_child));
+      for (usize position = stage_count; position > 0; position--) {
+        if (stage_status[position - 1] == 0) continue;
+
+        initial_status = stage_status[position - 1];
+        eligible_count = 0;
+
+        while (eligible_count < earlier_count &&
+               child_stage[earlier_count - eligible_count - 1] >= position)
+        {
+          eligible_count++;
+        }
+
+        break;
+      }
+
+      pending_count = eligible_count;
     }
 
-    return ret;
+    let      &table = cxt.job_table_store();
+    let const id    = table.register_pipeline_job(
+        children, primary_process, job_command.view(), process_group_id,
+        pending_count, initial_status);
+
+    /* the job table owns children after register_pipeline_job() returns, so
+       unwinding must not reap them. */
+    should_reap_children_on_unwind = false;
+    let const process_id           = table.jobs().back().process_id;
+    table.set_last_background_pid(process_id);
+    announce_background_job(cxt, id, process_id);
+
+    return 0;
   }
 
   /* at this point: is_async is false, and children holds every external or

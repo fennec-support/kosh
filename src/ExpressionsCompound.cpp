@@ -1050,7 +1050,9 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
       };
 
       let const id = cxt.job_table_store().register_pipeline_job(
-          children, last_child, "pipeline", process_group_id);
+          children, last_child, "pipeline", process_group_id,
+          cxt.runtime_state().pipefail() ? Maybe<usize>{children.count() - 1}
+                                         : None);
 
       did_register_job = true;
       utils::announce_background_job(cxt, id, os::process_id_of(last_child));

@@ -170,27 +170,47 @@ fn
 JobTable::register_pipeline_job(const ArrayList<os::process> &processes,
                                 os::process                   primary_process,
                                 StringView                    command,
-                                i64 process_group_id) throws -> i32
+                                i64                           process_group_id,
+                                Maybe<usize> pipefail_pending_count,
+                                i32          initial_status) throws -> i32
 {
   let new_job = Job{m_jobs.allocator()};
 
-  new_job.id               = claim_job_id();
-  new_job.pid              = primary_process;
-  new_job.process_id       = os::process_id_of(primary_process);
-  new_job.process_group_id = process_group_id;
-  new_job.command          = String{m_jobs.allocator(), command};
+  new_job.id                        = claim_job_id();
+  new_job.pid                       = primary_process;
+  new_job.is_primary_process_active = primary_process != KOSH_INVALID_PROCESS;
+  if (new_job.is_primary_process_active) {
+    new_job.process_id = os::process_id_of(primary_process);
+  } else {
+    loop {
+      new_job.process_id = os::placeholder_process_id();
+      bool is_used       = find_finished_status(new_job.process_id).has_value();
 
-  bool did_skip_primary = false;
+      for (let const &job : m_jobs) {
+        if (job.process_id != new_job.process_id) continue;
+        is_used = true;
+        break;
+      }
 
-  /* e.g. processes = [100, 101, 100], primary_process = 100
-     the first 100 is skipped, so earlier_pipeline_processes = [101, 100] */
-  for (let const process : processes) {
-    if (!did_skip_primary && process == primary_process) {
-      did_skip_primary = true;
-      continue;
+      if (!is_used) break;
     }
+  }
+  new_job.process_group_id       = process_group_id;
+  new_job.command                = String{m_jobs.allocator(), command};
+  new_job.pipefail_pending_count = pipefail_pending_count;
+  new_job.last_status            = initial_status;
 
-    new_job.earlier_pipeline_processes.push(process);
+  let const earlier_count =
+      processes.count() - (new_job.is_primary_process_active ? 1 : 0);
+
+  for (usize index = 0; index < earlier_count; index++) {
+    new_job.earlier_pipeline_processes.push(processes[index]);
+    new_job.earlier_stop_statuses.push(0);
+  }
+
+  if (processes.is_empty()) {
+    new_job.state                       = Job::State::Done;
+    new_job.has_unreported_state_change = true;
   }
 
   m_jobs.push(steal(new_job));
@@ -209,8 +229,9 @@ JobTable::register_stopped_job(os::process pid,
   let const id         = register_job(pid, command, process_group_id);
   Job      &registered = m_jobs.back();
 
-  registered.state          = Job::State::Stopped;
-  registered.stopped_status = status;
+  registered.state               = Job::State::Stopped;
+  registered.stopped_status      = status;
+  registered.primary_stop_status = status;
 
   return id;
 }
@@ -316,21 +337,59 @@ JobTable::append_status_line(String                &out,
            stopped_status ends with the status of the
            lowest-index stopped entry. */
 static fn
-poll_owned_processes(ArrayList<os::process> &processes) wontthrow -> Maybe<i32>
+record_pipeline_process_result(Job                    &job,
+                               usize                   position,
+                               i32                     status,
+                               os::process_termination termination) wontthrow
+    -> void
+{
+  let const process_count = job.earlier_pipeline_processes.count();
+
+  if (!job.pipefail_pending_count.has_value() ||
+      position < process_count - *job.pipefail_pending_count)
+  {
+    return;
+  }
+
+  if (status == 0) {
+    --*job.pipefail_pending_count;
+
+    return;
+  }
+
+  job.pipefail_pending_count = process_count - position - 1;
+  job.last_status            = status;
+  job.termination            = termination;
+}
+
+static fn
+poll_owned_processes(ArrayList<os::process> &processes,
+                     Job                    *job = nullptr) wontthrow -> Maybe<i32>
 {
   let stopped_status = Maybe<i32>{None};
 
   for (usize process_position = processes.count(); process_position > 0;
        process_position--)
   {
-    i32       status = 0;
-    let const state = os::poll_process(processes[process_position - 1], status);
+    i32       status      = 0;
+    let       termination = os::process_termination{};
+    let const position    = process_position - 1;
+    let const state       = os::poll_process(processes[position], status,
+                                       job != nullptr ? &termination : nullptr);
 
     if (state == os::process_state::Exited || state == os::process_state::Lost)
     {
-      processes.remove(process_position - 1);
-    } else if (state == os::process_state::Stopped) {
-      stopped_status = status;
+      if (job != nullptr) {
+        record_pipeline_process_result(*job, position, status, termination);
+        job->earlier_stop_statuses.remove(position);
+      }
+
+      processes.remove(position);
+    } else if (job != nullptr) {
+      let &stop_status = job->earlier_stop_statuses[position];
+      if (state == os::process_state::Stopped) stop_status = status;
+      if (state == os::process_state::Running) stop_status = 0;
+      if (stop_status != 0) stopped_status = stop_status;
     }
   }
 
@@ -348,14 +407,7 @@ JobTable::update_jobs() throws -> void
     }
 
     let const earlier_stopped_status =
-        poll_owned_processes(job.earlier_pipeline_processes);
-
-    if (earlier_stopped_status.has_value()) {
-      if (job.state != Job::State::Stopped)
-        job.has_unreported_state_change = true;
-      job.state          = Job::State::Stopped;
-      job.stopped_status = *earlier_stopped_status;
-    }
+        poll_owned_processes(job.earlier_pipeline_processes, &job);
 
     if (job.is_primary_process_active) {
       i32       status      = 0;
@@ -363,33 +415,23 @@ JobTable::update_jobs() throws -> void
       let const state       = os::poll_process(job.pid, status, &termination);
 
       switch (state) {
-      case os::process_state::Exited:
-        job.is_primary_process_active = false;
-        job.last_status               = status;
-        job.termination               = termination;
-        break;
-
       case os::process_state::Lost:
         LOG(Info, "job %d lost its primary process to another wait", job.id);
+        [[fallthrough]];
+      case os::process_state::Exited:
         job.is_primary_process_active = false;
-        job.last_status               = status;
-        break;
-
-      case os::process_state::Stopped:
-        if (job.state != Job::State::Stopped)
-          job.has_unreported_state_change = true;
-        job.state          = Job::State::Stopped;
-        job.stopped_status = status;
-        break;
-
-      case os::process_state::Running:
-        if (!earlier_stopped_status.has_value()) {
-          if (job.state != Job::State::Running)
-            job.has_unreported_state_change = true;
-          job.state = Job::State::Running;
+        job.primary_stop_status       = 0;
+        if (status != 0 || !job.pipefail_pending_count.has_value()) {
+          job.last_status = status;
+          job.termination = termination;
+          if (job.pipefail_pending_count.has_value()) {
+            job.pipefail_pending_count = 0;
+          }
         }
-
         break;
+
+      case os::process_state::Stopped: job.primary_stop_status = status; break;
+      case os::process_state::Running: job.primary_stop_status = 0; break;
 
       case os::process_state::Unchanged: break;
       }
@@ -400,6 +442,17 @@ JobTable::update_jobs() throws -> void
     {
       LOG(Info, "job %d finished with status %d", job.id, job.last_status);
       job.state                       = Job::State::Done;
+      job.has_unreported_state_change = true;
+      continue;
+    }
+
+    job.stopped_status = job.primary_stop_status != 0
+                             ? job.primary_stop_status
+                             : earlier_stopped_status.value_or(0);
+    let const state =
+        job.stopped_status != 0 ? Job::State::Stopped : Job::State::Running;
+    if (state != job.state) {
+      job.state                       = state;
       job.has_unreported_state_change = true;
     }
   }
@@ -464,10 +517,17 @@ JobTable::wait_for_job_processes(
                                         ? job.pid
                                         : job.earlier_pipeline_processes.back();
     let       was_process_stopped = false;
-    let const process_status =
-        os::wait_and_monitor_process(fallback_process, &was_process_stopped);
+    let       termination         = os::process_termination{};
+    let const process_status      = os::wait_and_monitor_process(
+        fallback_process, &was_process_stopped, &termination);
 
     if (was_process_stopped) {
+      if (job.is_primary_process_active) {
+        job.primary_stop_status = process_status;
+      } else {
+        job.earlier_stop_statuses.back() = process_status;
+      }
+
       job.state          = Job::State::Stopped;
       job.stopped_status = process_status;
       if (was_stopped != nullptr) *was_stopped = true;
@@ -475,19 +535,21 @@ JobTable::wait_for_job_processes(
       return process_status;
     }
 
-    if (fallback_process == job.pid) {
-      job.last_status               = process_status;
+    if (job.is_primary_process_active) {
       job.is_primary_process_active = false;
-    } else {
-      for (usize process_position = job.earlier_pipeline_processes.count();
-           process_position > 0; process_position--)
-      {
-        if (job.earlier_pipeline_processes[process_position - 1] !=
-            fallback_process)
-          continue;
-        job.earlier_pipeline_processes.remove(process_position - 1);
-        break;
+      if (process_status != 0 || !job.pipefail_pending_count.has_value()) {
+        job.last_status = process_status;
+        job.termination = termination;
+        if (job.pipefail_pending_count.has_value()) {
+          job.pipefail_pending_count = 0;
+        }
       }
+    } else {
+      record_pipeline_process_result(job,
+                                     job.earlier_pipeline_processes.count() - 1,
+                                     process_status, termination);
+      job.earlier_pipeline_processes.pop_back();
+      job.earlier_stop_statuses.pop_back();
     }
 
     if (!job.is_primary_process_active &&

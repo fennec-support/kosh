@@ -1108,7 +1108,8 @@ struct Job
 {
   Job() = default;
   explicit Job(Allocator allocator)
-      : earlier_pipeline_processes(allocator), command(allocator)
+      : earlier_pipeline_processes(allocator), earlier_stop_statuses(allocator),
+        command(allocator)
   {}
 
   enum class State : u8
@@ -1119,6 +1120,7 @@ struct Job
   };
 
   ArrayList<os::process>  earlier_pipeline_processes{heap_allocator()};
+  ArrayList<i32>          earlier_stop_statuses{heap_allocator()};
   String                  command{heap_allocator()};
   i64                     process_id{0};
   i64                     process_group_id{0};
@@ -1126,6 +1128,8 @@ struct Job
   os::process             pid{KOSH_INVALID_PROCESS};
   i32                     last_status{0};
   i32                     stopped_status{0};
+  i32                     primary_stop_status{0};
+  Maybe<usize>            pipefail_pending_count;
   os::process_termination termination{};
   State                   state{State::Running};
   bool                    is_primary_process_active{true};
@@ -1137,6 +1141,7 @@ struct Job
   move_to_allocator(Allocator allocator) throws -> void
   {
     earlier_pipeline_processes.move_to_allocator(allocator);
+    earlier_stop_statuses.move_to_allocator(allocator);
     command.move_to_allocator(allocator);
   }
 
@@ -1147,15 +1152,18 @@ struct Job
 
     result.earlier_pipeline_processes =
         earlier_pipeline_processes.clone_to(allocator);
-    result.command                     = command.clone_to(allocator);
-    result.process_id                  = process_id;
-    result.process_group_id            = process_group_id;
-    result.id                          = id;
-    result.pid                         = pid;
-    result.last_status                 = last_status;
-    result.stopped_status              = stopped_status;
-    result.termination                 = termination;
-    result.state                       = state;
+    result.earlier_stop_statuses  = earlier_stop_statuses.clone_to(allocator);
+    result.command                = command.clone_to(allocator);
+    result.process_id             = process_id;
+    result.process_group_id       = process_group_id;
+    result.id                     = id;
+    result.pid                    = pid;
+    result.last_status            = last_status;
+    result.stopped_status         = stopped_status;
+    result.primary_stop_status    = primary_stop_status;
+    result.pipefail_pending_count = pipefail_pending_count;
+    result.termination            = termination;
+    result.state                  = state;
     result.is_primary_process_active   = is_primary_process_active;
     result.has_unreported_state_change = has_unreported_state_change;
     result.is_inherited                = is_inherited;
@@ -1237,7 +1245,9 @@ public:
   register_pipeline_job(const ArrayList<os::process> &processes,
                         os::process                   primary_process,
                         StringView                    command,
-                        i64                           process_group_id) throws -> i32;
+                        i64                           process_group_id,
+                        Maybe<usize> pipefail_pending_count = None,
+                        i32          initial_status         = 0) throws -> i32;
   fn
   register_stopped_job(os::process pid,
                        StringView  command,
