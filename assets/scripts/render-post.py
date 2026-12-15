@@ -52,9 +52,10 @@ def render(cast, destination, title):
                     gif.seek(index)
                     boundary += gif.info.get('duration', STEP_MS)
                 # Reserve a terminal-colored strip so keycaps never cover output.
+                frame = gif.convert('RGB')
                 screen = Image.new('RGBA', (gif.width, gif.height + 138),
-                                   gif.convert('RGB').getpixel((0, 0)))
-                screen.paste(gif.convert('RGB'), (0, 0))
+                                   frame.getpixel((0, 0)))
+                screen.paste(frame, (0, 0))
             if not frames:
                 if all(low == high for low, high in screen.getextrema()[:3]):
                     continue
