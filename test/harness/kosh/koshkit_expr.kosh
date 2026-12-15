@@ -13,3 +13,5 @@ koshkit expr x : 'a\(b\)'
 echo "capture-miss=$?"
 koshkit expr x : ab
 echo "length-miss=$?"
+koshkit expr ba : 'x\|a'
+echo "alternation-prefix-miss=$?"

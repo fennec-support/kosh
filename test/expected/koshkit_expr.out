@@ -17,3 +17,5 @@ note: Use a valid basic regular expression.
 capture-miss=1
 0
 length-miss=1
+0
+alternation-prefix-miss=1

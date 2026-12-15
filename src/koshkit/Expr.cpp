@@ -308,7 +308,9 @@ private:
       if (match.result == os::regex_match_result::Error)
         throw ErrorWithLocation{m_token_locations[pattern_position],
                                 match.error_message.view()};
-      if (match.result == os::regex_match_result::NoMatch) {
+      if (match.result == os::regex_match_result::NoMatch ||
+          match.spans[0].start != 0)
+      {
         left = String{m_allocator, compiled->re.re_nsub == 0 ? "0" : ""};
       } else if (match.spans.count() > 1) {
         if (match.spans[1].start < 0)
