@@ -567,7 +567,8 @@ cat > "$cases/.devcontainer/devcontainer.jsonc" <<'EOF'
   // "postCreateCommand": "if true; then",
   "postAttachCommand": {"a": "echo ${containerWorkspaceFolder}", "b": "if true; then"},
   "customizations": {"vscode": {"settings": {"postStartCommand": "if true; then"}}},
-  "onCreateCommand": ["sh", "-c", "case x in"]
+  "onCreateCommand": ["sh", "-e", "-u", "-c", "case x in"],
+  "postCreateCommand": ["sh", "--", "-c", "if true; then"]
 }
 EOF
 cat > "$cases/.vscode/tasks.json" <<'EOF'
@@ -712,7 +713,10 @@ MD
 cat > "$more/.vscode/tasks.json" <<'EOF'
 {"tasks": [
   {"label": "a", "type": "process", "command": "bash", "args": ["-c", "if true; then"]},
-  {"label": "b", "type": "process", "command": "python3", "args": ["-c", "if True: pass"]}
+  {"label": "b", "type": "process", "command": "python3", "args": ["-c", "if True: pass"]},
+  {"label": "c", "type": "process", "command": "bash", "args": ["+x", "-o", "pipefail", "-Ec", "echo \"${workspaceFolder}\" \"$VSCODE_ARGS_EMBEDDED\"; missing_vscode_args_executable"]},
+  {"label": "d", "type": "process", "command": "bash", "args": ["script.sh", "-c", "if true; then"]},
+  {"label": "e", "type": "process", "command": "bash", "args": ["-co", "pipefail", "missing_vscode_args_control"]}
 ]}
 EOF
 for more_file in hooks/package.json configmap.yaml workflow.yaml \

@@ -2108,7 +2108,9 @@ is_shell_command_flag(StringView word) wontthrow -> bool
   }
 
   for (usize position = 1; position < word.length; position++) {
-    if (word[position] < 'a' || word[position] > 'z') {
+    let const letter = word[position];
+
+    if ((letter < 'a' || letter > 'z') && (letter < 'A' || letter > 'Z')) {
       return false;
     }
   }
@@ -2497,6 +2499,7 @@ struct json_container
   const parser_format_json_key *command_key{nullptr};
   Maybe<mimic_mood>             shell_args_mood{None};
   usize                         args_start{0};
+  const parser_format_json_key *shell_args_key{nullptr};
 };
 
 static fn
@@ -2532,70 +2535,75 @@ add_json_command_fragment(parsed_format_document       &document,
 }
 
 static fn
+add_json_shell_args(parsed_format_document       &document,
+                    StringView                    source,
+                    usize                         args_start,
+                    mimic_mood                    mood,
+                    const parser_format_json_key &key,
+                    u8                            template_syntax) throws -> void
+{
+  usize position           = skip_json_trivia(source, args_start);
+  bool  is_script          = false;
+  bool  is_option_argument = false;
+
+  while (position < source.length && source[position] == '"') {
+    let const start = position + 1;
+    let const end   = parser_format_json_string_end(source, start);
+
+    if (end == source.length) return;
+    if (is_script && !is_option_argument) {
+      add_json_command_fragment(document, source, start, end, mood, key,
+                                template_syntax);
+      return;
+    }
+
+    position = skip_json_trivia(source, end + 1);
+    if (is_option_argument) {
+      is_option_argument = false;
+      continue;
+    }
+
+    let const word = source.substring_of_length(start, end - start);
+
+    if (word.length < 2 || (word[0] != '-' && word[0] != '+') ||
+        word == "--")
+    {
+      return;
+    }
+
+    is_script = is_shell_command_flag(word);
+    if (word[1] == '-') {
+      is_option_argument = word == "--rcfile" || word == "--init-file";
+    } else {
+      is_option_argument = word.find_character('o').has_value() ||
+                           word.find_character('O').has_value();
+    }
+  }
+}
+
+static fn
 add_json_exec_array(parsed_format_document       &document,
                     StringView                    source,
                     usize                         open,
                     const parser_format_json_key &key,
                     u8                            template_syntax) throws -> void
 {
-  usize starts[4]{};
-  usize ends[4]{};
-  usize item_count = 0;
-  usize position   = skip_json_trivia(source, open + 1);
+  let const position = skip_json_trivia(source, open + 1);
 
-  while (position < source.length && source[position] == '"' &&
-         item_count < countof(starts))
-  {
-    starts[item_count] = position + 1;
-    position           = parser_format_json_string_end(source, position + 1);
-    ends[item_count++] = position;
-    position           = skip_json_trivia(source, position + 1);
+  if (position >= source.length || source[position] != '"') {
+    return;
   }
 
-  if (item_count < 3) return;
+  let const start = position + 1;
+  let const end   = parser_format_json_string_end(source, start);
 
-  /* at this point: item_count is at least 3, so starts[0] to starts[2] and
-     ends[0] to ends[2] bound the mood, flag, and script strings. */
+  if (end == source.length) return;
+
   let const mood = detect_mimic_shell_from_program(
-      source.substring_of_length(starts[0], ends[0] - starts[0]));
-  let const flag = source.substring_of_length(starts[1], ends[1] - starts[1]);
+      source.substring_of_length(start, end - start));
 
-  if (!mood.has_value() || !is_shell_command_flag(flag)) {
-    return;
-  }
-
-  add_json_command_fragment(document, source, starts[2], ends[2], *mood, key,
-                            template_syntax);
-}
-
-static fn
-add_json_shell_args(parsed_format_document &document,
-                    StringView              source,
-                    const json_container   &object) throws -> void
-{
-  if (!object.shell_args_mood.has_value() || object.args_start == 0) {
-    return;
-  }
-
-  usize position  = skip_json_trivia(source, object.args_start);
-  bool  is_script = false;
-
-  while (position < source.length && source[position] == '"') {
-    let const start = position + 1;
-    let const end   = parser_format_json_string_end(source, start);
-
-    if (is_script) {
-      parser_format_add_json_fragment(document, source, start, end,
-                                      *object.shell_args_mood);
-      return;
-    }
-
-    let const word = source.substring_of_length(start, end - start);
-
-    is_script = word.length >= 2 && word[0] == '-' && word[1] != '-' &&
-                word.find_character('c').has_value();
-    position = skip_json_trivia(source, end + 1);
-  }
+  if (!mood.has_value()) return;
+  add_json_shell_args(document, source, end + 1, *mood, key, template_syntax);
 }
 
 fn
@@ -2668,7 +2676,15 @@ parser_format_extract_json_keys(parsed_format_document       &document,
 
     if (byte == '}' || byte == ']') {
       if (!stack.is_empty()) {
-        if (byte == '}') add_json_shell_args(document, source, stack.back());
+        let const &container = stack.back();
+
+        if (byte == '}' && container.args_start != 0 &&
+            container.shell_args_mood.has_value())
+        {
+          add_json_shell_args(document, source, container.args_start,
+                              *container.shell_args_mood,
+                              *container.shell_args_key, template_syntax);
+        }
         stack.pop_back();
       }
       pending_key = {};
@@ -2706,6 +2722,7 @@ parser_format_extract_json_keys(parsed_format_document       &document,
         add_json_command_fragment(document, source, string_start, string_end,
                                   default_mood, *matched, template_syntax);
         if (matched->should_extract_shell_args) {
+          stack.back().shell_args_key = matched;
           stack.back().shell_args_mood =
               detect_mimic_shell_from_program(source.substring_of_length(
                   string_start, string_end - string_start));
