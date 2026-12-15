@@ -42,8 +42,10 @@ if [ -c /dev/full ] && [ "${OS-}" != Windows_NT ]; then
   echo "uniq-full=$?"
   "$BIN" -c 'koshkit yes > /dev/full' 2> /dev/null
   echo "yes-full=$?"
+  printf 'kept\n' | "$BIN" -c 'koshkit tee tee-copy' > /dev/full 2> /dev/null
+  echo "tee-full=$? copy=$(cat tee-copy)"
 else
-  printf 'sort-full=2\nuniq-full=1\nyes-full=1\n'
+  printf 'sort-full=2\nuniq-full=1\nyes-full=1\ntee-full=1 copy=kept\n'
 fi
 
 echo "--- uniq output ---"

@@ -72,6 +72,7 @@ Tee::execute(const ExecContext               &ec,
   };
 
   char buffer[65536];
+  bool has_stdout_failed = false;
 
   loop {
     let const read_byte_count =
@@ -93,7 +94,17 @@ Tee::execute(const ExecContext               &ec,
 
     if (*read_byte_count == 0) break;
 
-    ec.print_to_stdout(StringView{buffer, *read_byte_count});
+    if (!has_stdout_failed) {
+      try {
+        ec.print_to_stdout(StringView{buffer, *read_byte_count});
+      } catch (const BrokenPipeExit &) {
+        throw;
+      } catch (const Error &error) {
+        report_soft_koshkit_error(ec, cxt, error.message().view());
+        has_stdout_failed = true;
+        status            = 1;
+      }
+    }
     written_byte_counts.clear();
 
     for (usize index = 0; index < output_descriptors.count(); index++)
