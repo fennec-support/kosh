@@ -218,6 +218,9 @@ Touch::execute(const ExecContext               &ec,
       FLAG_TOUCH_ACCESS.is_enabled() || !FLAG_TOUCH_MODIFICATION.is_enabled();
   let const should_change_modification =
       FLAG_TOUCH_MODIFICATION.is_enabled() || !FLAG_TOUCH_ACCESS.is_enabled();
+  let const should_use_current_times =
+      should_change_access && should_change_modification &&
+      !FLAG_TOUCH_REFERENCE.is_set() && !requested_time.has_value();
 
   i32 status = 0;
 
@@ -248,6 +251,14 @@ Touch::execute(const ExecContext               &ec,
         status = 1;
         continue;
       }
+    }
+
+    if (should_use_current_times) {
+      if (!os::touch_file_times(operand.view())) {
+        KOSHKIT_REPORT_PATH_ERROR("touch", operand);
+        status = 1;
+      }
+      continue;
     }
 
     let const now = static_cast<i64>(time(nullptr));
