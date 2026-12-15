@@ -511,21 +511,14 @@
   then
     INSTALLED_VERSION=$(installed_version "$INSTALLED")
 
-    if [ -n "$INSTALLED_VERSION" ]
-    then
+    if [ -n "$INSTALLED_VERSION" ] && {
       if [ -n "${KOSH_INSTALL_VERSION:-}" ]
       then
-        if [ "$INSTALLED_VERSION" = "$VERSION" ]
-        then
-          IS_CURRENT=1
-        fi
-      elif is_at_least "$INSTALLED_VERSION" "${VERSION#v}"
-      then
-        IS_CURRENT=1
+        [ "$INSTALLED_VERSION" = "$VERSION" ]
+      else
+        is_at_least "$INSTALLED_VERSION" "${VERSION#v}"
       fi
-    fi
-
-    if [ -n "${IS_CURRENT:-}" ]
+    }
     then
       say "Kosh $INSTALLED_VERSION is already installed:" "$INSTALLED"
       line "*pats you gently* You are up to date with $VERSION. Nothing to do."

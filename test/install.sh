@@ -37,6 +37,8 @@ install_release() {
 }
 install_release old
 [ "$(cat old/share/man/man5/kosh.5)" = kosh.5 ]
+IS_CURRENT=1 sh "$installer" --dry-run --yes --install-path "$PWD/old/bin" >log
+grep -q 'Dry run: nothing was installed.' log
 [ ! -e old/share/man/man5/kosh-switching.5 ]
 (cd release && $hash kosh-switching.5.zst >>SHA256SUMS)
 install_release current
