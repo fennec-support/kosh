@@ -1063,18 +1063,10 @@ parse_flags(const FlagList                  &flags,
       continue;
     }
 
-    bool should_repeat = true;
-
-    Flag       *flag{};
-    const char *value_offset{};
-
-    while (should_repeat) {
-      should_repeat = false;
-
-      let const match = find_flag(flags, flag_offset, is_long);
-
-      flag         = match.flag;
-      value_offset = match.value_start;
+    loop {
+      let const  match        = find_flag(flags, flag_offset, is_long);
+      let *const flag         = match.flag;
+      let        value_offset = match.value_start;
 
       if (flag != nullptr) {
         switch (flag->kind()) {
@@ -1103,7 +1095,6 @@ parse_flags(const FlagList                  &flags,
 
           if (!is_long && *value_offset != '\0') {
             ++flag_offset;
-            should_repeat = true;
             continue;
           }
         } break;
@@ -1121,7 +1112,6 @@ parse_flags(const FlagList                  &flags,
 
           if (!is_long && *value_offset != '\0') {
             ++flag_offset;
-            should_repeat = true;
             continue;
           }
         } break;
@@ -1176,7 +1166,6 @@ parse_flags(const FlagList                  &flags,
 
           if (!is_long && *value_offset != '\0') {
             ++flag_offset;
-            should_repeat = true;
             continue;
           }
         } break;
@@ -1218,7 +1207,7 @@ parse_flags(const FlagList                  &flags,
             throw error;
           } else if (!value.is_empty()) {
             ++flag_offset;
-            should_repeat = true;
+            continue;
           } else if (i + 1 < argc &&
                      next_pending_value == pending_values.count() &&
                      optional_flag->get_placement() ==
@@ -1246,7 +1235,7 @@ parse_flags(const FlagList                  &flags,
 
             if (*value_offset != '\0') {
               ++flag_offset;
-              should_repeat = true;
+              continue;
             }
           } else if (*value_offset == '\0') {
             do_take_next_argument(flag,
@@ -1350,6 +1339,8 @@ parse_flags(const FlagList                  &flags,
           throw error;
         }
       }
+
+      break;
     }
   }
 
