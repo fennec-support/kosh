@@ -444,16 +444,12 @@ Timeout::execute(const ExecContext               &ec,
                                           has_child_exited);
 
   let const leader_exited_before_deadline = has_child_exited;
-  if (has_child_exited && kill_after_nanos == 0) {
-    unused(os::signal_process(process_group, timeout_signal));
-
-    return status;
-  }
-
   if (!signal_supervised_process(child, process_group, has_child_exited,
                                  timeout_signal))
   {
-    if (has_child_exited && !os::process_group_has_members(process_group)) {
+    if (has_child_exited &&
+        (kill_after_nanos == 0 || !os::process_group_has_members(process_group)))
+    {
       return status;
     }
     if (!has_child_exited) {

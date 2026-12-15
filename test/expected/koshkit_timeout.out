@@ -26,6 +26,8 @@ rc=1
 wrapped=1
 --- timeout resumes a stopped child to finish supervision ---
 rc=124
+--- timeout resumes a stopped descendant after its leader exits ---
+rc=23 result=resumed
 --- timeout rejects invalid durations ---
 invalid=1
 invalid=1

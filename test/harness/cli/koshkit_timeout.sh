@@ -199,6 +199,28 @@ else
     fi
 fi
 
+echo "--- timeout resumes a stopped descendant after its leader exits ---"
+if [ "${OS-}" = Windows_NT ]; then
+    echo 'rc=23 result=resumed'
+else
+    printf 'leader=$$\n(while kill -0 "$leader" 2>/dev/null; do sleep 0.01; done; exec /bin/sh "$1" "$2" "$3") &\nprintf "%%s\\n" "$!" > "$4"\nexit 23\n' > "$d/stopped-leader.sh"
+    "$BIN" -c 'koshkit timeout 1s /bin/sh "$@"' timeout-child \
+        "$d/stopped-leader.sh" "$d/stopped.sh" "$d/orphan-result" \
+        "$d/orphan-ready" "$d/orphan-pid" >/dev/null 2>&1
+    stopped_status=$?
+    descendant_pid=$(cat "$d/orphan-pid")
+    waited=0
+    while [ ! -s "$d/orphan-result" ] && [ "$waited" -lt 100 ]; do
+        sleep 0.01
+        waited=$((waited + 1))
+    done
+    printf 'rc=%s result=%s\n' "$stopped_status" "$(cat "$d/orphan-result" 2>/dev/null)"
+    if [ -n "$descendant_pid" ] && process_is_alive "$descendant_pid"; then
+        kill -KILL "$descendant_pid" 2>/dev/null || true
+    fi
+    descendant_pid=
+fi
+
 echo "--- timeout rejects invalid durations ---"
 for duration in abc -1 nan 0x1 1q; do
     DURATION="$duration" "$BIN" -c \
