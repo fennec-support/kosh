@@ -138,10 +138,12 @@ free_sed_command(sed_command &command) wontthrow -> void
 }
 
 static fn
-parse_sed_delimited(StringView script,
-                    usize     &position,
-                    char       delimiter,
-                    Allocator  allocator) throws -> String
+parse_sed_delimited(
+    StringView script,
+    usize     &position,
+    char       delimiter,
+    Allocator  allocator,
+    bool       should_preserve_ampersand_escape = false) throws -> String
 {
   String text{allocator};
 
@@ -156,9 +158,12 @@ parse_sed_delimited(StringView script,
     if (byte == '\\' && position < script.length) {
       let const escaped = script[position++];
 
-      if (escaped == delimiter)
+      if (escaped == delimiter) {
+        if (should_preserve_ampersand_escape && escaped == '&') {
+          text += '\\';
+        }
         text += escaped;
-      else if (escaped == 'n')
+      } else if (escaped == 'n')
         text += '\n';
       else if (escaped == 't')
         text += '\t';
@@ -238,7 +243,8 @@ parse_sed_address(StringView     script,
                   usize         &position,
                   Allocator      allocator,
                   sed_address   &address,
-                  sed_regex_mode regex_mode) throws -> bool
+                  sed_regex_mode regex_mode,
+                  bool           is_relative_count = false) throws -> bool
 {
   if (position == script.length) return false;
   if (script[position] >= '0' && script[position] <= '9') {
@@ -257,15 +263,18 @@ parse_sed_address(StringView     script,
       line_number = line_number * 10 + digit;
     }
 
-    if (line_number == 0)
+    if (line_number == 0 && !is_relative_count) {
       throw SedParseError{position - 1, "Line addresses begin at one",
                           "Use a positive decimal line number"};
-    address.kind        = sed_address_kind::Line;
+    }
+    address.kind        = is_relative_count ? sed_address_kind::RelativeCount
+                                            : sed_address_kind::Line;
     address.line_number = line_number;
 
     return true;
   }
 
+  if (is_relative_count) return false;
   if (script[position] == '$') {
     position++;
     address.kind = sed_address_kind::Last;
@@ -343,18 +352,8 @@ parse_sed_script(StringView              script,
       if (position < script.length && script[position] == '+') {
         position++;
 
-        let const count_start = position;
-
-        while (position < script.length && script[position] >= '0' &&
-               script[position] <= '9')
-        {
-          second_address.line_number =
-              second_address.line_number * 10 +
-              static_cast<u64>(script[position++] - '0');
-        }
-
-        second_address.kind = sed_address_kind::RelativeCount;
-        has_second_address  = position != count_start;
+        has_second_address = parse_sed_address(
+            script, position, allocator, second_address, regex_mode, true);
       } else {
         has_second_address = parse_sed_address(script, position, allocator,
                                                second_address, regex_mode);
@@ -507,7 +506,7 @@ parse_sed_script(StringView              script,
       let const replacement_position = position;
 
       command.replacement =
-          parse_sed_delimited(script, position, delimiter, allocator);
+          parse_sed_delimited(script, position, delimiter, allocator, true);
       validate_sed_replacement(command.replacement.view(),
                                replacement_position);
       command.expression = compile_sed_expression(
@@ -595,6 +594,13 @@ sed_command_matches(sed_command &command,
 {
   if (!command.has_second_address)
     return sed_address_matches(command.address, line, line_number, is_last);
+
+  let const is_relative_range =
+      command.second_address.kind == sed_address_kind::RelativeCount;
+
+  if (is_relative_range && line_number > command.range_end_line) {
+    command.is_range_active = false;
+  }
   if (!command.is_range_active) {
     /* an earlier command can skip the start line, so a later line opens the
        range, once. */
@@ -612,9 +618,13 @@ sed_command_matches(sed_command &command,
       return false;
     }
 
-    if (command.second_address.kind == sed_address_kind::RelativeCount) {
-      command.range_end_line = line_number + command.second_address.line_number;
-      command.is_range_active = command.second_address.line_number != 0;
+    if (is_relative_range) {
+      let const relative_count = command.second_address.line_number;
+
+      command.range_end_line  = relative_count > UINT64_MAX - line_number
+                                    ? UINT64_MAX
+                                    : line_number + relative_count;
+      command.is_range_active = relative_count != 0;
 
       return true;
     }
@@ -628,7 +638,7 @@ sed_command_matches(sed_command &command,
     return true;
   }
 
-  if (command.second_address.kind == sed_address_kind::RelativeCount ||
+  if (is_relative_range ||
       command.second_address.kind == sed_address_kind::Line)
   {
     let const end = command.second_address.kind == sed_address_kind::Line

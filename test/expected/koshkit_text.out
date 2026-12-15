@@ -1524,6 +1524,13 @@ first
 2
 3
 4
+a
+a
+c
+x
+y
+overflow-status=1
+&
 --- tee -i copies its input ---
 copied
 copied

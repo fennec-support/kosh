@@ -820,6 +820,11 @@ echo "--- sed ranges end after +N lines ---"
 printf '1\n2\n3\n4\n5\n' > numbered
 "$BIN" -c 'koshkit sed -n "2,+1p" numbered'
 "$BIN" -c 'koshkit sed -n "/4/,+0p" numbered'
+printf 'a\nb\na\nc\n' | "$BIN" -c 'koshkit sed -n "2d;/a/,+1p"'
+printf 'x\ny\n' | "$BIN" -c 'koshkit sed -n "1,+18446744073709551615p"'
+"$BIN" -c 'koshkit sed -n "1,+18446744073709551616p" numbered' 2>/dev/null
+printf 'overflow-status=%s\n' "$?"
+printf 'x\n' | "$BIN" -c 'koshkit sed "s&x&\\&&"'
 
 echo "--- tee -i copies its input ---"
 echo copied | "$BIN" -c 'koshkit tee -i teed'
