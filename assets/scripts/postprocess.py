@@ -355,12 +355,15 @@ def build_intro_frames(first_frame_rgb, logo_path, hold_ms=1050, transition_ms=6
     frames = []
     # Keep the fade-in close to 250 ms at either recording cadence.
     fade_in_steps = max(2, round(250 / step_ms))
+    fade_in_backdrop = first_rgba.filter(ImageFilter.GaussianBlur(radius=max_blur))
+    fade_in_backdrop.alpha_composite(
+        Image.new("RGBA", (w, h), (12, 12, 14, int(255 * max_dim)))
+    )
+
     for i in range(fade_in_steps):
         p = (i + 1) / float(fade_in_steps)
         eased_in = ease_in_out_cubic(p)
-        bg = first_rgba.filter(ImageFilter.GaussianBlur(radius=max_blur))
-        scrim = Image.new("RGBA", (w, h), (12, 12, 14, int(255 * max_dim)))
-        bg = Image.alpha_composite(bg, scrim)
+        bg = fade_in_backdrop.copy()
 
         scale = 0.94 + 0.06 * eased_in
         cur_side = int(round(logo_side * scale))
