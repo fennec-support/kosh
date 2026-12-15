@@ -202,14 +202,19 @@ parse_tr_set(StringView             set,
   /* e.g. "[x*5]" at position gives a repeat of 'x' five times, "[x*]" an
      indefinite repeat, and "[x*y]" an invalid count. */
   Maybe<tr_error> repeat_error;
+  usize           failed_repeat_end_position = 0;
 
   let const do_parse_repeat =
       [&](usize position) throws -> Maybe<usize> {
-    if (!do_match(position + 2, '*')) return None;
-
-    for (usize close = position + 3; close < length && !is_escaped[close];
-         close++)
+    if (!do_match(position + 2, '*') ||
+        position + 3 <= failed_repeat_end_position)
     {
+      return None;
+    }
+
+    usize close = position + 3;
+
+    for (; close < length && !is_escaped[close]; close++) {
       if (p[close] != ']') continue;
 
       let const digits =
@@ -243,6 +248,8 @@ parse_tr_set(StringView             set,
       return close + 1;
     }
 
+    failed_repeat_end_position = close;
+
     return None;
   };
 
@@ -258,20 +265,29 @@ parse_tr_set(StringView             set,
     return false;
   };
 
-  usize i = 0;
+  bool  has_exhausted_class_search       = false;
+  bool  has_exhausted_equivalence_search = false;
+  usize i                                = 0;
 
   while (i + 2 < length) {
     if (do_match(i, '[')) {
       let const delimiter = p[i + 1];
 
       if (do_match(i + 1, ':') || do_match(i + 1, '=')) {
+        let         &has_exhausted_search = delimiter == ':'
+                                                ? has_exhausted_class_search
+                                                : has_exhausted_equivalence_search;
         Maybe<usize> close;
 
-        for (usize scan = i + 2; scan + 1 < length; scan++) {
-          if (do_match(scan, delimiter) && do_match(scan + 1, ']')) {
-            close = scan;
-            break;
+        if (!has_exhausted_search) {
+          for (usize scan = i + 2; scan + 1 < length; scan++) {
+            if (do_match(scan, delimiter) && do_match(scan + 1, ']')) {
+              close = scan;
+              break;
+            }
           }
+
+          has_exhausted_search = !close.has_value();
         }
 
         if (close.has_value()) {
