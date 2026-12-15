@@ -2168,7 +2168,6 @@ run_pager(const ExecContext           &ec,
           const ArrayList<StringView> &paths,
           const pager_options         &options) throws -> i32
 {
-  i32 status      = 0;
   let sources     = ArrayList<pager_source>{cxt.scratch_allocator()};
   let terminal_fd = Maybe<os::descriptor>{None};
 
@@ -2180,14 +2179,12 @@ run_pager(const ExecContext           &ec,
     sources.push(pager_source{path});
   }
 
-  if (sources.is_empty()) return status;
+  if (sources.is_empty()) return 0;
   if (os::is_fd_a_tty(ec.out_fd.value_or(KOSH_STDOUT)))
     terminal_fd = os::open_terminal_input();
 
   if (!terminal_fd.has_value()) {
-    let const copy_status = copy_pager_sources(ec, cxt, sources, options);
-
-    return copy_status != 0 ? copy_status : status;
+    return copy_pager_sources(ec, cxt, sources, options);
   }
 
   i32 pager_status = 0;
@@ -2196,9 +2193,7 @@ run_pager(const ExecContext           &ec,
     let raw_input = os::TerminalRawInputGuard{*terminal_fd};
 
     if (!raw_input.is_active()) {
-      let const copy_status = copy_pager_sources(ec, cxt, sources, options);
-
-      return copy_status != 0 ? copy_status : status;
+      return copy_pager_sources(ec, cxt, sources, options);
     }
 
     let text  = PagerText{ec, sources, options.should_show_headers,
@@ -2241,9 +2236,9 @@ run_pager(const ExecContext           &ec,
     pager_status = pager.run();
   }
 
-  if (report_pager_read_failures(ec, cxt, sources)) status = 1;
+  let const has_read_failures = report_pager_read_failures(ec, cxt, sources);
 
-  return pager_status != 0 ? pager_status : status;
+  return pager_status != 0 ? pager_status : static_cast<i32>(has_read_failures);
 }
 
 } /* namespace koshka::koshkit */
