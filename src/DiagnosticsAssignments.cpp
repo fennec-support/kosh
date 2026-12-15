@@ -893,15 +893,12 @@ scan_assignment_value(AnalysisContext      &actx,
         shape.has_written_escape = true;
       break;
 
-    case WordSegment::Kind::UnquotedText: break;
+    case WordSegment::Kind::UnquotedText:
+      shape.has_unquoted_pattern |=
+          segment_holds_literal_pattern(segment.text.view());
+      break;
 
     default: shape.has_only_literal_segments = false; break;
-    }
-
-    if (segment.kind == WordSegment::Kind::UnquotedText &&
-        segment_holds_literal_pattern(segment.text.view()))
-    {
-      shape.has_unquoted_pattern = true;
     }
 
     if (segment.kind == WordSegment::Kind::ArithmeticExpansion)
@@ -1028,18 +1025,6 @@ option_letter_index(char letter) wontthrow -> u32
 }
 
 pure fn
-literal_run_length(const Word &case_word, usize start, usize end) wontthrow
-    -> usize
-{
-  usize length = 0;
-
-  for (usize i = start; i < end; i++)
-    length += case_word.segments[i].text.view().length;
-
-  return length;
-}
-
-pure fn
 literal_run_matches_at(const Word &case_word,
                        usize       start,
                        usize       end,
@@ -1103,14 +1088,15 @@ case_pattern_can_match_word(const Word &case_word, StringView pattern) wontthrow
       continue;
     }
 
-    usize run_end = at;
+    usize run_end    = at;
+    usize run_length = 0;
 
     while (run_end < last && segment_is_literal(case_word.segments[run_end])) {
+      run_length += case_word.segments[run_end].text.view().length;
       run_end++;
     }
 
-    let const run_length = literal_run_length(case_word, at, run_end);
-    let       is_found   = false;
+    let is_found = false;
 
     for (usize position = front; position + run_length <= back; position++) {
       if (!literal_run_matches_at(case_word, at, run_end, pattern, position))
