@@ -808,20 +808,6 @@ _koshkit_util_flags ()
 }
 # END GENERATED KOSHKIT FLAGS
 
-# Some utilities parse options outside their registered flag lists.
-_koshkit_util_extra_flags ()
-{
-  case $1 in
-    find)
-      printf "%s\n" \
-        "-exec -iname -maxdepth -mindepth -mount -name -print -print0 -type -xdev"
-    ;;
-    pr)
-      printf "%s\n" "--columns --pages"
-    ;;
-  esac
-}
-
 _koshkit_complete ()
 {
   local current_word
@@ -839,8 +825,14 @@ _koshkit_complete ()
 
   if [[ $current_word == -* ]]
   then
-    _kosh_compgen -W "$(_koshkit_util_flags "$util") \
-$(_koshkit_util_extra_flags "$util") --help" -- "$current_word"
+    local flags
+    flags=$(_koshkit_util_flags "$util")
+    # Some utilities parse options outside their registered flag lists.
+    case $util in
+      find) flags+=' -exec -iname -maxdepth -mindepth -mount -name -print -print0 -type -xdev' ;;
+      pr) flags+=' --columns --pages' ;;
+    esac
+    _kosh_compgen -W "$flags --help" -- "$current_word"
   else
     _kosh_compgen -f -- "$current_word"
   fi
