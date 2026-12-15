@@ -938,7 +938,10 @@ Parser::parse_subshell(Token *open) throws -> Command *
 }
 
 hot fn
-Parser::capture_double_paren_body(Token *open) throws -> StringView
+Parser::capture_double_paren_body(Token *open,
+                                  usize (*separator_positions)[2],
+                                  usize *separator_count) throws
+    -> StringView
 {
   ASSERT(open != nullptr);
   Token *second = m_lexer.next_shell_token();
@@ -957,6 +960,29 @@ Parser::capture_double_paren_body(Token *open) throws -> StringView
       throw ErrorWithLocationAndDetails{
           open->source_location(), "This '((' has no closing '))'",
           t->source_location(), "expected '))' here"};
+    case Token::Kind::Semicolon:
+    case Token::Kind::SemicolonAmpersand:
+    case Token::Kind::DoubleSemicolon:
+    case Token::Kind::DoubleSemicolonAmpersand: {
+      if (separator_positions == nullptr || depth != 0) {
+        continue;
+      }
+
+      let const is_double = t->kind() == Token::Kind::DoubleSemicolon ||
+                            t->kind() == Token::Kind::DoubleSemicolonAmpersand;
+      let const position = t->source_location().position - body_start_position;
+      let const token_separator_count = is_double ? 2u : 1u;
+
+      for (usize index = 0; index < token_separator_count; index++) {
+        if (*separator_count < 2) {
+          (*separator_positions)[*separator_count] = position + index;
+        }
+
+        (*separator_count)++;
+      }
+
+      continue;
+    }
     case Token::Kind::LeftParen:  depth++; continue;
     case Token::Kind::RightParen: {
       if (depth > 0) {
@@ -1022,34 +1048,12 @@ Parser::parse_c_style_for(const SourceLocation &location,
 {
   LOG(Debug, "parsing a c-style for header at byte %u", location.position);
 
-  let const header = capture_double_paren_body(open);
-
-  usize separators[2]   = {0, 0};
+  usize separators[2];
   usize separator_count = 0;
-  usize depth           = 0;
 
-  /* e.g. header = "i = (1; 2); i < 3; i++" */
-  for (usize i = 0; i < header.length; i++) {
-    let const c = header[i];
+  let const header =
+      capture_double_paren_body(open, &separators, &separator_count);
 
-    switch (c) {
-    case '(': depth++; break;
-
-    case ')':
-      if (depth > 0) depth--;
-      break;
-
-    case ';':
-      if (depth != 0) break;
-      if (separator_count < 2) separators[separator_count] = i;
-      separator_count++;
-      break;
-
-    default: break;
-    }
-  }
-
-  /* -> separators = [10, 17], separator_count = 2 */
   if (separator_count != 2) {
     throw ErrorWithLocationAndDetails{
         location, "Expected two ';' separators in the C-style for header",

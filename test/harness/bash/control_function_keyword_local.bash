@@ -77,6 +77,7 @@ sum=0
 for (( i=1; i<=10; i++ )); do sum=$((sum + i)); done
 echo "sum $sum"
 for (( ; ; )); do echo once; break; done
+for ((i=$(echo 0; : '('); i<1; i++)); do echo "quoted paren $i"; done
 for (( i=0; i<5; i++ )); do
   if (( i == 2 )); then continue; fi
   echo "skip2 $i"

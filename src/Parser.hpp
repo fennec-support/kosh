@@ -378,7 +378,10 @@ private:
   mustuse fn
   parse_subshell(Token *open) throws -> Command *;
   mustuse fn
-  capture_double_paren_body(Token *open) throws -> StringView;
+  capture_double_paren_body(Token *open,
+                            usize (*separator_positions)[2] = nullptr,
+                            usize *separator_count          = nullptr) throws
+      -> StringView;
   mustuse fn
   build_evaluated_arithmetic_tree(StringView expression,
                                   Allocator  allocator) throws
