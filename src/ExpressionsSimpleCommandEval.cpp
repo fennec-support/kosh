@@ -1196,10 +1196,10 @@ SimpleCommand::evaluate_with_arguments(EvalContext         &cxt,
         if (retain_handler_assignments && !is_read_field_separator &&
             !saved_env.back().did_overlay_shell_value)
         {
-          /* saved_env reserves all prefix slots up front, keeping names stable. */
+          /* saved_env reserves all prefix slots up front, keeping names stable.
+           */
           handler_assignments.push(handler_prefix_assignment{
-              saved_env.back().name.view(), steal(expanded_value)
-          });
+              saved_env.back().name.view(), steal(expanded_value)});
         }
       };
 
@@ -1685,8 +1685,40 @@ SimpleCommand::evaluate_with_arguments(EvalContext         &cxt,
     }
 
     for (let const &assignment : m_array_args) {
+      let const should_select_global     = is_declare && is_global_request;
+      let const do_is_associative_target = [&]() -> bool {
+        if (is_associative_request ||
+            cxt.is_bash_table_special(assignment.name))
+        {
+          return true;
+        }
+
+        if (should_select_global) {
+          let const &scopes = cxt.scope_store();
+
+          for (usize index = 0; index < scopes.local_scope_depth(); index++) {
+            for (let const &binding : scopes.local_scopes()[index]) {
+              if (binding.name.view() == assignment.name.view() &&
+                  !binding.is_self_reference)
+              {
+                return binding.was_previously_associative;
+              }
+            }
+          }
+        }
+
+        return cxt.is_associative_array(assignment.name);
+      };
+
+      let subscript_ends = ArrayList<usize>{heap_allocator()};
+      let values         = cxt.process_args(
+          assignment.elements, nullptr, argument_lifetime::Persistent,
+          do_is_associative_target() ? argument_context::AssociativeLiteral
+                                             : argument_context::ArrayLiteral,
+          &subscript_ends);
+
       let const global_binding = EvalContext::GlobalBindingScope{
-          cxt, assignment.name.view(), is_declare && is_global_request};
+          cxt, assignment.name.view(), should_select_global};
       if (is_local || (is_function_local && !is_global_request)) {
         cxt.declare_local(assignment.name, true);
       }
@@ -1703,14 +1735,6 @@ SimpleCommand::evaluate_with_arguments(EvalContext         &cxt,
         cxt.variable_store().attributes().mark_lowercase(assignment.name);
       if (should_mark_uppercase)
         cxt.variable_store().attributes().mark_uppercase(assignment.name);
-
-      let               subscript_ends = ArrayList<usize>{heap_allocator()};
-      ArrayList<String> values         = cxt.process_args(
-          assignment.elements, nullptr, argument_lifetime::Persistent,
-          is_associative_request || cxt.is_associative_array(assignment.name)
-                      ? argument_context::AssociativeLiteral
-                      : argument_context::ArrayLiteral,
-          &subscript_ends);
 
       do_trace_array_assignment(assignment, values);
 

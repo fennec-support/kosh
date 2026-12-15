@@ -14,6 +14,16 @@ shadow() {
 }
 shadow
 echo "global: $gg"
+indexed=(outer)
+declare -A associative=([key]=outer)
+shadow_arrays() {
+  local indexed=inner
+  local associative='inner value'
+  declare -ga indexed=("$indexed")
+  declare -g associative=(key "$associative")
+}
+shadow_arrays
+printf 'global arrays: [%s] [%s]\n' "${indexed[0]}" "${associative[key]}"
 caller_scope() { local x=1; callee_unset; echo "caller[${x-unset}]"; }
 callee_unset() { unset x; echo "callee[${x-unset}]"; }
 x=top
