@@ -1049,12 +1049,12 @@ EvalContext::ModifierWordExpander::expand_field_reference(
   if (inner.length > 2 && (inner[0] == '@' || inner[0] == '*') &&
       inner[1] == ':' && !is_colon_modifier_operator(inner[2]))
   {
-    let const &params = m_context.variable_store().positional_params();
+    let const bounds =
+        m_context.compute_list_slice_bounds(inner.substring(2), None);
 
-    emit_field_slice(
-        m_context.compute_list_slice_bounds(
-            inner.substring(2), static_cast<i64>(params.count() + 1)),
-        params, m_context.execution_store().get_shell_name(), inner[0] == '*');
+    emit_field_slice(bounds, m_context.variable_store().positional_params(),
+                     m_context.execution_store().get_shell_name(),
+                     inner[0] == '*');
 
     return true;
   }
@@ -3100,12 +3100,11 @@ fn
 EvalContext::ParameterExpander::expand_positional_slice() throws
     -> String
 {
-  let const  slice          = m_rest.substring(1);
-  let        slice_location = SourceLocation{};
-  let const &params         = m_context.variable_store().positional_params();
-  let const  bounds         = m_context.compute_list_slice_bounds(
-      slice, static_cast<i64>(params.count() + 1),
-      get_location_for(slice, slice_location));
+  let const slice          = m_rest.substring(1);
+  let       slice_location = SourceLocation{};
+  let const bounds         = m_context.compute_list_slice_bounds(
+      slice, None, get_location_for(slice, slice_location));
+  let const &params = m_context.variable_store().positional_params();
 
   return m_context.join_list_slice(bounds, params,
                                    m_context.execution_store().get_shell_name(),
@@ -3674,10 +3673,14 @@ EvalContext::apply_substring_to_value(
 fn
 EvalContext::compute_list_slice_bounds(
     StringView            slice,
-    i64                   value_count,
+    Maybe<i64>            array_element_count,
     const SourceLocation *source_location) throws -> substring_bounds
 {
   let const operands = parse_substring_operands(*this, slice, source_location);
+  let const value_count =
+      array_element_count.has_value()
+          ? *array_element_count
+          : static_cast<i64>(variable_store().positional_params().count()) + 1;
 
   if (source_location == nullptr) {
     return compute_substring_bounds(value_count, operands.offset,
@@ -3712,6 +3715,9 @@ EvalContext::compute_array_slice_bounds(
     return compute_list_slice_bounds(slice, element_count, source_location);
   }
 
+  let const subscripts = !is_associative && element_count != 0
+                             ? collect_array_subscripts(name)
+                             : ArrayList<String>{heap_allocator()};
   let const operands = parse_substring_operands(*this, slice, source_location);
 
   let const do_check_length = [&operands, source_location] {
@@ -3754,8 +3760,6 @@ EvalContext::compute_array_slice_bounds(
                                        ? element_count
                                        : start + taken_count};
   }
-
-  let const subscripts = collect_array_subscripts(name);
 
   let const do_index_at = [&subscripts](usize position) throws -> i64 {
     let const parsed = subscripts[position].to<i64>();

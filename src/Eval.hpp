@@ -1864,7 +1864,7 @@ protected:
       const SourceLocation *source_location = nullptr) throws -> String;
   fn
   compute_list_slice_bounds(StringView            slice,
-                            i64                   value_count,
+                            Maybe<i64>            array_element_count,
                             const SourceLocation *source_location =
                                 nullptr) throws -> substring_bounds;
   fn

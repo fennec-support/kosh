@@ -375,3 +375,8 @@ bt_set=set; bt_word=foo
 echo "modifier_backquote_unset: ${bt_unset-`echo bt`}"
 echo "modifier_backquote_set: ${bt_set-`echo bt`}"
 echo "modifier_backquote_var: ${bt_unset:-`echo $bt_word`}"
+
+set -- one two
+printf 'positional snapshot: <%s>\n' "${@:${ set -- replacement; echo 1; }}"
+array_snapshot=([5]=five)
+printf 'sparse snapshot: <%s>\n' "${array_snapshot[@]:(array_snapshot[0]=1)}"

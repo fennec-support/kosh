@@ -677,30 +677,26 @@ EvalContext::expand_word(const Word &word) throws
       }
 
       if (has_positional_test_colon) {
-        let const is_star     = segment_text[0] == '*';
-        let const slice       = segment_text.substring(2);
-        let const param_count = variable_store().positional_params().count();
-        let const total       = static_cast<i64>(param_count) + 1;
-
-        let const do_positional_at = [&](i64 index) wontthrow -> StringView {
-          return index == 0
-                     ? execution_store().get_shell_name()
-                     : variable_store()
-                           .positional_params()[static_cast<usize>(index - 1)]
-                           .view();
-        };
-
+        let const is_star        = segment_text[0] == '*';
+        let const slice          = segment_text.substring(2);
         let       slice_location = SourceLocation{};
         let const bounds         = compute_list_slice_bounds(
-            slice, total, do_source_location_for(slice, slice_location));
+            slice, None, do_source_location_for(slice, slice_location));
+        let const &params = variable_store().positional_params();
+
+        let const do_positional_at = [&](i64 index) wontthrow -> StringView {
+          return index == 0 ? execution_store().get_shell_name()
+                            : params[static_cast<usize>(index - 1)].view();
+        };
+
         let const start = bounds.start;
         let const end   = bounds.end;
 
         if (segment.is_in_double_quotes && is_star) {
-          do_append_run(
-              join_list_slice(bounds, variable_store().positional_params(),
-                              execution_store().get_shell_name(), true),
-              false);
+          do_append_run(join_list_slice(bounds, params,
+                                        execution_store().get_shell_name(),
+                                        true),
+                        false);
         } else if (segment.is_in_double_quotes) {
           for (i64 j = start; j < end; j++) {
             if (j > start) {
