@@ -24,6 +24,12 @@ ln -s rmdir-other/sub rmdir-link
 printf 'status=%s\n' "$?"
 [ -d parent ] && echo lexical-parent-retained
 [ ! -e rmdir-other/parent ] && echo actual-parent-removed
+echo "--- touch -c reports lookup errors ---"
+ln -s touch-loop touch-loop
+"$BIN" -c 'koshkit touch -c touch-loop' 2>/dev/null
+printf 'status=%s\n' "$?"
+echo "--- touch -t accepts one second before the epoch ---"
+TZ=UTC0 "$BIN" -c 'koshkit touch -t 196912312359.59 touch-before-epoch && koshkit stat -c %Y touch-before-epoch'
 echo "--- id looks up the given user ---"
 "$BIN" -c 'koshkit id -g root; koshkit id -G root | { read -r first rest; printf "%s\n" "$first"; }; koshkit id -un 0'
 echo "--- chown owner colon sets the login group ---"

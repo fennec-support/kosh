@@ -125,18 +125,17 @@ parse_touch_time(StringView text) throws -> Maybe<i64>
   value.tm_min   = minute;
   value.tm_sec   = second;
   value.tm_isdst = -1;
+  value.tm_wday  = -1;
 
   let const timestamp = mktime(&value);
 
-  if (timestamp == static_cast<time_t>(-1) || value.tm_mon != month - 1 ||
-      value.tm_mday != day || value.tm_hour != hour || value.tm_min != minute ||
-      value.tm_sec != second)
+  if ((timestamp == static_cast<time_t>(-1) && value.tm_wday == -1) ||
+      value.tm_mon != month - 1 || value.tm_mday != day ||
+      value.tm_hour != hour || value.tm_min != minute || value.tm_sec != second)
   {
     return None;
   }
 
-  /* at this point: timestamp is not the error value, and mktime() left the
-     month, day, hour, minute, and second of value unchanged. */
   return static_cast<i64>(timestamp);
 }
 
@@ -220,11 +219,17 @@ Touch::execute(const ExecContext               &ec,
   let const should_change_modification =
       FLAG_TOUCH_MODIFICATION.is_enabled() || !FLAG_TOUCH_ACCESS.is_enabled();
 
-  let const allocator = cxt.scratch_allocator();
-  i32       status    = 0;
+  i32 status = 0;
 
   for (let const &operand : operands) {
-    if (!Path{operand.view(), allocator}.exists()) {
+    os::file_status current_status{};
+
+    if (!os::stat_path_following(operand.view(), current_status)) {
+      if (!os::last_system_error_is_missing_file()) {
+        KOSHKIT_REPORT_PATH_ERROR("touch", operand);
+        status = 1;
+        continue;
+      }
       if (FLAG_TOUCH_NO_CREATE.is_enabled()) continue;
 
       let const fd =
@@ -237,14 +242,12 @@ Touch::execute(const ExecContext               &ec,
       }
 
       os::close_fd(*fd);
-    }
 
-    os::file_status current_status{};
-
-    if (!os::stat_path_following(operand.view(), current_status)) {
-      KOSHKIT_REPORT_PATH_ERROR("touch", operand);
-      status = 1;
-      continue;
+      if (!os::stat_path_following(operand.view(), current_status)) {
+        KOSHKIT_REPORT_PATH_ERROR("touch", operand);
+        status = 1;
+        continue;
+      }
     }
 
     let const now = static_cast<i64>(time(nullptr));

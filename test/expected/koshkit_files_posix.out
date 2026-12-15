@@ -15,6 +15,10 @@ source
 status=1
 lexical-parent-retained
 actual-parent-removed
+--- touch -c reports lookup errors ---
+status=1
+--- touch -t accepts one second before the epoch ---
+-1
 --- id looks up the given user ---
 0
 0
