@@ -500,6 +500,8 @@ printf 'x\n' > pr-merge-short.txt
 "$BIN" -c 'koshkit pr -m -t -s, pr-merge-short.txt pr-merge-long.txt'
 "$BIN" -c 'koshkit pr -m -t -n pr-merge-short.txt pr-merge-long.txt' | tr '\t' T
 "$BIN" -c 'koshkit pr -m -t -w 30 -s, pr-merge-long.txt pr-merge-short.txt' | tr '\t' T
+echo "--- pr pairs successive lines from repeated stdin operands ---"
+printf 'a\nb\nc\nd\n' | "$BIN" -c 'koshkit pr -m -t -s, - -'
 echo "--- pr selects a page range ---"
 "$BIN" -c 'koshkit seq 9 | koshkit pr -t -l 2 +2:3 --columns=2' | tr '\t' T
 echo "--- pr preserves a header that looks like a page selector ---"

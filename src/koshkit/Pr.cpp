@@ -580,8 +580,8 @@ Pr::execute(const ExecContext               &ec,
     status = 1;
   };
 
-  let &scratch_arena = cxt.expansion_store().scratch_arena();
-  let  owned_inputs  = ArrayList<os::descriptor>{cxt.scratch_allocator()};
+  BumpArena reader_arena{};
+  let owned_inputs = ArrayList<os::descriptor>{cxt.scratch_allocator()};
 
   defer {
     for (let const descriptor : owned_inputs)
@@ -610,8 +610,8 @@ Pr::execute(const ExecContext               &ec,
     if (input->mode == input_descriptor_mode::Owned)
       owned_inputs.push(input->descriptor);
 
-    return scratch_arena.create<utils::BufferedLineReader>(
-        input->descriptor, bump_allocator(scratch_arena));
+    return reader_arena.create<utils::BufferedLineReader>(
+        input->descriptor, bump_allocator(reader_arena));
   };
 
   let const has_page_frame =
@@ -638,10 +638,15 @@ Pr::execute(const ExecContext               &ec,
   let reader_sources = ArrayList<StringView>{cxt.scratch_allocator()};
 
   if (is_merge) {
+    utils::BufferedLineReader *stdin_reader = nullptr;
+
     for (let const source : sources) {
-      let *const reader = do_open_reader(source);
+      let *const reader = source == "-" && stdin_reader != nullptr
+                              ? stdin_reader
+                              : do_open_reader(source);
 
       if (reader == nullptr) continue;
+      if (source == "-") stdin_reader = reader;
       readers.push(reader);
       reader_sources.push(source);
     }
@@ -980,6 +985,7 @@ Pr::execute(const ExecContext               &ec,
     for (let const descriptor : owned_inputs)
       os::close_fd(descriptor);
     owned_inputs.clear();
+    reader_arena.reset();
   }
 
   ec.print_to_stdout(output);

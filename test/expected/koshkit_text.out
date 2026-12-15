@@ -1153,6 +1153,9 @@ x,a
 aT      ,x
 bT      ,
 cT      ,
+--- pr pairs successive lines from repeated stdin operands ---
+a,b
+c,d
 --- pr selects a page range ---
 5TTTT    7
 6TTTT    8
