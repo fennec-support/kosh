@@ -14,9 +14,13 @@ after
 condition-body 1
 condition-body 2
 end-condition-break
-34:27: error: Builtin `continue`: The count '0' is out of range.
-    34 |  for i in 1 2; do continue 0; echo unreached; done
-       |                            ^
-34:27: error: Builtin `continue`: The count '0' is out of range.
-    34 |  for i in 1 2; do continue 0; echo unreached; done
-       |                            ^
+continue-zero 1 a
+37:14: error: Builtin `continue`: The count '0' is out of range.
+    37 |      continue 0
+       |               ^
+outer-loop 1
+continue-zero 2 a
+37:14: error: Builtin `continue`: The count '0' is out of range.
+    37 |      continue 0
+       |               ^
+outer-loop 2

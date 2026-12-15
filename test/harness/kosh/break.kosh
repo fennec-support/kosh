@@ -31,4 +31,11 @@ condition_break() {
 }
 condition_break
 echo end-condition-break
-for i in 1 2; do continue 0; echo unreached; done
+for i in 1 2; do
+  for j in a b; do
+    echo "continue-zero $i $j"
+    continue 0
+    echo unreached
+  done
+  echo "outer-loop $i"
+done

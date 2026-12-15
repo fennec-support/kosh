@@ -86,7 +86,7 @@ Continue::execute(ExecContext &ec, EvalContext &cxt) const throws -> i32
       report_soft_builtin_error(ec, cxt, ec.arg_location_at(1),
                                 "The count '" + ec.args()[1] +
                                     "' is out of range");
-      cxt.request_continue(1, ec.source_location());
+      cxt.request_break(1, ec.source_location());
 
       return 1;
     }
