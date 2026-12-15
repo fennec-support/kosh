@@ -2643,36 +2643,29 @@ add_json_shell_args(parsed_format_document       &document,
       continue;
     }
 
-    if ((!has_command_flag || is_kosh) && !has_option_terminator) {
-      usize command_offset = 0;
-      if (scan_shell_option(word, is_kosh, option_operand_count,
-                            has_command_flag, has_pending_mood, mood,
-                            command_offset, is_continuation))
-      {
-        is_continuation = command_offset != 0;
-        if (is_continuation) {
-          add_json_command_fragment(document, source, start + command_offset,
-                                    end, mood, key, template_syntax);
-        }
+    usize     command_offset = 0;
+    let const should_scan =
+        !has_option_terminator && (!has_command_flag || is_kosh);
+
+    if (should_scan && scan_shell_option(word, is_kosh, option_operand_count,
+                                         has_command_flag, has_pending_mood,
+                                         mood, command_offset, is_continuation))
+    {
+      if (command_offset == 0) {
+        is_continuation = false;
         continue;
       }
-      if (is_continuation) return;
-      if (has_command_flag && (word == "--" || (is_kosh && word == "-"))) {
-        has_option_terminator = true;
-        continue;
-      }
+    } else if (is_continuation || !has_command_flag) {
+      return;
+    } else if (should_scan && (word == "--" || (is_kosh && word == "-"))) {
+      has_option_terminator = true;
+      continue;
     }
 
-    if (has_command_flag) {
-      add_json_command_fragment(document, source, start, end, mood, key,
-                                template_syntax);
-      if (is_kosh && !has_option_terminator) {
-        is_continuation = true;
-        continue;
-      }
-    }
-
-    return;
+    add_json_command_fragment(document, source, start + command_offset, end,
+                              mood, key, template_syntax);
+    if (!is_kosh || has_option_terminator) return;
+    is_continuation = true;
   }
 }
 
