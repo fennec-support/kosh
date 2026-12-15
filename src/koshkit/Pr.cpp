@@ -622,8 +622,6 @@ Pr::execute(const ExecContext               &ec,
   let const rows_per_page   = !is_double_space      ? body_line_count
                               : body_line_count < 2 ? 1
                                                     : body_line_count / 2;
-  let const page_line_capacity =
-      is_double_space ? rows_per_page * 2 : body_line_count;
   let const is_numbered = FLAG_PR_NUMBER.is_enabled();
   let const is_form_feed_page =
       FLAG_PR_FORM_FEED.is_enabled() || FLAG_PR_FORM_FEED_ALIAS.is_enabled();
@@ -689,7 +687,9 @@ Pr::execute(const ExecContext               &ec,
                                                         effective_column_count
                                                   : 0;
 
-    if (layout.column_width == 0) {
+    let const minimum_width = is_aligned && !is_merge ? layout.number_width : 0;
+
+    if (layout.column_width <= minimum_width) {
       KOSHKIT_REPORT_ERROR("The page width is too narrow for the columns",
                            "Use a larger width with -w or fewer columns");
 
@@ -749,7 +749,7 @@ Pr::execute(const ExecContext               &ec,
       return;
     }
 
-    for (usize line = emitted_line_count; line < page_line_capacity; line++)
+    for (usize line = emitted_line_count; line < body_line_count; line++)
       output += '\n';
 
     output += "\n\n\n\n\n";
@@ -760,7 +760,8 @@ Pr::execute(const ExecContext               &ec,
           usize &emitted_line_count) throws -> void {
     append_pr_row(writer, layout, row, page_allocator);
     emitted_line_count++;
-    if (is_double_space && (has_page_frame || !is_input_exhausted)) {
+    if (is_double_space && (has_page_frame ? emitted_line_count < body_line_count
+                                          : !is_input_exhausted)) {
       output += '\n';
       emitted_line_count++;
     }

@@ -479,14 +479,17 @@ echo
 echo
 "$BIN" -c 'koshkit seq 30 | koshkit pr +3 -d -l 16 -D D -h T' | tr '\n' '|'
 echo
-"$BIN" -c 'koshkit seq 3 | koshkit pr -d -l 13 -D D -h T' | tr '\n' '|'
-echo
+for page_length in 11 13; do
+  "$BIN" -c 'koshkit seq 3 | koshkit pr -d -l "$1" -D D -h T | koshkit wc -l' pr "$page_length"
+done
 echo "--- pr lays out equal columns as GNU does ---"
 printf 'alpha\nbe\tta\ngamma line long enough to be cut at the column edge\n\tlead\n' \
   > pr-columns.txt
 "$BIN" -c 'koshkit pr -t -2 pr-columns.txt' | tr '\t' T
 "$BIN" -c 'koshkit pr -t -3 -w 30 pr-columns.txt' | tr '\t' T
 "$BIN" -c 'koshkit seq 7 | koshkit pr -t -3 -n' | tr '\t' T
+printf 'alpha\nbeta\n' | "$BIN" -c 'koshkit pr -t -n -2 -w 17' >/dev/null 2>&1
+printf 'numbered-column-status=%s\n' "$?"
 "$BIN" -c 'koshkit seq 5 | koshkit pr -t -a -2 -o 3' | tr '\t' T
 "$BIN" -c 'koshkit seq 7 | koshkit pr -t -d -2 -l 4' | tr '\t\n' 'T|'
 echo
