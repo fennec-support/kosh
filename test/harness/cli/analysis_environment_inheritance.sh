@@ -27,6 +27,7 @@ explicit_output=$("$BIN" -c "set -WWW; \"$BIN\" -W $dir/lint.bash" 2>&1)
 echo "explicit -W: $(printf '%s\n' "$explicit_output" | count SC2005) $(printf '%s\n' "$explicit_output" | count SC2046)"
 echo "reset: $("$BIN" -c "set -WWW; set +W; $dir/lint.bash" 2>&1 | count SC2005)"
 echo "unset: $("$BIN" -c "set -WWW; set +W; echo \"[\${KOSH_ANALYSIS-}]\"" 2>&1)"
+echo "explicit unset: $("$BIN" -c 'set -WWW; unset KOSH_ANALYSIS; echo "${KOSH_ANALYSIS-unset}"' 2>&1)"
 echo "mimicry: $("$BIN" -c "set -I -WWW; \"$BIN\" -c 'echo \"\${KOSH_ANALYSIS-}\"'" 2>&1)"
 echo "mimicry off: $("$BIN" -c "set -I -WWW; set +I; \"$BIN\" -c 'echo \"\${KOSH_ANALYSIS-}\"'" 2>&1)"
 printf '%s\n' 'echo {1..$n}' > "$dir/brace.sh"

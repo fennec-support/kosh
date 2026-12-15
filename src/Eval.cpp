@@ -1523,10 +1523,12 @@ EvalContext::sync_analysis_environment() throws -> void
 
   if (text.is_empty()) {
     os::unset_environment_variable(NAME);
+    unmark_exported(NAME);
 
     return;
   }
 
+  mark_exported(NAME);
   os::set_environment_variable(NAME, text.view());
 }
 
