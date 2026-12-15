@@ -656,6 +656,19 @@ LiveView::append_frame_start(String                     &frame,
   labels += format_live_duration(m_options.refresh_interval_seconds, allocator)
                 .view();
 
+  if (!m_is_terminal) {
+    frame += m_options.title;
+    frame += SEGMENT_GAP;
+    frame += LIVE_INDICATOR;
+    frame += SEGMENT_GAP;
+    frame += clock.view();
+    frame += SEGMENT_GAP;
+    frame += labels.view();
+    frame += "\n\n";
+
+    return;
+  }
+
   let hints = String{allocator, "q quit"};
 
   if (m_options.should_scroll) hints += "|j/k scroll";
@@ -667,19 +680,6 @@ LiveView::append_frame_start(String                     &frame,
 
   let const pieces =
       header_pieces{m_options.title, clock.view(), labels.view(), hints.view()};
-
-  if (!m_is_terminal) {
-    frame += pieces.title;
-    frame += SEGMENT_GAP;
-    frame += LIVE_INDICATOR;
-    frame += SEGMENT_GAP;
-    frame += pieces.clock;
-    frame += SEGMENT_GAP;
-    frame += pieces.labels;
-    frame += "\n\n";
-
-    return;
-  }
 
   let const  width = static_cast<usize>(dimensions.columns);
   header_fit fit{.hint_entry_count = get_hint_entry_count(pieces.hints)};
