@@ -3109,11 +3109,13 @@ T}
 T{
 \f[CR]link\f[R], \f[CR]ln\f[R] 
 T}@T{
-Creates hard links (\f[CR]link file1 file2\f[R] and \f[CR]ln\f[R]; an
-existing \f[CR]file2\f[R] returns \f[CR]1\f[R] for \f[CR]link\f[R]) or,
-with \f[CR]ln \-s\f[R], symbolic links (\f[CR]ln \-f\f[R] remove an
-existing destination, \f[CR]\-L\f[R] follow a link source,
-\f[CR]\-P\f[R] link the link itself).
+\f[CR]link file1 file2\f[R] and \f[CR]ln\f[R] create hard links.
+\f[CR]link\f[R] returns \f[CR]1\f[R] if \f[CR]file2\f[R] exists.
+\f[CR]ln \-s\f[R] creates symbolic links.
+\f[CR]ln \-f\f[R] replaces an existing destination and leaves it in
+place if replacement fails.
+\f[CR]\-L\f[R] follows a symbolic link source, and \f[CR]\-P\f[R] links
+to the symbolic link itself.
 T}
 T{
 \f[CR]locale\f[R]

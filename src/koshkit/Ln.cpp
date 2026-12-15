@@ -18,7 +18,7 @@ KOSHKIT_UTIL_DECL("[-fLPs] target ... link",
                   "The ln utility can create links to files.");
 
 FLAG(LN_SYMBOLIC, Bool, 's', "", "Create a symbolic link.");
-FLAG(LN_FORCE, Bool, 'f', "", "Remove an existing destination first.");
+FLAG(LN_FORCE, Bool, 'f', "", "Replace an existing destination.");
 FLAG(LN_LOGICAL, Bool, 'L', "", "Follow symbolic link sources.");
 FLAG(LN_PHYSICAL, Bool, 'P', "", "Link symbolic link sources themselves.");
 
@@ -28,9 +28,8 @@ namespace koshka::koshkit {
 
 /* memory: each destination path string comes from scratch_allocator(), which
            the simple command releases with its scratch mark.
-   time:   O(operands) iterations, each with up to two stat_path() calls, an
-           optional remove_file() under -f, an optional canonical_path() for a
-           hard link resolved with -L, and one link creation. */
+   time:   O(operands) iterations, with a temporary directory and a rename
+           when -f replaces an existing destination. */
 fn
 Ln::execute(const ExecContext               &ec,
             EvalContext                     &cxt,
@@ -95,8 +94,6 @@ Ln::execute(const ExecContext               &ec,
       link_target = resolved_target->view();
     }
 
-    /* the same-file check runs before -f removes the link, so ln -f a a reports
-       an error instead of removing a. */
     let       target_status = os::file_status{};
     let       link_status   = os::file_status{};
     let const is_same_file  = os::stat_path(link_target, target_status) &&
@@ -114,11 +111,48 @@ Ln::execute(const ExecContext               &ec,
       continue;
     }
 
-    if (FLAG_LN_FORCE.is_enabled()) os::remove_file(link.view());
+    let const do_create_link = [&](StringView path) wontthrow -> bool {
+      return FLAG_LN_SYMBOLIC.is_enabled()
+                 ? os::create_symlink(link_target, path, link.view())
+                 : os::create_hard_link(link_target, path);
+    };
 
-    let const did_create = FLAG_LN_SYMBOLIC.is_enabled()
-                               ? os::create_symlink(link_target, link.view())
-                               : os::create_hard_link(link_target, link.view());
+    bool        did_create = do_create_link(link.view());
+    Maybe<Path> temporary;
+    Maybe<Path> fresh_link;
+
+    defer {
+      if (fresh_link.has_value()) unused(os::remove_file(fresh_link->view()));
+      if (temporary.has_value())
+        unused(os::remove_directory(temporary->view()));
+    };
+
+    if (!did_create && FLAG_LN_FORCE.is_enabled()) {
+      let const creation_error = os::get_last_system_error_number();
+      let const link_path      = Path{link.view(), cxt.scratch_allocator()};
+
+      if (link_path.exists() || link_path.is_symbolic_link()) {
+        let const parent =
+            link_path.to_absolute_without_normalizing().parent_or_current();
+        temporary = os::make_temp_directory(parent, ".kosh-ln");
+        if (temporary.has_value()) {
+#if K_PLATFORM_IS K_POSIX
+          if (os::set_file_mode(temporary->view(), 0700))
+#endif
+          {
+            let candidate = temporary->clone_to(cxt.scratch_allocator());
+
+            candidate.append("link");
+            if (do_create_link(candidate.view())) {
+              fresh_link = steal(candidate);
+              did_create = os::rename_path(fresh_link->view(), link.view());
+            }
+          }
+        }
+      } else {
+        os::set_last_system_error(creation_error);
+      }
+    }
 
     if (!did_create) {
       let const reason =

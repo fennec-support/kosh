@@ -22,6 +22,8 @@ printf 'ln-alias=%s content=%s\n' "$?" "$(cat same)"
 echo other > replaced
 kk ln -f same replaced
 printf 'ln-replace=%s content=%s\n' "$?" "$(cat replaced)"
+kk ln -f absent replaced 2> /dev/null
+printf 'ln-failed-replace=%s content=%s\n' "$?" "$(cat replaced)"
 
 mkdir tree
 echo leaf > tree/leaf
