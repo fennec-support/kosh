@@ -11,6 +11,10 @@ status=1
 status=0
 absent
 source
+--- rmdir -p follows the operand spelling through symlinks ---
+status=1
+lexical-parent-retained
+actual-parent-removed
 --- id looks up the given user ---
 0
 0

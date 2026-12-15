@@ -19,8 +19,7 @@ REGISTER_KOSHKIT_UTIL_FLAGS(Rmdir);
 
 namespace koshka::koshkit {
 
-/* memory: each -p parent is a Path allocated from cxt.scratch_allocator().
-   time:   one os::remove_directory() call per operand, and with -p one more
+/* time:   one os::remove_directory() call per operand, and with -p one more
            call per parent up to the first failure, so O(operands + removed
            parents) calls. */
 fn
@@ -50,24 +49,35 @@ Rmdir::execute(const ExecContext               &ec,
     }
 
     if (FLAG_RMDIR_PARENTS.is_enabled()) {
-      let current = Path{operand.view(), allocator}.normalized();
+      let       current     = operand.view();
+      let const root_length = os::path_root_length(current);
 
       loop {
-        let parent = current.parent();
+        usize length = current.length;
 
-        if (parent.is_empty() || parent == current) {
-          break;
+        while (length > root_length &&
+               os::is_directory_separator(current[length - 1]))
+        {
+          length--;
         }
 
-        if (!os::remove_directory(parent.view())) {
+        if (length <= root_length) break;
+
+        let const spelling          = current.substring_of_length(0, length);
+        let const filename          = Path::filename(spelling);
+        let const filename_position = length - filename.length;
+
+        if (filename_position <= root_length) break;
+        current = spelling.substring_of_length(0, filename_position - 1);
+
+        if (!os::remove_directory(current)) {
           KOSHKIT_REPORT_ERROR_AT(operand_locations[operand_index],
-                                  "Failed to remove '" + parent.text() +
+                                  "Failed to remove '" +
+                                      String{allocator, current} +
                                       "': " + os::last_system_error_message());
           status = 1;
           break;
         }
-
-        current = steal(parent);
       }
     }
   }

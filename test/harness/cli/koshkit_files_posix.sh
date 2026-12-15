@@ -17,6 +17,13 @@ printf 'n\n' | "$BIN" -c 'koshkit mv -i mv-source.txt mv-target.txt' 2>/dev/null
 printf 'status=%s\n' "$?"
 readlink mv-target.txt
 cat mv-source.txt
+echo "--- rmdir -p follows the operand spelling through symlinks ---"
+mkdir -p rmdir-other/sub rmdir-other/parent/child parent
+ln -s rmdir-other/sub rmdir-link
+"$BIN" -c 'koshkit rmdir -p rmdir-link/../parent/child/' 2>/dev/null
+printf 'status=%s\n' "$?"
+[ -d parent ] && echo lexical-parent-retained
+[ ! -e rmdir-other/parent ] && echo actual-parent-removed
 echo "--- id looks up the given user ---"
 "$BIN" -c 'koshkit id -g root; koshkit id -G root | { read -r first rest; printf "%s\n" "$first"; }; koshkit id -un 0'
 echo "--- chown owner colon sets the login group ---"
