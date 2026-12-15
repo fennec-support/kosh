@@ -671,15 +671,9 @@ copy_path(const ExecContext                &ec,
       };
     }
 
-    if (options.should_preserve &&
-        !os::set_file_mode(destination, source_status->mode & 0777) &&
-        options.should_report_mode_failure)
-    {
-      throw Error{
-          "Unable to preserve the mode of '" + String{allocator, destination}
-            +
-          "': " + os::last_system_error_message()
-      };
+    if (options.should_preserve) {
+      apply_copied_attributes(source_status, destination, options, false,
+                              allocator);
     }
 
     return true;

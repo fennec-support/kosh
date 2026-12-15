@@ -56,7 +56,13 @@ move_directory_or_fifo_across_devices(const ExecContext &ec,
 
   let staged_source = temporary_directory->clone_to(allocator);
 
-  if (!is_directory) staged_source.append("fifo");
+  if (!is_directory) {
+    if (!os::set_file_mode(temporary_directory->view(), 0700)) {
+      throw Error{"Unable to set temporary directory permissions: " +
+                  os::last_system_error_message()};
+    }
+    staged_source.append("fifo");
+  }
 
   if (!copy_tree_for_move(ec, cxt, source, staged_source.view(), allocator)) {
     throw Error{
