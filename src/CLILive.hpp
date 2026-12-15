@@ -486,25 +486,21 @@ update_retained_rows(ArrayList<Row> &retained,
         return left.key < right.key;
       });
 
-  let const do_find = [&](const key_type &key) -> Maybe<usize> {
-    let const found = sorted_index.find(index_entry{key, 0});
-
-    if (!found.has_value()) return None;
-
-    return sorted_index[*found].position;
-  };
-
   for (let &item : observed) {
     let const &value = do_get_value(item);
-    let const  found = do_find(do_get_key(item));
+    let const  found = sorted_index.find(index_entry{do_get_key(item), 0});
+    usize      row_position = retained.count();
 
-    if (!found.has_value()) retained.push(do_make_row(item));
+    if (found.has_value()) {
+      row_position = sorted_index[*found].position;
+      let &history = retained[row_position].history;
 
-    let &row = found.has_value() ? retained[*found] : retained.back();
-
-    if (found.has_value() && do_is_reset(row.history.get_newest(), value)) {
-      row.history.clear();
+      if (do_is_reset(history.get_newest(), value)) history.clear();
+    } else {
+      retained.push(do_make_row(item));
     }
+
+    let &row = retained[row_position];
 
     row.history.push(value, now_nanoseconds);
     row.history.last_seen_nanoseconds = now_nanoseconds;
