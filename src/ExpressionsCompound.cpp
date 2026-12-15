@@ -1241,15 +1241,27 @@ Pipeline::evaluate_impl(EvalContext &cxt, root_evaluation_mode) const throws -> 
       cxt.rollback_confined_variable_writes(stage_write_mark);
     };
 
+    let stage_arg_locations =
+        ArrayList<SourceLocation>{cxt.scratch_allocator()};
+    let stage_args = ArrayList<String>{cxt.scratch_allocator()};
+
     let const do_push_unresolved_stage =
         [&](i32 status, StringView rendered) throws -> bool {
-      let  unresolved = ExecContext::make_from_unresolved(e->source_location(),
-                                                          status, rendered);
+      if (stage_args.is_empty()) {
+        stage_args.push_managed();
+        stage_arg_locations.push(e->source_location());
+      }
+
+      let unresolved = ExecContext::make_from_resolved(
+          e->source_location(), ResolvedCommand::from_unresolved(status),
+          steal(stage_args), steal(stage_arg_locations));
       bool was_unresolved_handed_off = false;
 
       defer {
         if (!was_unresolved_handed_off) unresolved.close_fds();
       };
+
+      unresolved.set_unresolved(status, rendered);
 
       try {
         e->redirect_exec_context(unresolved, cxt);
@@ -1262,10 +1274,6 @@ Pipeline::evaluate_impl(EvalContext &cxt, root_evaluation_mode) const throws -> 
 
       return true;
     };
-
-    let stage_arg_locations =
-        ArrayList<SourceLocation>{cxt.scratch_allocator()};
-    let stage_args = ArrayList<String>{cxt.scratch_allocator()};
 
     try {
       stage_args = cxt.process_args(e->args(), &stage_arg_locations,
