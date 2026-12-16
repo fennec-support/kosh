@@ -595,8 +595,8 @@ git_upstream_ref(const Path &git_dir, StringView branch_name) throws
 
   let const section_header =
       StringView{"[branch \""} + branch_name + StringView{"\"]"};
-  let remote_name   = String{heap_allocator()};
-  let merge_ref     = String{heap_allocator()};
+  let remote_name   = StringView{};
+  let merge_ref     = StringView{};
   let is_in_section = false;
 
   let remainder = content->view();
@@ -640,10 +640,8 @@ git_upstream_ref(const Path &git_dir, StringView branch_name) throws
         value = value.substring(1);
       }
 
-      if (key == "remote") {
-        remote_name = String{remote_name.allocator(), value};
-      }
-      if (key == "merge") merge_ref = String{merge_ref.allocator(), value};
+      if (key == "remote") remote_name = value;
+      if (key == "merge") merge_ref = value;
     }
 
     if (!newline_pos.has_value()) break;
@@ -654,7 +652,7 @@ git_upstream_ref(const Path &git_dir, StringView branch_name) throws
     return String{heap_allocator()};
   }
 
-  if (remote_name == ".") return merge_ref;
+  if (remote_name == ".") return String{heap_allocator(), merge_ref};
 
   /* at this point: remote_name is neither empty nor ".", and merge_ref is
      non-empty. */
@@ -662,7 +660,7 @@ git_upstream_ref(const Path &git_dir, StringView branch_name) throws
   let const refs_prefix    = StringView{"refs/"};
   let const remotes_prefix = StringView{"refs/remotes/"};
 
-  let short_ref = merge_ref.view();
+  let short_ref = merge_ref;
 
   if (merge_ref.starts_with(refs_prefix)) {
     short_ref = short_ref.substring(refs_prefix.length);
@@ -672,7 +670,7 @@ git_upstream_ref(const Path &git_dir, StringView branch_name) throws
   let result = String{heap_allocator()};
 
   result += remotes_prefix;
-  result += remote_name.view();
+  result += remote_name;
   result += "/";
   result += short_ref;
 
