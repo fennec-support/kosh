@@ -2213,6 +2213,7 @@ kosh_highlight_callback(const char *buffer, tl_highlight *out) -> int
 
 koshka::EvalContext *JOB_CONTEXT = nullptr;
 koshka::String       WAKE_NOTIFICATION_STASH{koshka::heap_allocator()};
+bool                 HAS_PENDING_JOB_NOTIFICATION = false;
 
 fn
 kosh_wake_callback(int phase) -> int
@@ -2236,13 +2237,16 @@ kosh_wake_callback(int phase) -> int
         koshka::utils::quit(exit_code);
       }
 
-      if (koshka::os::CHILD_STATE_CHANGED == 0) return 0;
       if (JOB_CONTEXT == nullptr) return 0;
 
-      koshka::os::CHILD_STATE_CHANGED = 0;
-      JOB_CONTEXT->release_finished_held_process_substitutions();
+      if (koshka::os::CHILD_STATE_CHANGED != 0) {
+        koshka::os::CHILD_STATE_CHANGED = 0;
+        HAS_PENDING_JOB_NOTIFICATION    = true;
+        JOB_CONTEXT->release_finished_held_process_substitutions();
+      }
 
-      if (!JOB_CONTEXT->runtime_state().option_is_enabled(
+      if (!HAS_PENDING_JOB_NOTIFICATION ||
+          !JOB_CONTEXT->runtime_state().option_is_enabled(
               koshka::shell_option_id::Notify))
       {
         return 0;
@@ -2251,6 +2255,8 @@ kosh_wake_callback(int phase) -> int
       WAKE_NOTIFICATION_STASH =
           JOB_CONTEXT->job_table_store().format_done_job_notifications(
               "\r\n", JOB_CONTEXT->runtime_state().is_posix_option_on());
+
+      HAS_PENDING_JOB_NOTIFICATION = false;
 
       return WAKE_NOTIFICATION_STASH.is_empty() ? 0 : 1;
     }
@@ -4374,7 +4380,8 @@ exit(usize history_size_limit) -> void
   ::tl_set_history_search_snapshot_callback(nullptr);
 
   ::tl_set_wake_callback(nullptr);
-  JOB_CONTEXT = nullptr;
+  JOB_CONTEXT                  = nullptr;
+  HAS_PENDING_JOB_NOTIFICATION = false;
   WAKE_NOTIFICATION_STASH.clear();
 }
 
