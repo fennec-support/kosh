@@ -197,17 +197,6 @@ EvalContext::expand_path_once(const GlobField    &field,
   let const is_dotglob_on    = is_shopt_enabled(shopt_option_id::Dotglob);
   let const is_nocaseglob_on = is_shopt_enabled(shopt_option_id::Nocaseglob);
   let const extglob          = get_extglob_mode();
-  Maybe<glob_charset> locale_charset = None;
-
-  let const do_get_entry_charset =
-      [&](StringView filename) throws -> glob_charset {
-    if (get_glob_charset_for(filename) == glob_charset::Bytes) {
-      return glob_charset::Bytes;
-    }
-    if (!locale_charset.has_value()) locale_charset = get_glob_charset();
-
-    return *locale_charset;
-  };
 
   let lowered_glob = String{scratch};
 
@@ -234,7 +223,7 @@ EvalContext::expand_path_once(const GlobField    &field,
 
     return name_matches_glob(
         match_glob, filename, field.glob_active, stem_start, extglob,
-        do_get_entry_charset(filename), scratch,
+        get_glob_charset_for(filename), scratch,
         is_nocaseglob_on ? os::case_sensitivity::Insensitive
                          : os::case_sensitivity::Sensitive);
   };
@@ -740,27 +729,21 @@ EvalContext::expand_path_recurse(ArrayList<GlobField> fields) throws
     for (usize k = 0; k < *slash_after; k++)
       directory_component.glob_active.push(field.glob_active[k]);
 
-    let removed_suffix = GlobField{scratch};
-
-    removed_suffix.text.append(
-        StringView{text.data + *slash_after, text.length - *slash_after});
-
-    for (usize k = *slash_after; k < field.glob_active.count(); k++)
-      removed_suffix.glob_active.push(field.glob_active[k]);
+    let const suffix = text.substring(*slash_after);
 
     let expanded_directories =
         expand_path_once(directory_component, glob_expansion_mode::Directories);
 
     for (let &f : expanded_directories) {
       let const matched_byte_count = f.text.count();
-      f.text.append(removed_suffix.text.view());
+      f.text.append(suffix);
       f.glob_active.clear();
 
       for (usize k = 0; k < matched_byte_count; k++)
         f.glob_active.push(false);
 
-      for (usize k = 0; k < removed_suffix.glob_active.count(); k++)
-        f.glob_active.push(removed_suffix.glob_active[k]);
+      for (usize k = *slash_after; k < field.glob_active.count(); k++)
+        f.glob_active.push(field.glob_active[k]);
     }
 
     let recursed_matches = expand_path_recurse(steal(expanded_directories));
