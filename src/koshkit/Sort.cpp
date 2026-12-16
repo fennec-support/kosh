@@ -276,59 +276,20 @@ parse_sort_endpoint(StringView text,
 
   while (position < text.length && text[position] != ',') {
     switch (text[position]) {
-    case 'b':
-      is_blank_skipping = true;
-      key.has_ordering  = true;
-      break;
-
-    case 'd':
-      key.modifiers.is_dictionary = true;
-      key.has_ordering            = true;
-      break;
-
-    case 'f':
-      key.modifiers.is_folding = true;
-      key.has_ordering         = true;
-      break;
-
-    case 'i':
-      key.modifiers.is_printable_only = true;
-      key.has_ordering                = true;
-      break;
-
-    case 'n':
-      key.modifiers.is_numeric = true;
-      key.has_ordering         = true;
-      break;
-
-    case 'g':
-      key.modifiers.is_general_numeric = true;
-      key.has_ordering                 = true;
-      break;
-
-    case 'h':
-      key.modifiers.is_human_numeric = true;
-      key.has_ordering               = true;
-      break;
-
-    case 'M':
-      key.modifiers.is_month = true;
-      key.has_ordering       = true;
-      break;
-
-    case 'V':
-      key.modifiers.is_version = true;
-      key.has_ordering         = true;
-      break;
-
-    case 'r':
-      key.modifiers.is_reversed = true;
-      key.has_ordering          = true;
-      break;
-
-    default: return false;
+    case 'b': is_blank_skipping = true; break;
+    case 'd': key.modifiers.is_dictionary = true; break;
+    case 'f': key.modifiers.is_folding = true; break;
+    case 'i': key.modifiers.is_printable_only = true; break;
+    case 'n': key.modifiers.is_numeric = true; break;
+    case 'g': key.modifiers.is_general_numeric = true; break;
+    case 'h': key.modifiers.is_human_numeric = true; break;
+    case 'M': key.modifiers.is_month = true; break;
+    case 'V': key.modifiers.is_version = true; break;
+    case 'r': key.modifiers.is_reversed = true; break;
+    default:  return false;
     }
 
+    key.has_ordering = true;
     position++;
   }
 
@@ -1277,9 +1238,10 @@ Sort::execute(const ExecContext               &ec,
                                           settings.global.is_end_blank_skipping;
   }
 
+  let const should_merge        = FLAG_SORT_MERGE.is_enabled();
   let const should_parse_values = !FLAG_SORT_CHECK.is_enabled() &&
                                   !FLAG_SORT_CHECK_QUIET.is_enabled() &&
-                                  !FLAG_SORT_MERGE.is_enabled();
+                                  !should_merge;
 
   if (settings.keys.is_empty()) {
     settings.has_key_units =
@@ -1417,7 +1379,7 @@ Sort::execute(const ExecContext               &ec,
   for (usize source_index = 0; source_index < sources.count(); source_index++) {
     let &source_result = source_results[source_index];
 
-    source_starts.push(collected_lines.count());
+    if (should_merge) source_starts.push(collected_lines.count());
 
     if (!source_result.content.has_value()) {
       os::set_last_system_error(source_result.error_number);
@@ -1502,7 +1464,7 @@ Sort::execute(const ExecContext               &ec,
   /* -m merges the sources as given: each step takes the least first line
      among the sources, and an earlier source wins a tie, so a source that is
      not sorted keeps its own order. */
-  if (FLAG_SORT_MERGE.is_enabled()) {
+  if (should_merge) {
     source_starts.push(collected_lines.count());
 
     let merged = ArrayList<SortEntry>{cxt.scratch_allocator()};
