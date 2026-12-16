@@ -384,15 +384,20 @@ fn
 wait_for_foreground_stage(os::process child, bool &was_stopped) throws
     -> i32
 {
-  let const continue_signal = os::signal_number_from_name("CONT");
+  let const continue_signal  = os::signal_number_from_name("CONT");
+  let const interrupt_signal = os::signal_number_from_name("INT");
 
   loop {
     was_stopped = false;
+    os::process_termination termination{};
 
-    let const status = os::wait_and_monitor_process(child, &was_stopped);
+    let const status =
+        os::wait_and_monitor_process(child, &was_stopped, &termination);
 
     /* the interrupt reached the job's process group and not this shell. */
-    if (!was_stopped && status == 130) {
+    if (interrupt_signal.has_value() &&
+        termination.signal_number == *interrupt_signal)
+    {
       os::INTERRUPT_REQUESTED = 1;
     }
 
