@@ -671,17 +671,14 @@ EvalContext::assign_array_element(
     return;
   }
 
-  let element = String{scratch_allocator(), value};
+  let element = String{scratch_allocator()};
 
   if (update_mode == assignment_update_mode::Append) {
-    let combined = String{scratch_allocator()};
-
     if (let const existing = do_lookup_existing_element(); existing.has_value())
-      combined = String{combined.allocator(), existing->view()};
-    combined += value;
-    element = steal(combined);
+      element.append(existing->view());
   }
 
+  element.append(value);
   set_array_element(name, resolved_index, element.view());
 }
 
@@ -1451,19 +1448,13 @@ EvalContext::apply_array_subscript(
     let const count = variable_store().directory_stack().count() + 1;
 
     if (subscript == "@" || subscript == "*") {
-      let       out               = String{scratch_allocator()};
-      let const current_directory = logical_working_directory(*this);
+      let const  current_directory = logical_working_directory(*this);
+      let const &stack             = variable_store().directory_stack();
+      let        out = String{scratch_allocator(), current_directory.view()};
 
-      for (usize index = 0; index < count; index++) {
-        if (index > 0) out.append(separator);
-
-        if (index == 0)
-          out.append(current_directory.text());
-        else {
-          let const &stack = variable_store().directory_stack();
-
-          out.append(stack[stack.count() - index].view());
-        }
+      for (usize index = stack.count(); index > 0; index--) {
+        out.append(separator);
+        out.append(stack[index - 1].view());
       }
 
       return out;
@@ -1497,9 +1488,9 @@ EvalContext::apply_array_subscript(
 
     let const key =
         expand_modifier_word(subscript, true, true, source_location);
-    let const value = lookup_associative_element(name, key.view());
+    let value = lookup_associative_element(name, key.view());
 
-    if (value.has_value()) return String{heap_allocator(), value->view()};
+    if (value.has_value()) return value.take();
 
     return String{heap_allocator()};
   }
