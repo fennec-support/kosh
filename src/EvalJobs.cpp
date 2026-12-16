@@ -830,6 +830,8 @@ JobTable::format_done_job_notifications(StringView line_ending,
 fn
 EvalContext::notify_done_jobs() throws -> void
 {
+  release_finished_held_process_substitutions();
+
   let const lines = job_table_store().format_done_job_notifications(
       "\n", runtime_state().is_posix_option_on());
 

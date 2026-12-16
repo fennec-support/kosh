@@ -2237,8 +2237,12 @@ kosh_wake_callback(int phase) -> int
       }
 
       if (koshka::os::CHILD_STATE_CHANGED == 0) return 0;
-      if (JOB_CONTEXT == nullptr ||
-          !JOB_CONTEXT->runtime_state().option_is_enabled(
+      if (JOB_CONTEXT == nullptr) return 0;
+
+      koshka::os::CHILD_STATE_CHANGED = 0;
+      JOB_CONTEXT->release_finished_held_process_substitutions();
+
+      if (!JOB_CONTEXT->runtime_state().option_is_enabled(
               koshka::shell_option_id::Notify))
       {
         return 0;
@@ -2247,7 +2251,6 @@ kosh_wake_callback(int phase) -> int
       WAKE_NOTIFICATION_STASH =
           JOB_CONTEXT->job_table_store().format_done_job_notifications(
               "\r\n", JOB_CONTEXT->runtime_state().is_posix_option_on());
-      koshka::os::CHILD_STATE_CHANGED = 0;
 
       return WAKE_NOTIFICATION_STASH.is_empty() ? 0 : 1;
     }
