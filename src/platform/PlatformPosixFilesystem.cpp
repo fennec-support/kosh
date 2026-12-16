@@ -330,6 +330,8 @@ read_long_current_directory() throws -> Path
         break;
       }
     }
+
+    child = DirectoryReference{};
     child = DirectoryReference{::fcntl(::dirfd(entries), F_DUPFD_CLOEXEC, 0)};
     if (!child.is_valid()) return Path{};
     child_status = parent_status;
