@@ -203,13 +203,14 @@ EvalContext::hide_coprocess_descriptors() throws -> void
   LOG(Debug, "taking the coprocess descriptors away at subshell depth %zu",
       execution_store().subshell_depth());
 
-  let const coprocess = subshell_store().coprocess();
+  let const &coprocess   = subshell_store().coprocess();
+  const i32  shell_fds[] = {coprocess.read_fd, coprocess.write_fd};
 
-  for (let const shell_fd : {coprocess.read_fd, coprocess.write_fd}) {
+  for (let const shell_fd : shell_fds) {
     if (shell_fd >= 0) snapshot_subshell_descriptor(shell_fd);
   }
 
-  for (let const shell_fd : {coprocess.read_fd, coprocess.write_fd}) {
+  for (let const shell_fd : shell_fds) {
     if (shell_fd >= 0) unused(os::close_shell_fd(shell_fd));
   }
 
@@ -396,7 +397,6 @@ struct backtrace_entry
   isize          line_offset{0};
   bool          *was_printed{nullptr};
   SourceFrame   *frame{nullptr};
-  usize          call_index{0};
   usize          repeat_count{0};
   bool           is_definition{false};
   bool           is_repeat{false};
@@ -538,7 +538,6 @@ EvalContext::print_source_backtrace(
         entry.line_offset   = definition->signature_line_offset;
         entry.text          = &definition->signature_source;
         entry.was_printed   = &call_frame.was_definition_printed;
-        entry.call_index    = call_index;
         entry.is_definition = true;
         entries.push(entry);
       }
@@ -553,7 +552,6 @@ EvalContext::print_source_backtrace(
       let entry = backtrace_entry{};
 
       entry.location    = call_site;
-      entry.call_index  = call_index;
       entry.was_printed = &call_frame.was_printed;
       do_add_site(entry, resolved);
       continue;
@@ -1033,7 +1031,7 @@ EvalContext::restore_state(eval_state_snapshot snapshot) throws -> void
   dynamic_runtime_store().set_clock(snapshot.clock);
   job_table_store().restore_snapshot(steal(snapshot.jobs));
   expansion_store().set_getopts_cursor(snapshot.getopts);
-  subshell_store().coprocess() = snapshot.coprocess;
+  subshell_store().coprocess() = steal(snapshot.coprocess);
 
   if (trap_store().count() != 0 || snapshot.traps.traps.read().count() != 0) {
     trap_store().list([&](StringView condition, const TrapDefinition &trap) {
