@@ -839,7 +839,20 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
         did_stage_take_pipe = true;
       }
 
-      if (ec.out_fd != pipe->out || ec.should_duplicate_output_to_error) {
+      os::descriptor routed_output = KOSH_STDOUT;
+      os::descriptor routed_error  = KOSH_STDERR;
+
+      ec.apply_output_routing(
+          [&] {
+            if (ec.out_fd.has_value()) routed_output = *ec.out_fd;
+          },
+          [&] {
+            if (ec.err_fd.has_value()) routed_error = *ec.err_fd;
+          },
+          [&] { routed_error = routed_output; },
+          [&] { routed_output = routed_error; });
+
+      if (routed_output != pipe->out) {
         try {
           if (!bind_stage_stream(ec, 1, pipe->out, did_stage_take_pipe) &&
               !did_stage_take_pipe)
