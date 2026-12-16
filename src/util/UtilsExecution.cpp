@@ -638,8 +638,10 @@ bind_stage_stream(ExecContext   &ec,
     if (binding.target_fd == 1) is_stdout_routed = false;
     if (binding.target_fd == 2) is_stderr_routed = false;
 #if K_PLATFORM_IS K_POSIX
-    if (binding.file_fd == 1) is_stdout_routed = false;
-    if (binding.file_fd == 2) is_stderr_routed = false;
+    if (!ec.is_builtin()) {
+      if (binding.file_fd == 1) is_stdout_routed = false;
+      if (binding.file_fd == 2) is_stderr_routed = false;
+    }
 #endif
   }
 

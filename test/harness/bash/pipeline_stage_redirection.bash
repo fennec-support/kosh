@@ -52,6 +52,9 @@ command eval 'echo command-out >&6' 6>&1 >/dev/null | cat
 (exec 2>&-
  /bin/sh -c 'echo saved-with-closed-stderr >&6' 8<<<x 6>&1 2>&1 >/dev/null | cat
  echo "producer=${PIPESTATUS[0]}")
+(ulimit -S -n 10; exec 2>&-
+ eval 'echo builtin-saved-with-closed-stderr >&6' 8<<<x 6>&1 2>&1 >/dev/null | cat
+ echo "producer=${PIPESTATUS[0]}")
 /bin/sh -c 'echo external-err >&6' 6>&2 2>/dev/null 2>&1 | cat
 eval 'echo after-out >&6' >/dev/null 6>&1 | cat
 echo stage-input | eval 'read -r line <&6; echo "read=$line"' 6<&0 </dev/null
