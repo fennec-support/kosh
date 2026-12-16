@@ -268,25 +268,30 @@ Seq::execute(const ExecContext               &ec,
   let       layout    = seq_format_layout{String{allocator}, 0, 0};
 
   if (has_format) {
-    let const format_text = FLAG_SEQ_FORMAT.value();
-    let const error       = parse_seq_format(format_text, layout);
-    let const location    = FLAG_SEQ_FORMAT.value_location();
-    let const quoted      = "Format '" + String{allocator, format_text} + "'";
+    let const format_text     = FLAG_SEQ_FORMAT.value();
+    let const error           = parse_seq_format(format_text, layout);
+    let const location        = FLAG_SEQ_FORMAT.value_location();
+    let const do_quote_format = [&] {
+      return "Format '" + String{allocator, format_text} + "'";
+    };
 
     switch (error) {
     case seq_format_error::None: break;
     case seq_format_error::NoDirective:
-      KOSHKIT_REPORT_ERROR_AT(location, quoted + " has no % directive");
+      KOSHKIT_REPORT_ERROR_AT(location,
+                              do_quote_format() + " has no % directive");
       return 1;
     case seq_format_error::EndsInPercent:
-      KOSHKIT_REPORT_ERROR_AT(location, quoted + " ends in %");
+      KOSHKIT_REPORT_ERROR_AT(location, do_quote_format() + " ends in %");
       return 1;
     case seq_format_error::UnknownDirective:
-      KOSHKIT_REPORT_ERROR_AT(location, quoted + " has an unknown directive",
+      KOSHKIT_REPORT_ERROR_AT(location,
+                              do_quote_format() + " has an unknown directive",
                               "Use a %e, %f, %g, or %a conversion");
       return 1;
     case seq_format_error::TooManyDirectives:
-      KOSHKIT_REPORT_ERROR_AT(location, quoted + " has too many % directives");
+      KOSHKIT_REPORT_ERROR_AT(location,
+                              do_quote_format() + " has too many % directives");
       return 1;
     }
 
@@ -562,38 +567,38 @@ Seq::execute(const ExecContext               &ec,
 
   if (do_is_past_last(first.value)) return 0;
 
-  let       current_text  = String{allocator};
-  let       previous_text = String{allocator};
-  let const do_trim       = [&](const String &text) wontthrow -> StringView {
-    return text.view().substring_of_length(
-        layout.prefix_byte_count,
-        text.count() - layout.prefix_byte_count - layout.suffix_byte_count);
+  let       current_text = String{allocator};
+  let const do_trim      = [&](StringView text) wontthrow -> StringView {
+    return text.substring_of_length(layout.prefix_byte_count,
+                                         text.length - layout.prefix_byte_count -
+                                             layout.suffix_byte_count);
   };
 
   long double value = first.value;
 
   for (long double index = 1;; index++) {
-    let const previous_value = value;
+    let const previous_position = output.length();
 
     utils::append_formatted(output, format, value, heap_allocator());
     value = first.value + index * increment.value;
+
     if (do_is_past_last(value)) {
       /* a value past last that prints as last, unlike the previous value,
          is printed, so that rounding does not drop the final value. */
       current_text.clear();
       utils::append_formatted(current_text, format, value, allocator);
 
-      let const trimmed = String{allocator, do_trim(current_text)};
-      char     *end     = nullptr;
-      let const parsed  = strtold(trimmed.c_str(), &end);
+      let const current_value = do_trim(current_text.view());
+      let const trimmed       = String{allocator, current_value};
+      char     *end           = nullptr;
+      let const parsed        = strtold(trimmed.c_str(), &end);
 
       if (end == trimmed.c_str() || *end != '\0' || parsed != last.value) {
         break;
       }
 
-      previous_text.clear();
-      utils::append_formatted(previous_text, format, previous_value, allocator);
-      if (do_trim(previous_text) == do_trim(current_text)) break;
+      if (do_trim(output.view().substring(previous_position)) == current_value)
+        break;
 
       output += separator;
       output += current_text.view();
