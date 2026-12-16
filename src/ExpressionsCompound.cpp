@@ -733,10 +733,11 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
   };
   Maybe<SimpleCommand::prepared_arguments> prepared;
   let const *final_simple = m_commands.back()->as_simple_command();
+
   /* bash runs the last stage in the shell only without job control
      (Bash manual, shopt lastpipe). the Monitor test matches
      should_fork_final_builtin in UtilsExecution.cpp. */
-  let const do_run_last_stage_in_parent = [&] {
+  let const do_run_last_stage_in_parent = [&](bool should_expand) {
     if (is_async()) return false;
     if (cxt.runtime_state().is_bash_compatible()) {
       return cxt.is_shopt_enabled(shopt_option_id::Lastpipe) &&
@@ -764,14 +765,17 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
       }
     }
     if (name.is_empty()) {
-      if (!prepared.has_value()) {
-        let const mark = cxt.begin_confined_variable_writes();
-        defer { cxt.rollback_confined_variable_writes(mark); };
-        prepared = final_simple->expand_arguments(cxt);
-      }
+      if (!should_expand) return false;
+
+      cxt.source_store().set_current_location(final_simple->source_location());
+      let const mark = cxt.begin_confined_variable_writes();
+      defer { cxt.rollback_confined_variable_writes(mark); };
+      prepared = final_simple->expand_arguments(cxt);
+
       if (prepared->values.is_empty()) return false;
       name = prepared->values[0].view();
     }
+
     if (cxt.function_store().find_function(name).has_value()) return false;
     if (cxt.find_enabled_builtin(name).has_value()) return true;
     if (!cxt.is_koshkit_utility_reachable(name) ||
@@ -789,7 +793,8 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
   };
   let const is_monitored =
       !is_async() && utils::should_run_as_foreground_job(cxt);
-  let const is_foreground_job = is_monitored && !do_run_last_stage_in_parent();
+  let const is_foreground_job =
+      is_monitored && !do_run_last_stage_in_parent(true);
 
   defer {
     if (is_foreground_job && process_group_id != 0) {
@@ -827,10 +832,6 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
         cxt.job_table_store().set_stage_boundary_published(false);
       };
 
-      let const should_run_in_parent =
-          is_last &&
-          (is_monitored ? !is_foreground_job : do_run_last_stage_in_parent());
-
       let const stage_mode = simple != nullptr
                                  ? root_evaluation_mode::PreparedPipelineStage
                                  : root_evaluation_mode::Normal;
@@ -861,6 +862,29 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
 
       if (!is_first) stage_in = last_stdin;
 
+      bool should_run_in_parent = false;
+
+      if (is_last && !is_async()) {
+        if (is_monitored) {
+          should_run_in_parent = !is_foreground_job;
+        } else if (cxt.runtime_state().is_bash_compatible() ||
+                   simple == nullptr)
+        {
+          should_run_in_parent = do_run_last_stage_in_parent(false);
+        } else {
+          ASSERT(stage_in.has_value());
+          let const saved_stdin = os::save_and_replace_descriptor(0, *stage_in);
+          defer { os::restore_descriptor(saved_stdin); };
+
+          if (!saved_stdin.is_dup2_ok) {
+            throw ErrorWithLocation{stage->source_location(),
+                                    "Could not connect the pipeline input"};
+          }
+
+          should_run_in_parent = do_run_last_stage_in_parent(true);
+        }
+      }
+
       if (should_run_in_parent) {
         let saved_stdin = os::saved_descriptor{};
 
@@ -869,6 +893,7 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
           os::close_fd(*stage_in);
           last_stdin = KOSH_INVALID_FD;
           if (!saved_stdin.is_dup2_ok) {
+            os::restore_descriptor(saved_stdin);
             throw ErrorWithLocation{stage->source_location(),
                                     "Could not connect the pipeline input"};
           }
@@ -1059,6 +1084,19 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
     }
 
     SET_AND_RETURN_EXIT_STATUS(cxt, 0);
+  }
+
+  let &substitutions = cxt.expansion_store().pending_process_substitutions();
+
+  for (usize index = substitution_mark.pending; index < substitutions.count();
+       index++)
+  {
+    let &substitution = substitutions[index];
+
+    if (substitution.shell_fd == KOSH_INVALID_FD) continue;
+
+    os::close_fd(substitution.shell_fd);
+    substitution.shell_fd = KOSH_INVALID_FD;
   }
 
   i32 last_status       = 0;

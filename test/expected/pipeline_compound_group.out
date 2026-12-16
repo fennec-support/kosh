@@ -15,3 +15,5 @@ fr=1
 er=0
 tt=0
 neg=0
+<pipe-data>
+value=value-from-pipe stdin=original-input

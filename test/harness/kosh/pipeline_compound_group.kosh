@@ -1,5 +1,5 @@
 #!/bin/env kosh
-# shellcheck disable=negation-skips-errexit,pipeline-non-reader,pipeline-read-assignment
+# shellcheck disable=negation-skips-errexit,pipeline-non-reader,pipeline-read-assignment,SC2091
 echo 1 | cat | cat | cat;
 echo 2 | cat && echo 3 | cat;
 echo 4 | false || echo 4;
@@ -38,3 +38,15 @@ true | true
 echo "tt=$?"
 ! true | false
 echo "neg=$?"
+
+printer=printf
+{ printf 'pipe-data\n'; } | "$printer" '<%s>\n' "$(cat)"
+
+{
+  value=unset
+  { printf 'read\nvalue-from-pipe\n'; } | "$(read -r command_name; printf '%s' "$command_name")" -r value
+  read -r original_input
+  printf 'value=%s stdin=%s\n' "$value" "$original_input"
+} <<'INPUT'
+original-input
+INPUT
