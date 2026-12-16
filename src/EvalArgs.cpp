@@ -80,42 +80,33 @@ parse_sequence_integer(StringView text) wontthrow -> Maybe<sequence_integer>
 }
 
 fn
-split_sequence_parts(StringView content, Allocator alloc) throws
-    -> ArrayList<StringView>
-{
-  let   parts = ArrayList<StringView>{alloc};
-  usize start = 0;
-  usize i     = 0;
-
-  while (i + 1 < content.length) {
-    if (content[i] == '.' && content[i + 1] == '.') {
-      parts.push(content.substring_of_length(start, i - start));
-      i += 2;
-      start = i;
-      continue;
-    }
-
-    i++;
-  }
-
-  parts.push(content.substring(start));
-
-  return parts;
-}
-
-fn
 parse_brace_sequence(StringView content, Allocator alloc) throws
     -> Maybe<ArrayList<String>>
 {
-  let const parts = split_sequence_parts(content, alloc);
+  StringView parts[3]{};
+  usize      part_count = 0;
+  usize      part_start = 0;
+  usize      position   = 0;
 
-  if (parts.count() != 2 && parts.count() != 3) {
-    return None;
+  while (position + 1 < content.length) {
+    if (content[position] == '.' && content[position + 1] == '.') {
+      if (part_count == 2) return None;
+
+      parts[part_count++] =
+          content.substring_of_length(part_start, position - part_start);
+      position += 2;
+      part_start = position;
+    } else {
+      position++;
+    }
   }
+
+  if (part_count == 0) return None;
+  parts[part_count++] = content.substring(part_start);
 
   i64 step = 1;
 
-  if (parts.count() == 3) {
+  if (part_count == 3) {
     let const parsed_step = parse_sequence_integer(parts[2]);
 
     if (!parsed_step.has_value()) return None;
@@ -955,33 +946,33 @@ EvalContext::process_args(const ArrayList<const Token *> &args,
          and associative literal elements are already skipped. */
       let const do_expand_one_word =
           [&](const Word &expandable) throws -> void {
-        let const plain_kind         = expandable.plain_literal_kind();
-        let       did_take_fast_path = false;
+        let const plain_kind = expandable.plain_literal_kind();
 
         if (plain_kind == Word::PlainLiteral::PlainNoSplit) {
           expanded_args.push_managed(expandable.constant_value());
           do_record_location(location);
-          did_take_fast_path = true;
-        } else if (plain_kind == Word::PlainLiteral::PlainUnquotedOneSegment) {
-          let literal = String{expanded_args.allocator(),
-                               expandable.segments[0].text.view()};
 
-          let should_split = false;
+          return;
+        }
+        if (plain_kind == Word::PlainLiteral::PlainUnquotedOneSegment) {
+          let const literal      = expandable.segments[0].text.view();
+          let       should_split = false;
 
-          for (usize i = 0; i < literal.count(); i++)
+          for (usize i = 0; i < literal.length; i++)
             if (variable_store().is_field_separator(literal[i])) {
               should_split = true;
               break;
             }
 
           if (!should_split) {
-            expanded_args.push(steal(literal));
+            expanded_args.push_managed(literal);
             do_record_location(location);
-            did_take_fast_path = true;
+
+            return;
           }
         }
 
-        if (!did_take_fast_path && expandable.segments.count() == 1) {
+        if (expandable.segments.count() == 1) {
           const WordSegment &only = expandable.segments[0];
 
           if (only.kind == WordSegment::Kind::VariableReference &&
@@ -992,125 +983,119 @@ EvalContext::process_args(const ArrayList<const Token *> &args,
               do_record_location(location);
             }
 
-            did_take_fast_path = true;
+            return;
           }
         }
 
-        if (!did_take_fast_path) {
-          let is_single_field = !expandable.segments.is_empty();
+        let is_single_field = !expandable.segments.is_empty();
 
-          for (let const &segment : expandable.segments) {
-            if (!is_single_field) break;
+        for (let const &segment : expandable.segments) {
+          if (!is_single_field) break;
 
-            if (segment.is_tilde_candidate() && !segment.text.is_empty() &&
-                segment.text.first_character() == '~')
-            {
-              is_single_field = false;
+          if (segment.is_tilde_candidate() && !segment.text.is_empty() &&
+              segment.text.first_character() == '~')
+          {
+            is_single_field = false;
+            break;
+          }
+
+          switch (segment.kind) {
+          case WordSegment::Kind::LiteralText:
+          case WordSegment::Kind::DoubleQuotedText: break;
+
+          case WordSegment::Kind::ArithmeticExpansion:
+            if (!segment.is_in_double_quotes) is_single_field = false;
+            break;
+
+          case WordSegment::Kind::VariableReference: {
+            let const  spec                   = segment.text.view();
+            let        has_multi_field_marker = !segment.is_in_double_quotes;
+            let const *reference = segment.get_parameter_reference();
+
+            if (reference != nullptr) {
+              if (has_multi_field_marker ||
+                  reference->has_route(ParameterReference::ROUTE_FIELD_MARKER))
+              {
+                is_single_field = false;
+              }
+
               break;
             }
-
-            switch (segment.kind) {
-            case WordSegment::Kind::LiteralText:
-            case WordSegment::Kind::DoubleQuotedText: break;
-
-            case WordSegment::Kind::ArithmeticExpansion:
-              if (!segment.is_in_double_quotes) is_single_field = false;
-              break;
-
-            case WordSegment::Kind::VariableReference: {
-              let const  spec                   = segment.text.view();
-              let        has_multi_field_marker = !segment.is_in_double_quotes;
-              let const *reference = segment.get_parameter_reference();
-
-              if (reference != nullptr) {
-                if (has_multi_field_marker ||
-                    reference->has_route(
-                        ParameterReference::ROUTE_FIELD_MARKER))
-                {
-                  is_single_field = false;
-                }
-
-                break;
-              }
 
 #pragma clang loop unroll_count(4)
 
-              for (usize i = 0; !has_multi_field_marker && i < spec.length; i++)
-              {
-                let const byte = spec[i];
-                if (byte == '@' || byte == '*' || byte == '[') {
-                  has_multi_field_marker = true;
-                }
-              }
-
-              if (has_multi_field_marker) is_single_field = false;
-            } break;
-
-            default: is_single_field = false; break;
-            }
-          }
-
-          if (is_single_field) {
-            let value = String{expanded_args.allocator()};
-
-            for (let const &segment : expandable.segments) {
-              switch (segment.kind) {
-              case WordSegment::Kind::VariableReference: {
-                let const  spec      = segment.text.view();
-                let const *reference = segment.get_parameter_reference();
-                let const  is_plain_name =
-                    reference != nullptr
-                         ? reference->kind == ParameterReference::Form::Name
-                         : lexer::word_is_variable_name(spec);
-
-                if (is_plain_name)
-                  if (let const stored =
-                          variable_store().find_plain_scalar(spec);
-                      stored.has_value())
-                  {
-                    value += stored->view();
-                    break;
-                  }
-
-                let const source_location = segment.get_source_location(
-                    source_store().current_location().source_name_index);
-
-                value += apply_parameter_expansion(
-                    spec,
-                    source_location.has_value() ? &*source_location : nullptr,
-                    0, false, parameter_word_quoting::DoubleQuoted, reference);
-              } break;
-
-              case WordSegment::Kind::ArithmeticExpansion: {
-                value += evaluate_arithmetic_segment_text(segment).view();
-              } break;
-
-              default: value += segment.text.view(); break;
+            for (usize i = 0; !has_multi_field_marker && i < spec.length; i++) {
+              let const byte = spec[i];
+              if (byte == '@' || byte == '*' || byte == '[') {
+                has_multi_field_marker = true;
               }
             }
 
-            expanded_args.push(steal(value));
-            do_record_location(location);
-            did_take_fast_path = true;
+            if (has_multi_field_marker) is_single_field = false;
+          } break;
+
+          default: is_single_field = false; break;
           }
         }
 
-        if (!did_take_fast_path) {
-          for (GlobField &field : expand_word(expandable)) {
-            if (runtime_state().no_glob() ||
-                !first_active_glob(field.text.view(), field.glob_active,
-                                   get_extglob_mode())
-                     .has_value())
-            {
-              expanded_args.push_managed(field.text.view());
-              do_record_location(location);
-              continue;
-            }
+        if (is_single_field) {
+          let value = String{expanded_args.allocator()};
 
-            for (String &g : expand_path(steal(field), location)) {
-              expanded_args.push_managed(StringView{g.c_str(), g.count()});
-              do_record_location(location);
+          for (let const &segment : expandable.segments) {
+            switch (segment.kind) {
+            case WordSegment::Kind::VariableReference: {
+              let const  spec      = segment.text.view();
+              let const *reference = segment.get_parameter_reference();
+              let const  is_plain_name =
+                  reference != nullptr
+                       ? reference->kind == ParameterReference::Form::Name
+                       : lexer::word_is_variable_name(spec);
+
+              if (is_plain_name)
+                if (let const stored = variable_store().find_plain_scalar(spec);
+                    stored.has_value())
+                {
+                  value += stored->view();
+                  break;
+                }
+
+              let const source_location = segment.get_source_location(
+                  source_store().current_location().source_name_index);
+
+              value += apply_parameter_expansion(
+                  spec,
+                  source_location.has_value() ? &*source_location : nullptr, 0,
+                  false, parameter_word_quoting::DoubleQuoted, reference);
+            } break;
+
+            case WordSegment::Kind::ArithmeticExpansion: {
+              value += evaluate_arithmetic_segment_text(segment).view();
+            } break;
+
+            default: value += segment.text.view(); break;
             }
+          }
+
+          expanded_args.push(steal(value));
+          do_record_location(location);
+
+          return;
+        }
+
+        for (GlobField &field : expand_word(expandable)) {
+          if (runtime_state().no_glob() ||
+              !first_active_glob(field.text.view(), field.glob_active,
+                                 get_extglob_mode())
+                   .has_value())
+          {
+            expanded_args.push_managed(field.text.view());
+            do_record_location(location);
+            continue;
+          }
+
+          for (String &g : expand_path(steal(field), location)) {
+            expanded_args.push_managed(StringView{g.c_str(), g.count()});
+            do_record_location(location);
           }
         }
       };
