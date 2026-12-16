@@ -321,11 +321,21 @@ EvalContext::run_mimicked_script(ExecContext     &ec,
   for (usize i = 1; i < ec.args().count(); i++)
     params.push_managed(ec.args()[i].view());
 
-  let  saved_fds          = ArrayList<os::saved_descriptor>{heap_allocator()};
+  const os::saved_descriptor saved_fds[] = {
+      ec.in_fd.has_value()
+          ? os::save_and_replace_descriptor_out_of_reach(0, *ec.in_fd)
+          : os::save_descriptor_out_of_reach(0),
+      ec.out_fd.has_value()
+          ? os::save_and_replace_descriptor_out_of_reach(1, *ec.out_fd)
+          : os::save_descriptor_out_of_reach(1),
+      ec.err_fd.has_value()
+          ? os::save_and_replace_descriptor_out_of_reach(2, *ec.err_fd)
+          : os::save_descriptor_out_of_reach(2),
+  };
   bool should_restore_fds = true;
 
   let const do_restore_fds = [&]() {
-    for (usize i = saved_fds.count(); i > 0; i--)
+    for (usize i = sizeof(saved_fds) / sizeof(saved_fds[0]); i > 0; i--)
       os::restore_descriptor(saved_fds[i - 1]);
 
     should_restore_fds = false;
@@ -334,19 +344,6 @@ EvalContext::run_mimicked_script(ExecContext     &ec,
   defer {
     if (should_restore_fds) do_restore_fds();
   };
-
-  saved_fds.push(
-      ec.in_fd.has_value()
-          ? os::save_and_replace_descriptor_out_of_reach(0, *ec.in_fd)
-          : os::save_descriptor_out_of_reach(0));
-  saved_fds.push(
-      ec.out_fd.has_value()
-          ? os::save_and_replace_descriptor_out_of_reach(1, *ec.out_fd)
-          : os::save_descriptor_out_of_reach(1));
-  saved_fds.push(
-      ec.err_fd.has_value()
-          ? os::save_and_replace_descriptor_out_of_reach(2, *ec.err_fd)
-          : os::save_descriptor_out_of_reach(2));
 
   let const do_render_error = [&](const std::exception_ptr &error) {
     try {
@@ -834,7 +831,7 @@ EvalContext::resolve_source_path(
     StringView path, source_tilde_expansion tilde_expansion) throws
     -> Maybe<Path>
 {
-  let expanded_path = String{heap_allocator(), path};
+  let expanded_path = String{heap_allocator()};
 
   /* e.g. path = "~/lib/a.sh" and HOME = "/home/sd"
      -> slash = 1, prefix = "", resolve_tilde_prefix() returns "/home/sd",
@@ -860,24 +857,24 @@ EvalContext::resolve_source_path(
     }
   }
 
-  let source_path = Path{path};
+  if (os::has_directory_separator(path) ||
+      !runtime_state().is_shopt_enabled(shopt_option_id::Sourcepath))
+  {
+    return Path{path};
+  }
 
-  if (os::has_directory_separator(path)) return source_path;
-  if (!runtime_state().is_shopt_enabled(shopt_option_id::Sourcepath))
-    return source_path;
-
-  let const path_matches =
+  let path_matches =
       program_resolver().search(path, ProgramResolver::SearchMode::First,
                                 ProgramResolver::Requirement::Regular,
                                 ProgramResolver::CachePolicy::Bypass);
 
-  if (!path_matches.is_empty()) return path_matches[0].clone();
+  if (!path_matches.is_empty()) return steal(path_matches[0]);
   if (runtime_state().is_posix_mode()) return None;
 
   /* at this point: path has no directory separator, sourcepath is enabled,
      posix mode is off, and the PATH search found no regular file for path. */
 
-  return source_path;
+  return Path{path};
 }
 
 fn
