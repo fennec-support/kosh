@@ -1607,16 +1607,7 @@ ArithmeticValue::integer_part(const ArithmeticValue &value,
                               BumpArena             &arena) throws
     -> ArithmeticValue
 {
-  let const decimal_count = value.get_decimal_scale();
-
-  if (decimal_count == 0) return value;
-
-  let magnitude = value.copy_magnitude(bump_allocator(arena));
-
-  divide_power_of_ten(magnitude, decimal_count);
-
-  return from_magnitude(magnitude.begin(), magnitude.count(),
-                        value.is_negative(), 0, arena);
+  return rescale(value, 0, arena);
 }
 
 fn
