@@ -122,34 +122,31 @@ append_padded(String               &output,
               const directive_spec &spec,
               stat_value_kind       value_kind) throws -> void
 {
-  let const  is_numeric = value_kind == stat_value_kind::Numeric;
-  StringView body       = text;
-  String     padded_body{output.allocator()};
+  let const  is_numeric           = value_kind == stat_value_kind::Numeric;
+  StringView body                 = text;
+  usize      precision_pad_length = 0;
 
   if (spec.has_precision && !is_numeric && body.length > spec.precision) {
     body = body.substring_of_length(0, spec.precision);
   }
 
   if (spec.has_precision && is_numeric && body.length < spec.precision) {
-    padded_body.append_repeated('0', spec.precision - body.length);
-    padded_body += body;
-    body = padded_body.view();
+    precision_pad_length = spec.precision - body.length;
   }
 
+  let const padded_body_length = body.length + precision_pad_length;
   let const pad_length =
-      body.length < spec.width ? spec.width - body.length : 0;
+      padded_body_length < spec.width ? spec.width - padded_body_length : 0;
 
-  if (spec.is_left_aligned) {
-    output += body;
-    output.append_repeated(' ', pad_length);
-
-    return;
+  if (!spec.is_left_aligned) {
+    let const pad_byte = spec.is_zero_padded && is_numeric ? '0' : ' ';
+    output.append_repeated(pad_byte, pad_length);
   }
 
-  let const pad_byte = spec.is_zero_padded && is_numeric ? '0' : ' ';
-
-  output.append_repeated(pad_byte, pad_length);
+  output.append_repeated('0', precision_pad_length);
   output += body;
+
+  if (spec.is_left_aligned) output.append_repeated(' ', pad_length);
 }
 
 fn
