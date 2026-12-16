@@ -21,6 +21,7 @@
 
 #if K_PLATFORM_IS K_LINUX
 #include <linux/capability.h>
+#include <linux/random.h>
 #include <sys/auxv.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
@@ -235,6 +236,14 @@ get_system_random_u32() throws -> u32
 #if K_PLATFORM_IS(K_APPLE | K_FREEBSD | K_OPENBSD | K_NETBSD)
   arc4random_buf(&value, sizeof(value));
 #else
+#if K_PLATFORM_IS K_LINUX && defined(SYS_getrandom)
+  let const random_byte_count = retry_interrupted([&] {
+    return syscall(SYS_getrandom, &value, sizeof(value), GRND_NONBLOCK);
+  });
+
+  if (random_byte_count == sizeof(value)) return value;
+#endif
+
   let const descriptor = retry_interrupted(
       [] { return ::open("/dev/urandom", O_RDONLY | O_CLOEXEC); });
   if (descriptor == KOSH_INVALID_FD) {
