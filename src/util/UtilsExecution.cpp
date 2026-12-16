@@ -637,6 +637,10 @@ bind_stage_stream(ExecContext   &ec,
     }
     if (binding.target_fd == 1) is_stdout_routed = false;
     if (binding.target_fd == 2) is_stderr_routed = false;
+#if K_PLATFORM_IS K_POSIX
+    if (binding.file_fd == 1) is_stdout_routed = false;
+    if (binding.file_fd == 2) is_stderr_routed = false;
+#endif
   }
 
   if (!has_taker) return false;
@@ -873,10 +877,13 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
       }
 
       if (routed_output != pipe->out || is_output_closed) {
+        let const is_stderr_routed =
+            K_PLATFORM_IS K_POSIX && routed_error == pipe->out;
+
         try {
           if (!bind_stage_stream(ec, 1, pipe->out, did_stage_take_pipe,
                                  routed_output == pipe->out,
-                                 routed_error == pipe->out) &&
+                                 is_stderr_routed) &&
               !did_stage_take_pipe)
           {
             os::close_fd(pipe->out);
