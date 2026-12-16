@@ -655,6 +655,28 @@ bind_stage_stream(ExecContext   &ec,
 
         if (is_stage_fd_borrowed) {
           fd = os::duplicate_descriptor(stage_fd);
+#if K_PLATFORM_IS K_POSIX
+          if (fd != KOSH_INVALID_FD) {
+            i32  highest_target_fd    = fd - 1;
+            bool has_target_collision = false;
+
+            for (let const &other : ec.nonstandard_fds) {
+              if (other.target_fd > highest_target_fd)
+                highest_target_fd = other.target_fd;
+              if (other.target_fd == fd) has_target_collision = true;
+            }
+
+            if (has_target_collision) {
+              let const relocated_fd =
+                  highest_target_fd < INT32_MAX
+                      ? os::move_descriptor_to_free_shell_fd(
+                            fd, highest_target_fd + 1)
+                      : KOSH_INVALID_FD;
+              if (relocated_fd == KOSH_INVALID_FD) os::close_fd(fd);
+              fd = relocated_fd;
+            }
+          }
+#endif
           if (fd == KOSH_INVALID_FD) {
             throw ErrorWithLocation{ec.source_location(),
                                     "Could not duplicate the pipeline output"};
@@ -814,22 +836,19 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
       }
 
       if (!ec.out_fd && !has_leading_output_dup && !did_stage_take_pipe) {
-        ec.out_fd           = pipe->out;
-        did_stage_take_pipe = true;
-      }
-
-      let const did_binding_take_pipe = [&] {
+        ec.out_fd = pipe->out;
+      } else {
         try {
-          return bind_stage_stream(ec, 1, pipe->out, did_stage_take_pipe);
+          if (!bind_stage_stream(ec, 1, pipe->out, did_stage_take_pipe) &&
+              !did_stage_take_pipe)
+          {
+            os::close_fd(pipe->out);
+          }
         } catch (...) {
           os::close_fd(pipe->in);
           if (!did_stage_take_pipe) os::close_fd(pipe->out);
           throw;
         }
-      }();
-
-      if (!did_stage_take_pipe && !did_binding_take_pipe) {
-        os::close_fd(pipe->out);
       }
     } else {
       bind_stage_stream(ec, 1, KOSH_INVALID_FD);
