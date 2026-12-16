@@ -728,8 +728,13 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
   let            bootstrap              = os::SubshellBootstrap{};
   let const      child_evaluator   = cxt.make_child_evaluator_state(bootstrap);
   let const      substitution_mark = cxt.mark_process_substitutions();
+  Maybe<i32>     stop_status;
   defer {
-    if (!is_async()) cxt.cleanup_process_substitutions(substitution_mark);
+    if (stop_status.has_value()) {
+      cxt.hold_process_substitutions(substitution_mark);
+    } else if (!is_async()) {
+      cxt.cleanup_process_substitutions(substitution_mark);
+    }
   };
   Maybe<SimpleCommand::prepared_arguments> prepared;
   let const *final_simple = m_commands.back()->as_simple_command();
@@ -1126,7 +1131,7 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
     for (usize index = 0; index < children.count(); index++)
       child_status.push(0);
 
-    utils::wait_for_pipeline_children(
+    stop_status = utils::wait_for_pipeline_children(
         cxt, children, child_status, nullptr, process_group_id,
         is_foreground_job,
         is_foreground_job
@@ -1145,8 +1150,8 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
 
   cxt.publish_pipe_statuses(steal(pipe_status));
 
-  let const ret =
-      cxt.runtime_state().pipefail() ? rightmost_failure : last_status;
+  let const ret = stop_status.value_or(
+      cxt.runtime_state().pipefail() ? rightmost_failure : last_status);
 
   LOG(Debug, "the pipeline stages were reaped, %s status is %d",
       cxt.runtime_state().pipefail() ? "the pipefail" : "the last stage's",
@@ -1231,9 +1236,10 @@ Pipeline::evaluate_impl(EvalContext &cxt, root_evaluation_mode) const throws -> 
   /* at this point: every stage is a SimpleCommand. */
 
   let const substitution_mark = cxt.mark_process_substitutions();
+  bool      was_stopped       = false;
 
   defer {
-    if (is_async()) {
+    if (is_async() || was_stopped) {
       cxt.hold_process_substitutions(substitution_mark);
     } else {
       cxt.cleanup_process_substitutions(substitution_mark);
@@ -1405,7 +1411,8 @@ Pipeline::evaluate_impl(EvalContext &cxt, root_evaluation_mode) const throws -> 
 
   let const ret = utils::execute_contexts_with_pipes(
       steal(ecs), cxt,
-      is_async() ? execution_mode::Background : execution_mode::Foreground);
+      is_async() ? execution_mode::Background : execution_mode::Foreground,
+      &was_stopped);
 
   SET_AND_RETURN_EXIT_STATUS(cxt, ret);
 }

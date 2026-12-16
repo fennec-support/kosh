@@ -41,7 +41,7 @@ send_input()
     wait_for_transcript 'HANDOFF_STEP_1' || return 1
     printf 'stty tostop; echo HANDOFF_STEP_2\n'
     wait_for_transcript 'HANDOFF_STEP_2' || return 1
-    printf "yes | /bin/bash '%s' 'argument with spaces'\n" "$probe"
+    printf "yes | /bin/bash '%s' 'argument with spaces' 3< <(yes)\n" "$probe"
     wait_for_transcript 'Stopped' || return 1
     printf 'fg\n'
     wait_for_transcript 'FG_READY' || return 1

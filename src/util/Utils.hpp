@@ -248,7 +248,8 @@ execute_context(
 fn
 execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
                             EvalContext             &cxt,
-                            execution_mode           mode) throws -> i32;
+                            execution_mode           mode,
+                            bool *was_stopped = nullptr) throws -> i32;
 
 /* reports whether a foreground pipeline or subshell forms a job of its own. */
 pure fn
@@ -277,7 +278,7 @@ wait_for_pipeline_children(EvalContext            &cxt,
                            const ArrayList<usize> *child_stage,
                            i64                     process_group_id,
                            bool                    is_foreground_job,
-                           StringView              command) throws -> void;
+                           StringView              command) throws -> Maybe<i32>;
 
 /* prints "[id] pid" to standard error when the shell is interactive. */
 fn

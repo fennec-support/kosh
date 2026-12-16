@@ -463,7 +463,7 @@ wait_for_pipeline_children(EvalContext            &cxt,
                            const ArrayList<usize> *child_stage,
                            i64                     process_group_id,
                            bool                    is_foreground_job,
-                           StringView              command) throws -> void
+                           StringView              command) throws -> Maybe<i32>
 {
   let const do_stage_index = [&](usize index) {
     return child_stage != nullptr ? (*child_stage)[index] : index;
@@ -494,7 +494,7 @@ wait_for_pipeline_children(EvalContext            &cxt,
             stage_status[do_stage_index(index)] = status;
         }
 
-        return;
+        return None;
       }
 
       if (!was_stopped) {
@@ -533,10 +533,10 @@ wait_for_pipeline_children(EvalContext            &cxt,
           stage_status[do_stage_index(index)] = status;
       }
 
-      return;
+      return status;
     }
 
-    return;
+    return None;
   }
 #else
   unused(cxt);
@@ -550,6 +550,8 @@ wait_for_pipeline_children(EvalContext            &cxt,
         os::wait_and_monitor_process(children[index]);
     children[index] = KOSH_INVALID_PROCESS;
   }
+
+  return None;
 }
 
 fn
@@ -708,8 +710,11 @@ bind_stage_stream(ExecContext   &ec,
 fn
 execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
                             EvalContext             &cxt,
-                            execution_mode           mode) throws -> i32
+                            execution_mode           mode,
+                            bool                    *was_stopped) throws -> i32
 {
+  if (was_stopped != nullptr) *was_stopped = false;
+
   let const is_async = mode == execution_mode::Background;
   ASSERT(!ecs.is_empty());
 
@@ -1179,11 +1184,12 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
     return 0;
   }
 
-  wait_for_pipeline_children(cxt, children, stage_status, &child_stage,
-                             process_group_id, is_foreground_job,
-                             job_command.view());
+  let const stop_status = wait_for_pipeline_children(
+      cxt, children, stage_status, &child_stage, process_group_id,
+      is_foreground_job, job_command.view());
 
   should_reap_children_on_unwind = false;
+  if (was_stopped != nullptr) *was_stopped = stop_status.has_value();
 
   let pipe_status = ArrayList<String>{heap_allocator()};
 
@@ -1193,6 +1199,8 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
     pipe_status.push(String::from(stage_status[i], heap_allocator()));
 
   cxt.publish_pipe_statuses(steal(pipe_status));
+
+  if (stop_status.has_value()) return *stop_status;
 
   if (cxt.runtime_state().pipefail()) {
     for (usize i = stage_count; i > 0; i--)
