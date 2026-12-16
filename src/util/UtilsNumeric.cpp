@@ -738,7 +738,6 @@ parse_magnitude_in_base(StringView text, int_base base) throws
   }
 
   u64   magnitude      = 0;
-  bool  has_digits     = false;
   bool  has_overflowed = false;
   usize digit_count    = 0;
 
@@ -746,7 +745,6 @@ parse_magnitude_in_base(StringView text, int_base base) throws
     let const digit = digit_value_in_base(text.data[offset], radix);
 
     if (digit < 0) break;
-    has_digits = true;
     digit_count++;
     if (base == int_base::decimal && digit_count <= 19) {
       magnitude = magnitude * radix + static_cast<u64>(digit);
@@ -760,7 +758,7 @@ parse_magnitude_in_base(StringView text, int_base base) throws
   }
 
   skip_ascii_whitespace(text, offset);
-  if (!has_digits || offset != text.length) {
+  if (digit_count == 0 || offset != text.length) {
     return Error{"'" + text + "' is not a valid integer"};
   }
 
