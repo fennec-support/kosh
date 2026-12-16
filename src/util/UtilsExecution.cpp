@@ -619,7 +619,8 @@ static fn
 bind_stage_stream(ExecContext   &ec,
                   i32            shell_fd,
                   os::descriptor stage_fd,
-                  bool           is_stage_fd_borrowed = false) throws -> bool
+                  bool           is_stage_fd_borrowed     = false,
+                  bool           is_stdout_already_routed = false) throws -> bool
 {
   let const do_takes_stream =
       [&](const nonstandard_descriptor &binding) wontthrow -> bool {
@@ -647,6 +648,8 @@ bind_stage_stream(ExecContext   &ec,
 
       if (holder_fd >= 0) {
         binding.dup_from_fd = holder_fd;
+      } else if (is_stdout_already_routed) {
+        holder_fd = binding.target_fd;
       } else {
         let fd = stage_fd;
 
@@ -867,7 +870,8 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
 
       if (routed_output != pipe->out || is_output_closed) {
         try {
-          if (!bind_stage_stream(ec, 1, pipe->out, did_stage_take_pipe) &&
+          if (!bind_stage_stream(ec, 1, pipe->out, did_stage_take_pipe,
+                                 routed_output == pipe->out) &&
               !did_stage_take_pipe)
           {
             os::close_fd(pipe->out);
