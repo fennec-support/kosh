@@ -1711,6 +1711,19 @@ decode_monitored_process_status(
                                 ? String{heap_allocator(), sig_str}
                                 : String{heap_allocator(), "Unknown"};
 
+    sigset_t blocked_signals;
+    sigset_t previous_mask;
+
+    sigemptyset(&blocked_signals);
+    sigaddset(&blocked_signals, SIGTTOU);
+    let const did_block_output_stop =
+        sigprocmask(SIG_BLOCK, &blocked_signals, &previous_mask) == 0;
+
+    defer {
+      if (did_block_output_stop)
+        unused(sigprocmask(SIG_SETMASK, &previous_mask, nullptr));
+    };
+
     /* the newline after ^C goes to a terminal, never into a pipe or a
        command substitution. */
     if (sig == SIGINT) {
