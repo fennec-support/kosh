@@ -368,14 +368,13 @@ Timeout::execute(const ExecContext               &ec,
     if (has_controlling_terminal) os::reclaim_controlling_terminal();
   };
 
-  os::process child = os::execute_program(
-      command, os::program_execution_options{
-                   .source        = source_view,
-                   .fallback      = os::script_fallback_policy::Allow,
-                   .handoff       = has_controlling_terminal
-                                        ? os::terminal_handoff::BeforeStart
-                                        : os::terminal_handoff::Keep,
-                   .process_group = os::process_group_mode::New});
+  let launch_options = os::program_execution_options{
+      .source   = source_view,
+      .fallback = os::script_fallback_policy::Allow,
+      .handoff  = has_controlling_terminal ? os::terminal_handoff::BeforeStart
+                                           : os::terminal_handoff::Keep,
+      .process_group = os::process_group_mode::New};
+  os::process child = os::execute_program(command, launch_options);
 
   if (child == KOSH_INVALID_PROCESS) {
     let const shell_path = os::current_executable_path();
@@ -405,14 +404,8 @@ Timeout::execute(const ExecContext               &ec,
         ResolvedCommand::from_program(Path{shell_path->view()}),
         steal(fallback_args), steal(fallback_locations));
 
-    child = os::execute_program(
-        fallback, os::program_execution_options{
-                      .source        = source_view,
-                      .fallback      = os::script_fallback_policy::Reject,
-                      .handoff       = has_controlling_terminal
-                                           ? os::terminal_handoff::BeforeStart
-                                           : os::terminal_handoff::Keep,
-                      .process_group = os::process_group_mode::New});
+    launch_options.fallback = os::script_fallback_policy::Reject;
+    child                   = os::execute_program(fallback, launch_options);
   }
 
   os::process process_group = KOSH_INVALID_PROCESS;
