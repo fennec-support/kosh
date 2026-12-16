@@ -3310,7 +3310,7 @@ run_tracer(const char *const *raw_argv,
       if (!was_new_task && !is_early_task) {
         injected = static_cast<uintptr_t>(signal_number);
       }
-    } else if (signal_number != SIGTRAP) {
+    } else {
       injected = static_cast<uintptr_t>(signal_number);
     }
 
