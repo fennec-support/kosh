@@ -211,11 +211,17 @@ render_ps_columns(const ArrayList<os::process_entry>      &processes,
                          : colors::ColorStyle{});
   }
 
+  let texts = ArrayList<String>{allocator};
+  let cells = ArrayList<report_table_cell_view>{allocator};
+
+  texts.reserve(columns.count());
+  cells.reserve(columns.count());
+
   for (let const &process : processes) {
     if (!selection.has_process(process)) continue;
 
-    let texts = ArrayList<String>{allocator};
-    let cells = ArrayList<report_table_cell_view>{allocator};
+    cells.clear();
+    texts.clear();
 
     for (let const *spec : columns) {
       texts.push(
@@ -320,9 +326,22 @@ Ps::execute(const ExecContext               &ec,
     }
   }
 
-  let const processes = os::enumerate_processes(
-      columns.is_empty() ? os::process_detail::Basic
-                         : os::process_detail::ResourceStats);
+  let detail = os::process_detail::Basic;
+
+  for (let const *spec : columns) {
+    switch (spec->column) {
+    case ps_column::VirtualSize:
+    case ps_column::ResidentSize:
+    case ps_column::Arguments:
+      detail = os::process_detail::ResourceStats;
+      break;
+    default: continue;
+    }
+
+    break;
+  }
+
+  let const processes = os::enumerate_processes(detail);
 
   let       output             = String{allocator};
   usize     selected_row_count = 0;
