@@ -852,7 +852,20 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
           [&] { routed_error = routed_output; },
           [&] { routed_output = routed_error; });
 
-      if (routed_output != pipe->out) {
+      bool is_output_closed = false;
+
+      if (routed_output == pipe->out) {
+        for (let const &binding : ec.nonstandard_fds) {
+          if (binding.target_fd == 1 && binding.dup_from_fd < 0 &&
+              binding.file_fd == KOSH_INVALID_FD)
+          {
+            is_output_closed = true;
+            break;
+          }
+        }
+      }
+
+      if (routed_output != pipe->out || is_output_closed) {
         try {
           if (!bind_stage_stream(ec, 1, pipe->out, did_stage_take_pipe) &&
               !did_stage_take_pipe)
