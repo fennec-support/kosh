@@ -63,23 +63,19 @@ make_one(const ExecContext        &ec,
   let const should_ignore_existing =
       existing_policy == existing_directory_policy::Accept;
 
-  if (os::make_directory(path, mode)) {
-    if (should_set_exact_mode && !os::set_file_mode(path, mode)) {
-      return false;
-    }
-
-    if (FLAG_MKDIR_VERBOSE.is_enabled()) {
-      ec.print_to_stdout(String{cxt.scratch_allocator(), path} + "\n");
-    }
-
-    return true;
+  if (!os::make_directory(path, mode)) {
+    return should_ignore_existing && Path{path}.is_directory();
   }
 
-  if (should_ignore_existing && Path{path}.is_directory()) {
-    return true;
+  if (should_set_exact_mode && !os::set_file_mode(path, mode)) {
+    return false;
   }
 
-  return false;
+  if (FLAG_MKDIR_VERBOSE.is_enabled()) {
+    ec.print_to_stdout(String{cxt.scratch_allocator(), path} + "\n");
+  }
+
+  return true;
 }
 
 fn
@@ -93,13 +89,18 @@ Mkdir::execute(const ExecContext               &ec,
   if (operands.is_empty()) return report_usage_error(ec, cxt, args[0].view());
 
   let const should_make_parents = FLAG_MKDIR_PARENTS.is_enabled();
+  let const has_named_mode      = FLAG_MKDIR_MODE.is_set();
+  u32       creation_mask       = 0;
+  u32       named_mode          = 0777;
 
-  u32 named_mode = 0777;
+  if (should_make_parents || has_named_mode) {
+    creation_mask = os::get_file_creation_mask();
+  }
 
-  if (FLAG_MKDIR_MODE.is_set()) {
-    let const parsed = utils::parse_file_mode(FLAG_MKDIR_MODE.value(), 0777,
-                                              os::get_file_creation_mask(),
-                                              utils::file_kind_mode::Directory);
+  if (has_named_mode) {
+    let const parsed =
+        utils::parse_file_mode(FLAG_MKDIR_MODE.value(), 0777, creation_mask,
+                               utils::file_kind_mode::Directory);
 
     if (!parsed.has_value()) {
       throw ErrorWithLocationAndDetails{
@@ -120,7 +121,7 @@ Mkdir::execute(const ExecContext               &ec,
      component can be created inside them under a restrictive umask. */
   constexpr u32 owner_write_and_search_bits = 0300;
   let const     intermediate_mode =
-      (0777u & ~os::get_file_creation_mask()) | owner_write_and_search_bits;
+      (0777u & ~creation_mask) | owner_write_and_search_bits;
 
   i32 status = 0;
 
@@ -153,8 +154,7 @@ Mkdir::execute(const ExecContext               &ec,
 
         let const is_named_directory = i == end;
         let const mode = is_named_directory ? named_mode : intermediate_mode;
-        let const should_set_exact_mode =
-            !is_named_directory || FLAG_MKDIR_MODE.is_set();
+        let const should_set_exact_mode = !is_named_directory || has_named_mode;
 
         if (!make_one(ec, cxt, prefix, mode,
                       should_set_exact_mode ? mode_application::Exact
@@ -167,9 +167,8 @@ Mkdir::execute(const ExecContext               &ec,
         }
       }
     } else if (!make_one(ec, cxt, operand.view(), named_mode,
-                         FLAG_MKDIR_MODE.is_set()
-                             ? mode_application::Exact
-                             : mode_application::RespectUmask,
+                         has_named_mode ? mode_application::Exact
+                                        : mode_application::RespectUmask,
                          existing_directory_policy::Reject))
     {
       KOSHKIT_REPORT_PATH_ERROR("create directory", operand);
