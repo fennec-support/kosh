@@ -117,11 +117,9 @@ if [ "$(uname -s)" = Linux ] && [ "$ptrace_scope" != 3 ]; then
         { echo "missing syscall count: $extended_output"; exit 1; }
     printf '%s\n' "$extended_output" | grep -q '^  average active tasks (traced)  ' ||
         { echo "missing active task average: $extended_output"; exit 1; }
-    trap_script="$d/bench-trap"
-    printf '%s\n' '#!/bin/sh' 'trap "echo trap-delivered" TRAP' 'kill -s TRAP $$' > "$trap_script"
-    chmod +x "$trap_script" || exit 1
-    trap_output=$("$BIN" -c \
-        "bench --runs 1 --extended --no-shell --show-output '$trap_script'" 2>&1) ||
+    printf '%s\n' 'trap "echo trap-delivered" TRAP' 'kill -s TRAP $$' > "$d/bench-trap"
+    trap_output=$(cd "$d" && "$BIN" -c \
+        'bench --runs 1 --extended --no-shell --show-output "/bin/sh ./bench-trap"' 2>&1) ||
         { printf '%s\n' "$trap_output"; exit 1; }
     trap_count=$(printf '%s\n' "$trap_output" | grep -c '^trap-delivered$')
     test "$trap_count" -eq 2 ||
