@@ -96,16 +96,12 @@ Tabs::execute(const ExecContext               &ec,
         return 1;
       }
 
-      let stop = parsed.value();
+      let       stop            = parsed.value();
+      let const is_out_of_range = is_relative
+                                      ? stop > 160 - previous_stop
+                                      : stop <= previous_stop || stop > 160;
 
-      if (is_relative) {
-        if (stop > 160 - previous_stop)
-          stop = 161;
-        else
-          stop += previous_stop;
-      }
-
-      if (stop <= previous_stop || stop > 160) {
+      if (is_out_of_range) {
         KOSHKIT_REPORT_ERROR_AT(
             operand_locations[0],
             "Tab stops do not increase within column 160 in '" + operands[0] +
@@ -115,6 +111,8 @@ Tabs::execute(const ExecContext               &ec,
 
         return 1;
       }
+
+      if (is_relative) stop += previous_stop;
 
       stops.push(stop);
       previous_stop = stop;
