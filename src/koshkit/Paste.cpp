@@ -163,10 +163,13 @@ Paste::execute(const ExecContext               &ec,
       status = 1;
     }
 
-    let const exhausted_reader = reader;
-
-    for (let &column : columns)
-      if (column == exhausted_reader) column = nullptr;
+    if (reader == stdin_reader) {
+      for (let &column : columns) {
+        if (column == stdin_reader) column = nullptr;
+      }
+    } else {
+      reader = nullptr;
+    }
 
     return None;
   };
