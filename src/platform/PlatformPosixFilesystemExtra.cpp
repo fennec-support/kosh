@@ -423,7 +423,6 @@ linux_filesystem_type_name(u64 type_id) wontthrow -> StringView
   case 0x0000adf5u: return "adfs";
   case 0x00001cd1u: return "devpts";
   case 0x00001373u: return "devfs";
-  case 0x00002011u: return "bpf";
   case 0x00004d44u: return "msdos";
   case 0x00006969u: return "nfs";
   case 0x00009fa0u: return "proc";
@@ -450,6 +449,7 @@ linux_filesystem_type_name(u64 type_id) wontthrow -> StringView
   case 0x73717368u: return "squashfs";
   case 0x794c7630u: return "overlayfs";
   case 0x9123683eu: return "btrfs";
+  case 0xcafe4a11u: return "bpf";
   case 0xf2f52010u: return "f2fs";
   case 0xf995e849u: return "hpfs";
   default:          break;
@@ -539,7 +539,9 @@ describe_mount_flags(u64 flags) throws -> String
 #ifdef MNT_NODEV
       {MNT_NODEV,       "nodev"      },
 #endif
+#ifdef MNT_UNION
       {MNT_UNION,       "union"      },
+#endif
       {MNT_ASYNC,       "async"      },
       {MNT_NOATIME,     "noatime"    },
       {MNT_LOCAL,       "local"      },
@@ -752,8 +754,12 @@ append_mounted_filesystems(ArrayList<mounted_filesystem> &result) throws
   usize     position = 0;
 
   while (position < text.length) {
-    let const line = text.next_line(position);
+    let const line = text.next_line(position).trim_leading_blanks();
     usize     at   = 0;
+
+    if (line.is_empty() || line[0] == '#') {
+      continue;
+    }
 
     /* fields are separated by blanks, and a blank, tab, newline, or
        backslash inside one is written as a three-digit octal escape. */
@@ -788,7 +794,7 @@ append_mounted_filesystems(ArrayList<mounted_filesystem> &result) throws
     let type        = do_next_field();
     let options     = do_next_field();
 
-    if (source_text.is_empty() || source_text[0] == '#' || type.is_empty()) {
+    if (source_text.is_empty() || type.is_empty()) {
       continue;
     }
 
