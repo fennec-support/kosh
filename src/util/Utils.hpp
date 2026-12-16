@@ -285,9 +285,8 @@ announce_background_job(EvalContext &cxt, i32 id, i64 process_id) throws
     -> void;
 
 fn
-terminate_and_reap_processes(const ArrayList<os::process> &processes,
-                             usize first_process_position = 0)
-    wontthrow -> void;
+terminate_and_reap_processes(const ArrayList<os::process> &processes) wontthrow
+    -> void;
 
 pure fn
 strip_sig_prefix(StringView name) wontthrow -> StringView;

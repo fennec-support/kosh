@@ -564,23 +564,18 @@ announce_background_job(EvalContext &cxt, i32 id, i64 process_id) throws
 }
 
 fn
-terminate_and_reap_processes(const ArrayList<os::process> &processes,
-                             usize first_process_position) wontthrow -> void
+terminate_and_reap_processes(const ArrayList<os::process> &processes) wontthrow
+    -> void
 {
-  for (usize position = first_process_position; position < processes.count();
-       position++)
-  {
-    if (processes[position] != KOSH_INVALID_PROCESS)
-      unused(os::signal_process(processes[position], 9));
+  for (let const process : processes) {
+    if (process != KOSH_INVALID_PROCESS) unused(os::signal_process(process, 9));
   }
 
-  for (usize position = first_process_position; position < processes.count();
-       position++)
-  {
-    if (processes[position] == KOSH_INVALID_PROCESS) continue;
+  for (let const process : processes) {
+    if (process == KOSH_INVALID_PROCESS) continue;
 
     try {
-      os::reap_process_quietly(processes[position]);
+      os::reap_process_quietly(process);
     } catch (...) {}
   }
 }
