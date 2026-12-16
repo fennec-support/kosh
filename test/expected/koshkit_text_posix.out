@@ -599,6 +599,7 @@ a b c d e
 status=1
 status=1
 status=1
+missing-width=1
 abc [abc]
 ^abc [abc]
 ^abc -

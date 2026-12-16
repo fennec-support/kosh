@@ -261,6 +261,7 @@ koshkit expand -t 2,/0 tabbed
 koshkit unexpand -t /4,8 tabrun 2>/dev/null; echo "status=$?"
 koshkit unexpand -t 2,/4,+3 tabrun 2>/dev/null; echo "status=$?"
 koshkit expand -t 8/4 tabbed 2>/dev/null; echo "status=$?"
+koshkit expand -t 4,/ tabbed >/dev/null 2>&1; echo "missing-width=$?"
 
 # Each row holds an extended expression and a subject. A match prints the
 # whole match and every group in brackets; no match prints a dash.

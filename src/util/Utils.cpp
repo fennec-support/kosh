@@ -195,10 +195,11 @@ fn
 parse_tab_stop_list(StringView text, Allocator allocator) throws
     -> Maybe<tab_stop_list>
 {
-  let   list      = tab_stop_list{ArrayList<usize>{allocator}};
-  usize value     = 0;
-  bool  has_value = false;
-  char  prefix    = '\0';
+  let   list              = tab_stop_list{ArrayList<usize>{allocator}};
+  usize value             = 0;
+  bool  has_value         = false;
+  bool  should_read_width = false;
+  char  prefix            = '\0';
 
   let const do_finish_value = [&]() throws -> bool {
     if (!has_value) return true;
@@ -215,7 +216,8 @@ parse_tab_stop_list(StringView text, Allocator allocator) throws
 
     if (width != 0) return false;
 
-    width = value;
+    width             = value;
+    should_read_width = false;
 
     return true;
   };
@@ -226,9 +228,12 @@ parse_tab_stop_list(StringView text, Allocator allocator) throws
     if (byte == ',' || byte == ' ' || byte == '\t') {
       if (!do_finish_value()) return None;
     } else if (byte == '/' || byte == '+') {
-      if (has_value) return None;
+      if (has_value || should_read_width) {
+        return None;
+      }
 
-      prefix = byte;
+      prefix            = byte;
+      should_read_width = true;
     } else if (byte >= '0' && byte <= '9') {
       let const digit = static_cast<usize>(byte - '0');
 
@@ -245,7 +250,10 @@ parse_tab_stop_list(StringView text, Allocator allocator) throws
     }
   }
 
-  if (!do_finish_value()) return None;
+  if (!do_finish_value() || should_read_width) {
+    return None;
+  }
+
   if (list.extend_width != 0 && list.increment_width != 0) {
     return None;
   }
