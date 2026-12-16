@@ -506,14 +506,11 @@ report_unresolved_stage(EvalContext       &cxt,
   cxt.print_source_backtrace(stage.source_location(), !saved.is_dup2_ok);
 }
 
-/* the first duplication that takes the stage stream of shell_fd owns
-   stage_fd, or a copy of the shell descriptor when stage_fd is
-   KOSH_INVALID_FD, and the later ones duplicate it. returns whether a
-   duplication took stage_fd. */
 static fn
 bind_stage_stream(ExecContext   &ec,
                   i32            shell_fd,
-                  os::descriptor stage_fd) throws -> bool
+                  os::descriptor stage_fd,
+                  bool           is_stage_fd_borrowed = false) throws -> bool
 {
   let const do_takes_stream =
       [&](const nonstandard_descriptor &binding) wontthrow -> bool {
@@ -542,16 +539,24 @@ bind_stage_stream(ExecContext   &ec,
       if (holder_fd >= 0) {
         binding.dup_from_fd = holder_fd;
       } else {
-        let const fd = stage_fd != KOSH_INVALID_FD
-                           ? stage_fd
-                           : os::duplicate_shell_fd(shell_fd);
+        let fd = stage_fd;
+
+        if (is_stage_fd_borrowed) {
+          fd = os::duplicate_descriptor(stage_fd);
+          if (fd == KOSH_INVALID_FD) {
+            throw ErrorWithLocation{ec.source_location(),
+                                    "Could not duplicate the pipeline output"};
+          }
+        } else if (fd == KOSH_INVALID_FD) {
+          fd = os::duplicate_shell_fd(shell_fd);
+        }
 
         if (fd != KOSH_INVALID_FD) {
           binding.file_fd          = fd;
           binding.dup_from_fd      = -1;
           binding.is_file_borrowed = false;
           holder_fd                = binding.target_fd;
-          did_take_fd              = stage_fd != KOSH_INVALID_FD;
+          did_take_fd = stage_fd != KOSH_INVALID_FD && !is_stage_fd_borrowed;
         }
       }
     }
@@ -701,7 +706,17 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
         did_stage_take_pipe = true;
       }
 
-      if (!did_stage_take_pipe && !bind_stage_stream(ec, 1, pipe->out)) {
+      let const did_binding_take_pipe = [&] {
+        try {
+          return bind_stage_stream(ec, 1, pipe->out, did_stage_take_pipe);
+        } catch (...) {
+          os::close_fd(pipe->in);
+          if (!did_stage_take_pipe) os::close_fd(pipe->out);
+          throw;
+        }
+      }();
+
+      if (!did_stage_take_pipe && !did_binding_take_pipe) {
         os::close_fd(pipe->out);
       }
     } else {
