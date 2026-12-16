@@ -44,6 +44,7 @@ command eval 'echo command-out >&6' 6>&1 >/dev/null | cat
 /bin/sh -c 'echo before-stderr >&6' 6>&1 1>&2 | tr a-z A-Z
 (ulimit -S -n 10; /bin/sh -c 'echo still-piped >&6' 6>&1 2>&1 1>&2 | cat)
 (ulimit -S -n 10; /bin/sh -c 'echo saved-after-close >&7' 6>&1 2>&1 1>&2 1>&- 7>&6 | cat)
+/bin/sh -c 'echo saved-after-alias-close >&7' 6>&1 2>&1 1>&2 1>&- 7>&6 6>&- | cat
 (ulimit -n 64; /bin/sh -c 'echo saved-gap >&6' 6>&1 10>&1 63>&- 2>&1 >/dev/null | cat)
 /bin/sh -c 'echo shared-saved >&6; echo shared-error >&2' 10>/dev/null 6>&1 2>&1 >/dev/null | cat
 /bin/sh -c 'echo external-err >&6' 6>&2 2>/dev/null 2>&1 | cat

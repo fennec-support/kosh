@@ -634,6 +634,7 @@ bind_stage_stream(ExecContext   &ec,
       has_taker = true;
       break;
     }
+    if (binding.target_fd == shell_fd) is_stdout_already_routed = false;
   }
 
   if (!has_taker) return false;
