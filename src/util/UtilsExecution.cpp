@@ -651,25 +651,24 @@ bind_stage_stream(ExecContext   &ec,
         if (is_stage_fd_borrowed) {
           fd = os::duplicate_descriptor(stage_fd);
 #if K_PLATFORM_IS K_POSIX
-          if (fd != KOSH_INVALID_FD) {
-            i32  highest_target_fd    = fd - 1;
-            bool has_target_collision = false;
+          while (fd != KOSH_INVALID_FD) {
+            bool has_descriptor_collision = false;
 
             for (let const &other : ec.nonstandard_fds) {
-              if (other.target_fd > highest_target_fd)
-                highest_target_fd = other.target_fd;
-              if (other.target_fd == fd) has_target_collision = true;
+              if (other.target_fd == fd || other.dup_from_fd == fd) {
+                has_descriptor_collision = true;
+                break;
+              }
             }
 
-            if (has_target_collision) {
-              let const relocated_fd =
-                  highest_target_fd < INT32_MAX
-                      ? os::move_descriptor_to_free_shell_fd(
-                            fd, highest_target_fd + 1)
-                      : KOSH_INVALID_FD;
-              if (relocated_fd == KOSH_INVALID_FD) os::close_fd(fd);
-              fd = relocated_fd;
-            }
+            if (!has_descriptor_collision) break;
+
+            let const relocated_fd =
+                fd < INT32_MAX
+                    ? os::move_descriptor_to_free_shell_fd(fd, fd + 1)
+                    : KOSH_INVALID_FD;
+            if (relocated_fd == KOSH_INVALID_FD) os::close_fd(fd);
+            fd = relocated_fd;
           }
 #endif
           if (fd == KOSH_INVALID_FD) {
@@ -831,8 +830,11 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
       }
 
       if (!ec.out_fd && !has_leading_output_dup && !did_stage_take_pipe) {
-        ec.out_fd = pipe->out;
-      } else {
+        ec.out_fd           = pipe->out;
+        did_stage_take_pipe = true;
+      }
+
+      if (ec.out_fd != pipe->out || ec.should_duplicate_output_to_error) {
         try {
           if (!bind_stage_stream(ec, 1, pipe->out, did_stage_take_pipe) &&
               !did_stage_take_pipe)
