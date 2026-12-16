@@ -814,7 +814,7 @@ Xargs::execute(const ExecContext               &ec,
       usize added_count        = 0;
 
       loop {
-        if (added_count != 0 && !has_deferred_item &&
+        if (added_count != 0 &&
             (added_count >= maximum_argument_count ||
              reader.get_line_number() - first_line >= maximum_line_count))
         {
@@ -826,9 +826,7 @@ Xargs::execute(const ExecContext               &ec,
         if (!item.has_value()) break;
 
         if (added_count == 0) first_line = item->line_number;
-        if (added_count >= maximum_argument_count ||
-            item->line_number - first_line >= maximum_line_count)
-        {
+        if (item->line_number - first_line >= maximum_line_count) {
           do_defer_item(*item);
           break;
         }
