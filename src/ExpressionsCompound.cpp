@@ -1119,43 +1119,29 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
     pipe_status.push(String::from(status, heap_allocator()));
   };
 
-  usize waited_child_count = 0;
-
-  if (is_foreground_job)
-    os::give_controlling_terminal_to_process_group(process_group_id);
+  let child_status = ArrayList<i32>{cxt.scratch_allocator()};
 
   try {
-    for (; waited_child_count < children.count(); waited_child_count++) {
-      bool      was_stopped = false;
-      let const status =
-          is_foreground_job
-              ? utils::wait_for_foreground_stage(children[waited_child_count],
-                                                 was_stopped)
-              : os::wait_and_monitor_process(children[waited_child_count]);
+    child_status.reserve(children.count());
+    for (usize index = 0; index < children.count(); index++)
+      child_status.push(0);
 
-      if (was_stopped) {
-        for (usize index = waited_child_count; index < children.count();
-             index++)
-        {
-          do_record_status(status);
-        }
-
-        utils::record_stopped_foreground_job(
-            cxt, children, waited_child_count,
-            cxt.source_text_in_span(m_commands[0]->source_location(),
-                                    m_commands.back()->source_end_position()),
-            status, process_group_id);
-        break;
-      }
-
-      do_record_status(status);
-    }
-
-    if (parent_stage_status.has_value()) do_record_status(*parent_stage_status);
+    utils::wait_for_pipeline_children(
+        cxt, children, child_status, nullptr, process_group_id,
+        is_foreground_job,
+        is_foreground_job
+            ? cxt.source_text_in_span(m_commands[0]->source_location(),
+                                      m_commands.back()->source_end_position())
+            : StringView{});
   } catch (...) {
-    utils::terminate_and_reap_processes(children, waited_child_count);
+    utils::terminate_and_reap_processes(children);
     throw;
   }
+
+  for (let const status : child_status)
+    do_record_status(status);
+
+  if (parent_stage_status.has_value()) do_record_status(*parent_stage_status);
 
   cxt.publish_pipe_statuses(steal(pipe_status));
 

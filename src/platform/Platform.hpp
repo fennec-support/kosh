@@ -745,6 +745,14 @@ wait_and_monitor_process(
     process              p,
     bool                *was_stopped     = nullptr,
     process_termination *termination_out = nullptr) throws -> i32;
+#if K_PLATFORM_IS K_POSIX
+fn
+wait_and_monitor_pipeline_child(const ArrayList<process> &children,
+                                usize                    &changed_position,
+                                bool                     &was_stopped,
+                                process_termination      &termination) throws
+    -> i32;
+#endif
 fn
 wait_for_child_state_change() wontthrow -> void;
 

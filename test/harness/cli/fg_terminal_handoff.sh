@@ -12,9 +12,8 @@ probe="$d/stopped.bash"
 printf '%s\n' '#!/bin/bash' \
     'kill -STOP "$BASHPID"' \
     'echo FG_READY' \
-    'read value' \
+    'read value </dev/tty' \
     'echo "FG_READ:$value"' > "$probe"
-chmod +x "$probe"
 
 printf 'printf ready > "%s"\n' "$d/ready" > "$d/rc"
 
@@ -42,7 +41,7 @@ send_input()
     wait_for_transcript 'HANDOFF_STEP_1' || return 1
     printf 'stty tostop; echo HANDOFF_STEP_2\n'
     wait_for_transcript 'HANDOFF_STEP_2' || return 1
-    printf "%s 'argument with spaces'\n" "$probe"
+    printf "yes | /bin/bash '%s' 'argument with spaces'\n" "$probe"
     wait_for_transcript 'Stopped' || return 1
     printf 'fg\n'
     wait_for_transcript 'FG_READY' || return 1

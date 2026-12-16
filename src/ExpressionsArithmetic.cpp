@@ -1548,7 +1548,7 @@ Subshell::evaluate_impl(EvalContext &cxt, root_evaluation_mode) const throws -> 
         cxt, stopped_children, 0,
         internal::subshell_command_text(cxt, source_location(), end_position)
             .view(),
-        status, os::process_id_of(child));
+        status, os::process_id_of(child), child, 0, os::process_id_of(child));
   }
 
   do_publish_subshell();

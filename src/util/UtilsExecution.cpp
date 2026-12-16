@@ -394,7 +394,6 @@ wait_for_foreground_stage(os::process child, bool &was_stopped) throws
     let const status =
         os::wait_and_monitor_process(child, &was_stopped, &termination);
 
-    /* the interrupt reached the job's process group and not this shell. */
     if (interrupt_signal.has_value() &&
         termination.signal_number == *interrupt_signal)
     {
@@ -405,8 +404,6 @@ wait_for_foreground_stage(os::process child, bool &was_stopped) throws
       return status;
     }
 
-    /* a stage that touched the terminal between its start and the handoff
-       stopped on the terminal signal and holds the terminal now. */
     let const input_stop  = os::signal_number_from_name("TTIN");
     let const output_stop = os::signal_number_from_name("TTOU");
     let const is_terminal_stop =
@@ -423,31 +420,136 @@ wait_for_foreground_stage(os::process child, bool &was_stopped) throws
 fn
 record_stopped_foreground_job(EvalContext                  &cxt,
                               const ArrayList<os::process> &children,
-                              usize                         first_stopped_index,
+                              usize                         stopped_position,
                               StringView                    command,
                               i32                           status,
-                              i64 process_group_id) throws -> void
+                              i64                           process_group_id,
+                              os::process                   primary_process,
+                              i32                           final_status,
+                              i64 job_process_id) throws -> void
 {
   os::reclaim_controlling_terminal();
 
-  let remaining = ArrayList<os::process>{heap_allocator()};
+  let   remaining     = ArrayList<os::process>{heap_allocator()};
+  usize stopped_index = 0;
 
-  for (usize index = first_stopped_index; index < children.count(); index++)
+  for (usize index = 0; index < children.count(); index++) {
+    if (children[index] == KOSH_INVALID_PROCESS) continue;
+    if (index == stopped_position) stopped_index = remaining.count();
     remaining.push(children[index]);
+  }
 
-  let &table = cxt.job_table_store();
-  let  id    = table.register_pipeline_job(remaining, remaining.back(), command,
-                                           process_group_id);
+  let      &table = cxt.job_table_store();
+  let const id =
+      table.register_pipeline_job(remaining, primary_process, command,
+                                  process_group_id, None, final_status);
+  let &job = table.jobs().back();
 
-  let &job           = table.jobs().back();
+  job.process_id     = job_process_id;
   job.state          = Job::State::Stopped;
   job.stopped_status = status;
-  if (job.earlier_stop_statuses.is_empty()) {
-    job.primary_stop_status = status;
+  if (stopped_index < job.earlier_stop_statuses.count()) {
+    job.earlier_stop_statuses[stopped_index] = status;
   } else {
-    job.earlier_stop_statuses.front() = status;
+    job.primary_stop_status = status;
   }
   table.notify_stopped_job(id);
+}
+
+fn
+wait_for_pipeline_children(EvalContext            &cxt,
+                           ArrayList<os::process> &children,
+                           ArrayList<i32>         &stage_status,
+                           const ArrayList<usize> *child_stage,
+                           i64                     process_group_id,
+                           bool                    is_foreground_job,
+                           StringView              command) throws -> void
+{
+  let const do_stage_index = [&](usize index) {
+    return child_stage != nullptr ? (*child_stage)[index] : index;
+  };
+
+#if K_PLATFORM_IS K_POSIX
+  if (is_foreground_job && !children.is_empty()) {
+    let const continue_signal       = os::signal_number_from_name("CONT");
+    let const interrupt_signal      = os::signal_number_from_name("INT");
+    let const input_stop            = os::signal_number_from_name("TTIN");
+    let const output_stop           = os::signal_number_from_name("TTOU");
+    usize     remaining_child_count = children.count();
+
+    let const job_process_id = os::process_id_of(children.back());
+
+    os::give_controlling_terminal_to_process_group(process_group_id);
+
+    while (remaining_child_count != 0) {
+      usize                   child_position = 0;
+      bool                    was_stopped    = false;
+      os::process_termination termination{};
+      let const               status = os::wait_and_monitor_pipeline_child(
+          children, child_position, was_stopped, termination);
+
+      if (child_position == children.count()) {
+        for (usize index = 0; index < children.count(); index++) {
+          if (children[index] != KOSH_INVALID_PROCESS)
+            stage_status[do_stage_index(index)] = status;
+        }
+
+        return;
+      }
+
+      if (!was_stopped) {
+        children[child_position] = KOSH_INVALID_PROCESS;
+        remaining_child_count--;
+        stage_status[do_stage_index(child_position)] = status;
+
+        if (interrupt_signal.has_value() &&
+            termination.signal_number == *interrupt_signal)
+        {
+          os::INTERRUPT_REQUESTED = 1;
+        }
+        continue;
+      }
+
+      let const is_terminal_stop =
+          (input_stop.has_value() && status == 128 + *input_stop) ||
+          (output_stop.has_value() && status == 128 + *output_stop);
+
+      if (is_terminal_stop && continue_signal.has_value()) {
+        unused(os::signal_process(children[child_position], *continue_signal));
+        continue;
+      }
+
+      let const primary_process =
+          do_stage_index(children.count() - 1) == stage_status.count() - 1
+              ? children.back()
+              : KOSH_INVALID_PROCESS;
+
+      record_stopped_foreground_job(cxt, children, child_position, command,
+                                    status, process_group_id, primary_process,
+                                    stage_status.back(), job_process_id);
+
+      for (usize index = 0; index < children.count(); index++) {
+        if (children[index] != KOSH_INVALID_PROCESS)
+          stage_status[do_stage_index(index)] = status;
+      }
+
+      return;
+    }
+
+    return;
+  }
+#else
+  unused(cxt);
+  unused(process_group_id);
+  unused(is_foreground_job);
+  unused(command);
+#endif
+
+  for (usize index = 0; index < children.count(); index++) {
+    stage_status[do_stage_index(index)] =
+        os::wait_and_monitor_process(children[index]);
+    children[index] = KOSH_INVALID_PROCESS;
+  }
 }
 
 fn
@@ -467,11 +569,16 @@ terminate_and_reap_processes(const ArrayList<os::process> &processes,
 {
   for (usize position = first_process_position; position < processes.count();
        position++)
-    unused(os::signal_process(processes[position], 9));
+  {
+    if (processes[position] != KOSH_INVALID_PROCESS)
+      unused(os::signal_process(processes[position], 9));
+  }
 
   for (usize position = first_process_position; position < processes.count();
        position++)
   {
+    if (processes[position] == KOSH_INVALID_PROCESS) continue;
+
     try {
       os::reap_process_quietly(processes[position]);
     } catch (...) {}
@@ -1056,47 +1163,9 @@ execute_contexts_with_pipes(ArrayList<ExecContext> &&ecs,
     return 0;
   }
 
-  /* at this point: is_async is false, and children holds every external or
-     forked child this call started. the wait loop below waits for each. */
-  usize waited_child_count = 0;
-
-  /* the shell spawns stages itself, so a stop signal must not reach the group
-     before the last spawn returns. */
-  if (is_foreground_job)
-    os::give_controlling_terminal_to_process_group(process_group_id);
-
-  try {
-    for (; waited_child_count < children.count(); waited_child_count++) {
-      if (!is_foreground_job) {
-        stage_status[child_stage[waited_child_count]] =
-            os::wait_and_monitor_process(children[waited_child_count]);
-
-        continue;
-      }
-
-      bool      was_stopped = false;
-      let const status =
-          wait_for_foreground_stage(children[waited_child_count], was_stopped);
-
-      if (!was_stopped) {
-        stage_status[child_stage[waited_child_count]] = status;
-
-        continue;
-      }
-
-      for (usize index = waited_child_count; index < children.count(); index++)
-        stage_status[child_stage[index]] = status;
-
-      record_stopped_foreground_job(cxt, children, waited_child_count,
-                                    job_command.view(), status,
-                                    process_group_id);
-      break;
-    }
-  } catch (...) {
-    terminate_and_reap_processes(children, waited_child_count);
-    should_reap_children_on_unwind = false;
-    throw;
-  }
+  wait_for_pipeline_children(cxt, children, stage_status, &child_stage,
+                             process_group_id, is_foreground_job,
+                             job_command.view());
 
   should_reap_children_on_unwind = false;
 

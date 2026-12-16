@@ -1681,47 +1681,14 @@ static fn
 suspend_until_child_state_change(bool should_stop_for_trapped_signal) wontthrow
     -> void;
 
-fn
-wait_and_monitor_process(process              pid,
-                         bool                *was_stopped,
-                         process_termination *termination_out) throws
-    -> i32
+static fn
+decode_monitored_process_status(
+    process              changed_pid,
+    i32                  status,
+    const struct rusage &usage,
+    bool                *was_stopped,
+    process_termination *termination_out) throws -> i32
 {
-  GUARANTEE(pid > 0);
-
-  if (termination_out != nullptr) *termination_out = {};
-
-  LOG(Debug, "waiting on process %lld", static_cast<long long>(pid));
-
-  i32           status{};
-  struct rusage usage{};
-  const int     wait_flags = was_stopped != nullptr ? WUNTRACED : 0;
-  let const     do_wait    = [&] throws -> pid_t {
-    if (getpid() != 1 && EXIT_TRAP_PROCESS_ID != getpid()) {
-      return retry_interrupted(
-          [&] { return wait4(pid, &status, wait_flags, &usage); });
-    }
-
-    loop {
-      let const waited = retry_interrupted(
-          [&] { return wait4(pid, &status, wait_flags | WNOHANG, &usage); });
-
-      if (waited != 0 || is_termination_signal_held()) return waited;
-
-      suspend_until_child_state_change(false);
-    }
-  };
-  let const changed_pid = do_wait();
-
-  check_syscall(changed_pid);
-
-  if (changed_pid == 0) {
-    LOG(Info, "signal %d ends the wait and leaves process %lld running",
-        static_cast<int>(TERMINATION_SIGNAL), static_cast<long long>(pid));
-
-    return 128 + TERMINATION_SIGNAL;
-  }
-
   if (WIFEXITED(status) || WIFSIGNALED(status)) {
     note_reaped_child_usage(usage);
   }
@@ -1765,6 +1732,87 @@ wait_and_monitor_process(process              pid,
                         last_system_error_message()};
   } else {
     return WEXITSTATUS(status);
+  }
+}
+
+fn
+wait_and_monitor_process(process              pid,
+                         bool                *was_stopped,
+                         process_termination *termination_out) throws
+    -> i32
+{
+  GUARANTEE(pid > 0);
+
+  if (termination_out != nullptr) *termination_out = {};
+
+  LOG(Debug, "waiting on process %lld", static_cast<long long>(pid));
+
+  i32           status{};
+  struct rusage usage{};
+  let const     wait_flags = was_stopped != nullptr ? WUNTRACED : 0;
+  let const     do_wait    = [&] throws -> pid_t {
+    if (getpid() != 1 && EXIT_TRAP_PROCESS_ID != getpid()) {
+      return retry_interrupted(
+          [&] { return wait4(pid, &status, wait_flags, &usage); });
+    }
+
+    loop {
+      let const waited = retry_interrupted(
+          [&] { return wait4(pid, &status, wait_flags | WNOHANG, &usage); });
+
+      if (waited != 0 || is_termination_signal_held()) return waited;
+
+      suspend_until_child_state_change(false);
+    }
+  };
+  let const changed_pid = do_wait();
+
+  check_syscall(changed_pid);
+
+  if (changed_pid == 0) {
+    LOG(Info, "signal %d ends the wait and leaves process %lld running",
+        static_cast<int>(TERMINATION_SIGNAL), static_cast<long long>(pid));
+
+    return 128 + TERMINATION_SIGNAL;
+  }
+
+  return decode_monitored_process_status(changed_pid, status, usage,
+                                         was_stopped, termination_out);
+}
+
+fn
+wait_and_monitor_pipeline_child(const ArrayList<process> &children,
+                                usize                    &changed_position,
+                                bool                     &was_stopped,
+                                process_termination      &termination) throws
+    -> i32
+{
+  loop {
+    for (usize position = 0; position < children.count(); position++) {
+      let const child = children[position];
+      if (child == KOSH_INVALID_PROCESS) continue;
+
+      i32           status{};
+      struct rusage usage{};
+      let const     changed_pid = retry_interrupted(
+          [&] { return wait4(child, &status, WUNTRACED | WNOHANG, &usage); });
+
+      check_syscall(changed_pid);
+      if (changed_pid == 0) continue;
+
+      changed_position = position;
+
+      return decode_monitored_process_status(changed_pid, status, usage,
+                                             &was_stopped, &termination);
+    }
+
+    if (is_termination_signal_held()) {
+      changed_position = children.count();
+
+      return 128 + TERMINATION_SIGNAL;
+    }
+
+    suspend_until_child_state_change(false);
   }
 }
 

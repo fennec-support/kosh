@@ -259,15 +259,25 @@ fn
 wait_for_foreground_stage(os::process child, bool &was_stopped) throws
     -> i32;
 
-/* registers children from first_stopped_index on as one stopped job, takes the
-   terminal back, and reports the job. */
 fn
 record_stopped_foreground_job(EvalContext                  &cxt,
                               const ArrayList<os::process> &children,
-                              usize                         first_stopped_index,
+                              usize                         stopped_position,
                               StringView                    command,
                               i32                           status,
-                              i64 process_group_id) throws -> void;
+                              i64                           process_group_id,
+                              os::process                   primary_process,
+                              i32                           final_status,
+                              i64 job_process_id) throws -> void;
+
+fn
+wait_for_pipeline_children(EvalContext            &cxt,
+                           ArrayList<os::process> &children,
+                           ArrayList<i32>         &stage_status,
+                           const ArrayList<usize> *child_stage,
+                           i64                     process_group_id,
+                           bool                    is_foreground_job,
+                           StringView              command) throws -> void;
 
 /* prints "[id] pid" to standard error when the shell is interactive. */
 fn
