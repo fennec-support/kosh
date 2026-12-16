@@ -276,7 +276,6 @@ find_canonical_operation_positions(
   for (usize index = 0; index < bucket_count; index++)
     buckets.push(SIZE_MAX);
 
-  bool  has_repeated_request   = false;
   usize unique_operation_count = operations.count() - metadata_count;
 
   for (usize index = 0; index < operations.count(); index++) {
@@ -319,7 +318,6 @@ find_canonical_operation_positions(
 
       if (is_same_metadata_request(operations[existing_position], operation)) {
         canonical_positions[index] = existing_position;
-        has_repeated_request       = true;
         break;
       }
 
@@ -327,7 +325,9 @@ find_canonical_operation_positions(
     }
   }
 
-  return has_repeated_request ? unique_operation_count : 0;
+  if (unique_operation_count == operations.count()) return 0;
+
+  return unique_operation_count;
 }
 
 /* memory: results grows to m_operations.count() entries and is owned by the
