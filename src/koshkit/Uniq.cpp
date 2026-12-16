@@ -432,32 +432,21 @@ Uniq::execute(const ExecContext               &ec,
   let reader = utils::BufferedLineReader{input->descriptor,
                                          cxt.scratch_allocator(), delimiter};
 
-  let const do_read = [&]() throws -> Maybe<bool> {
-    let const result = reader.next();
-
-    if (result == utils::BufferedLineReader::Result::End) return false;
-
-    if (result == utils::BufferedLineReader::Result::Error) return {};
-
-    return true;
-  };
-
   let const is_plain =
       should_show_unique && should_show_first_repeated && !should_show_count;
   bool is_first_delimiter = true;
   u64  match_count        = 0;
 
   loop {
-    let const has_line = do_read();
+    let const result = reader.next();
 
-    if (!has_line.has_value()) {
+    if (result == utils::BufferedLineReader::Result::End) break;
+    if (result == utils::BufferedLineReader::Result::Error) {
       if (os::INTERRUPT_REQUESTED) return 130;
       KOSHKIT_REPORT_PATH_ERROR("read", source);
 
       return 1;
     }
-
-    if (!*has_line) break;
 
     let const line = reader.get_line();
     let const suffix =
