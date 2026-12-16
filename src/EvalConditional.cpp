@@ -755,9 +755,10 @@ struct ConditionalEvaluator
   fn
   eval_binary_node(const Node &node) throws -> bool
   {
-    let const pos                      = static_cast<usize>(node.first) + 3;
-    let const selected_binary_operator = get_binary_operator(node);
-    let const is_test_operand_op       = [&]() -> bool {
+    let const &left_operand             = elements[node.first];
+    let const &right_operand            = elements[node.first + 2];
+    let const  selected_binary_operator = get_binary_operator(node);
+    let const  is_test_operand_op       = [&]() -> bool {
       switch (selected_binary_operator) {
       case BinaryOperatorKind::ArithmeticEqual:
       case BinaryOperatorKind::ArithmeticNotEqual:
@@ -798,43 +799,34 @@ struct ConditionalEvaluator
     case BinaryOperatorKind::ArithmeticLessEqual:
     case BinaryOperatorKind::ArithmeticGreater:
     case BinaryOperatorKind::ArithmeticGreaterEqual:
-      return eval_arithmetic_comparison(
-          elements[pos - 3], selected_binary_operator, elements[pos - 1]);
+      return eval_arithmetic_comparison(left_operand, selected_binary_operator,
+                                        right_operand);
     default: break;
     }
 
-    let const left = operand_value(elements[pos - 3]);
+    let left = operand_value(left_operand);
 
     if (selected_binary_operator == BinaryOperatorKind::PatternEqual ||
         selected_binary_operator == BinaryOperatorKind::PatternNotEqual)
     {
-      let       active  = Bitset{cxt.scratch_allocator()};
-      let const pattern = operand_pattern_masked(elements[pos - 1], active);
-      let const is_case_insensitive =
-          cxt.is_shopt_enabled(shopt_option_id::Nocasematch);
+      let       active          = Bitset{cxt.scratch_allocator()};
+      let       pattern         = operand_pattern_masked(right_operand, active);
       let const pattern_extglob = cxt.runtime_state().is_posix_mode()
                                       ? extglob_mode::Disabled
                                       : extglob_mode::Enabled;
 
-      if (!is_case_insensitive) {
-        let const is_matched = utils::glob_matches(
-            pattern.view(), left.view(), active, 0, pattern_extglob,
-            cxt.get_glob_charset_for(left.view()));
-
-        return selected_binary_operator == BinaryOperatorKind::PatternNotEqual
-                   ? !is_matched
-                   : is_matched;
+      if (cxt.is_shopt_enabled(shopt_option_id::Nocasematch)) {
+        pattern = utils::lowercase_for_glob(
+            pattern.view(), cxt.get_glob_charset_for(pattern.view()),
+            cxt.scratch_allocator());
+        left = utils::lowercase_for_glob(left.view(),
+                                         cxt.get_glob_charset_for(left.view()),
+                                         cxt.scratch_allocator());
       }
 
-      let const match_pattern = utils::lowercase_for_glob(
-          pattern.view(), cxt.get_glob_charset_for(pattern.view()),
-          cxt.scratch_allocator());
-      let const match_value = utils::lowercase_for_glob(
-          left.view(), cxt.get_glob_charset_for(left.view()),
-          cxt.scratch_allocator());
       let const is_matched = utils::glob_matches(
-          match_pattern.view(), match_value.view(), active, 0, pattern_extglob,
-          cxt.get_glob_charset_for(match_value.view()));
+          pattern.view(), left.view(), active, 0, pattern_extglob,
+          cxt.get_glob_charset_for(left.view()));
 
       return selected_binary_operator == BinaryOperatorKind::PatternNotEqual
                  ? !is_matched
@@ -844,20 +836,18 @@ struct ConditionalEvaluator
     if (selected_binary_operator == BinaryOperatorKind::Regex) {
       let          active = Bitset{cxt.scratch_allocator()};
       const String pattern =
-          operand_pattern_masked(elements[pos - 1], active, true);
+          operand_pattern_masked(right_operand, active, true);
 
       try {
         return regex_match(left.view(), pattern.view(), active);
       } catch (const Error &err) {
-        const conditional_element &operand = elements[pos - 1];
-
-        if (operand.word != nullptr)
-          relocate_if_unlocated(err, operand.word->source_location());
+        if (right_operand.word != nullptr)
+          relocate_if_unlocated(err, right_operand.word->source_location());
         throw;
       }
     }
 
-    let const right = operand_value(elements[pos - 1]);
+    let const right = operand_value(right_operand);
 
     return eval_file_comparison(left.view(), selected_binary_operator,
                                 right.view());
