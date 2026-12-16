@@ -2363,7 +2363,7 @@ execute_native_batch(const batched_syscall  *operations,
 
         GUARANTEE(was_queued[chunk_index] && !was_completed[chunk_index]);
 
-        let      &result          = results[operation_index];
+        let      &result = results[operation_index];
         let const operation_kind =
             BatchOperationAccess::get_kind(operations[operation_index]);
 

@@ -472,12 +472,10 @@ Pr::execute(const ExecContext               &ec,
     filtered_args.push(args[index].clone());
     filtered_locations.push(arg_locations[index]);
 
-    if (index + 1 < args.count() && argument.length > 1 &&
-        argument[0] == '-')
-    {
-      let const *long_flag = argument[1] == '-'
-                                 ? find_long_flag(FLAG_LIST, argument.substring(2))
-                                 : nullptr;
+    if (index + 1 < args.count() && argument.length > 1 && argument[0] == '-') {
+      let const *long_flag =
+          argument[1] == '-' ? find_long_flag(FLAG_LIST, argument.substring(2))
+                             : nullptr;
       let const takes_next_word =
           argument[1] == '-'
               ? long_flag != nullptr && takes_separate_value(*long_flag)
@@ -581,7 +579,7 @@ Pr::execute(const ExecContext               &ec,
   };
 
   BumpArena reader_arena{};
-  let owned_inputs = ArrayList<os::descriptor>{cxt.scratch_allocator()};
+  let       owned_inputs = ArrayList<os::descriptor>{cxt.scratch_allocator()};
 
   defer {
     for (let const descriptor : owned_inputs)
@@ -622,7 +620,7 @@ Pr::execute(const ExecContext               &ec,
   let const rows_per_page   = !is_double_space      ? body_line_count
                               : body_line_count < 2 ? 1
                                                     : body_line_count / 2;
-  let const is_numbered = FLAG_PR_NUMBER.is_enabled();
+  let const is_numbered     = FLAG_PR_NUMBER.is_enabled();
   let const is_form_feed_page =
       FLAG_PR_FORM_FEED.is_enabled() || FLAG_PR_FORM_FEED_ALIAS.is_enabled();
   let const has_separator_option =
@@ -760,8 +758,10 @@ Pr::execute(const ExecContext               &ec,
           usize &emitted_line_count) throws -> void {
     append_pr_row(writer, layout, row, page_allocator);
     emitted_line_count++;
-    if (is_double_space && (has_page_frame ? emitted_line_count < body_line_count
-                                          : !is_input_exhausted)) {
+    if (is_double_space &&
+        (has_page_frame ? emitted_line_count < body_line_count
+                        : !is_input_exhausted))
+    {
       output += '\n';
       emitted_line_count++;
     }

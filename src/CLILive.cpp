@@ -821,8 +821,8 @@ append_shown_character(String    &output,
 
 struct pager_source
 {
-  StringView       label;
-  i32              error_number{0};
+  StringView label;
+  i32        error_number{0};
 };
 
 struct pager_line
@@ -891,8 +891,7 @@ public:
         m_lines(heap_allocator()), m_byte_limit(byte_limit),
         m_should_show_headers(should_show_headers),
         m_should_squeeze(should_squeeze)
-  {
-  }
+  {}
 
   ~PagerText()
   {
@@ -1066,7 +1065,7 @@ private:
       add_line(m_line_start, m_bytes.length(), false, m_line_number);
     }
 
-    m_line_start        = m_bytes.length();
+    m_line_start = m_bytes.length();
     close_input_descriptor(*m_input);
     m_input.reset();
     m_source_index++;
@@ -1139,7 +1138,8 @@ private:
       return false;
     }
 
-    if (!read_byte_count.has_value()) source.error_number = os::get_last_system_error_number();
+    if (!read_byte_count.has_value())
+      source.error_number = os::get_last_system_error_number();
     if (!read_byte_count.has_value() || *read_byte_count == 0) {
       finish_source();
 
@@ -1916,7 +1916,7 @@ private:
 
     let const page_row_count = get_page_row_count();
     let const half_row_count = page_row_count > 1 ? page_row_count / 2 : 1;
-    let const do_advance = [&](usize row_count) throws -> pager_action {
+    let const do_advance     = [&](usize row_count) throws -> pager_action {
       if (!m_options.is_full_screen && is_at_end()) {
         return pager_action::Quit;
       }
@@ -1943,7 +1943,7 @@ private:
     case live_view_special_key::None:
       switch (key.character) {
       case 'q':
-      case 'Q': return pager_action::Quit;
+      case 'Q':  return pager_action::Quit;
       case ' ':
       case 'f':
       case 0x06:

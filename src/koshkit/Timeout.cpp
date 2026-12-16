@@ -447,8 +447,8 @@ Timeout::execute(const ExecContext               &ec,
   if (!signal_supervised_process(child, process_group, has_child_exited,
                                  timeout_signal))
   {
-    if (has_child_exited &&
-        (kill_after_nanos == 0 || !os::process_group_has_members(process_group)))
+    if (has_child_exited && (kill_after_nanos == 0 ||
+                             !os::process_group_has_members(process_group)))
     {
       return status;
     }

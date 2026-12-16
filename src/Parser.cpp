@@ -605,7 +605,7 @@ Parser::skip_failed_statement(ArrayList<Token::Kind> &open_closers,
     }
 
     let const was_command_position = is_command_position;
-    let const is_paren = token->kind() == Token::Kind::LeftParen ||
+    let const is_paren             = token->kind() == Token::Kind::LeftParen ||
                          token->kind() == Token::Kind::RightParen;
     let const is_inside_case =
         !open_closers.is_empty() && open_closers.back() == Token::Kind::Esac;
@@ -643,9 +643,9 @@ Parser::skip_failed_statement(ArrayList<Token::Kind> &open_closers,
        reported. The list stops before the closer, which the skip consumes. */
     let const body_mask =
         open_closers.is_empty()
-                 ? u64{0}
-                 : get_skipped_body_mask(open_closers.back(), token->kind(),
-                                         was_command_position);
+            ? u64{0}
+            : get_skipped_body_mask(open_closers.back(), token->kind(),
+                                    was_command_position);
 
     if (body_mask != 0) {
       m_lexer.advance_past_last_peek();
@@ -662,7 +662,8 @@ Parser::skip_failed_statement(ArrayList<Token::Kind> &open_closers,
        orphan elif also takes its condition and then. */
     if (open_closers.is_empty()) {
       let const kind = token->kind();
-      let const is_word = kind == Token::Kind::Word || token_kind_is_keyword(kind);
+      let const is_word =
+          kind == Token::Kind::Word || token_kind_is_keyword(kind);
 
       if ((was_command_position || !is_word) && is_list_terminator(token, mask))
       {
@@ -676,7 +677,8 @@ Parser::skip_failed_statement(ArrayList<Token::Kind> &open_closers,
         case Token::Kind::Else: m_lexer.advance_past_last_peek(); return;
         case Token::Kind::Elif:
           m_lexer.advance_past_last_peek();
-          unused(parse_command_list(get_skipped_condition_mask(Token::Kind::If)));
+          unused(
+              parse_command_list(get_skipped_condition_mask(Token::Kind::If)));
           if (do_peek()->kind() == Token::Kind::Then)
             m_lexer.advance_past_last_peek();
           return;
@@ -695,7 +697,7 @@ Parser::skip_failed_statement(ArrayList<Token::Kind> &open_closers,
     if (token->kind() == Token::Kind::Greater ||
         token->kind() == Token::Kind::Less)
     {
-      let const after = do_peek();
+      let const after    = do_peek();
       let const location = token->source_location();
 
       if (after->kind() == Token::Kind::Ampersand &&

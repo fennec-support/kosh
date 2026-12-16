@@ -287,8 +287,8 @@ path_is_executable(const Path &path) wontthrow -> bool
 cold static fn
 read_long_current_directory() throws -> Path
 {
-  let child      = reference_current_directory();
-  let components = ArrayList<String>{heap_allocator()};
+  let         child      = reference_current_directory();
+  let         components = ArrayList<String>{heap_allocator()};
   struct stat child_status{};
 
   if (!child.is_valid() || ::fstat(child.get(), &child_status) != 0) {
@@ -296,8 +296,8 @@ read_long_current_directory() throws -> Path
   }
 
   loop {
-    let parent = DirectoryReference{::openat(
-        child.get(), "..", O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
+    let parent = DirectoryReference{
+        ::openat(child.get(), "..", O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
     struct stat parent_status{};
 
     if (!parent.is_valid() || ::fstat(parent.get(), &parent_status) != 0) {
@@ -311,7 +311,7 @@ read_long_current_directory() throws -> Path
 
     let const entries = ::fdopendir(parent.get());
     if (entries == nullptr) return Path{};
-    (void)parent.take();
+    (void) parent.take();
     defer { ::closedir(entries); };
 
     loop {
@@ -783,27 +783,26 @@ create_system_template(const Path &path, StringView contents) throws
                                                   is_parent && !need_mount);
     if (need_mount) {
 #if K_PLATFORM_IS K_LINUX && K_PLATFORM_ISNT K_COSMO
-        let const do_mount_id =
-            [](int fd) throws -> unsigned long long {
-          char path[64];
-          snprintf(path, sizeof(path), "/proc/self/fdinfo/%d", fd);
-          let *file = fopen(path, "re");
-          if (file == nullptr) throw Error{last_system_error_message()};
-          defer { fclose(file); };
-          struct statfs fs{};
-          if (::fstatfs(fileno(file), &fs) != 0 || fs.f_type != 0x9fa0) {
-            throw Error{"cannot verify the procfs mount"};
-          }
-          char               line[128];
-          unsigned long long mount_id;
-          while (fgets(line, sizeof(line), file) != nullptr) {
-            if (sscanf(line, "mnt_id: %llu", &mount_id) == 1) return mount_id;
-          }
-          throw Error{"cannot verify the template directory mount"};
-        };
-        if (do_mount_id(child.get()) == do_mount_id(directory.get()))
+      let const do_mount_id = [](int fd) throws -> unsigned long long {
+        char path[64];
+        snprintf(path, sizeof(path), "/proc/self/fdinfo/%d", fd);
+        let *file = fopen(path, "re");
+        if (file == nullptr) throw Error{last_system_error_message()};
+        defer { fclose(file); };
+        struct statfs fs{};
+        if (::fstatfs(fileno(file), &fs) != 0 || fs.f_type != 0x9fa0) {
+          throw Error{"cannot verify the procfs mount"};
+        }
+        char               line[128];
+        unsigned long long mount_id;
+        while (fgets(line, sizeof(line), file) != nullptr) {
+          if (sscanf(line, "mnt_id: %llu", &mount_id) == 1) return mount_id;
+        }
+        throw Error{"cannot verify the template directory mount"};
+      };
+      if (do_mount_id(child.get()) == do_mount_id(directory.get()))
 #endif
-          throw Error{"the filesystem root is not owned by root"};
+        throw Error{"the filesystem root is not owned by root"};
       need_mount = false;
     }
     directory = DirectoryReference{child.take()};

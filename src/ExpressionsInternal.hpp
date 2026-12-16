@@ -584,13 +584,13 @@ analyze_redirection_substitutions(AnalysisContext      &actx,
                                   const SourceLocation &node_location,
                                   bool is_unconditional) throws -> void;
 fn
-analyze_region_substitutions(AnalysisContext      &actx,
-                             const SourceLocation &location,
-                             usize                 region_position,
-                             usize                 region_length,
-                             bool                  is_heredoc,
-                             bool                  is_unconditional,
-                             bool is_region_in_double_quotes = false) throws
-    -> void;
+analyze_region_substitutions(
+    AnalysisContext      &actx,
+    const SourceLocation &location,
+    usize                 region_position,
+    usize                 region_length,
+    bool                  is_heredoc,
+    bool                  is_unconditional,
+    bool                  is_region_in_double_quotes = false) throws -> void;
 
 } /* namespace koshka::expressions::internal */

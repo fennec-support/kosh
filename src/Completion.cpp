@@ -160,7 +160,8 @@ public:
   /* memory: slots holds a table of slot in completion_allocator(). grow()
              doubles its capacity or starts with 16 slots if it is empty.
      time:   place() probes linearly from hash & mask. if the next entry would
-             reach 3/4 of capacity, grow() rehashes every slot in O(capacity). */
+             reach 3/4 of capacity, grow() rehashes every slot in O(capacity).
+   */
   fn
   add(StringView value) throws -> bool
   {
@@ -1557,7 +1558,7 @@ scan_editor_paths(editor_path_search &search,
       let const id        = static_cast<u32>(search.scanned_count++);
       let      &entry     = search.entries[id];
       let       candidate = editor_path_basename(search, id);
-      entry.tier = editor_path_tier::NoMatch;
+      entry.tier          = editor_path_tier::NoMatch;
       if (is_invalid_glob) continue;
       if (should_match_path && entry.parent_id != 0) {
         search.relative.clear();
@@ -1921,7 +1922,8 @@ complete_glob(StringView                     token,
               const utils::DecodedShellWord &decoded_word,
               filesystem_entry_filter        filter,
               StringMap<Path>               *preview_paths,
-              ArrayList<bool> &glob_row_is_directory) throws -> ArrayList<String>
+              ArrayList<bool>               &glob_row_is_directory) throws
+    -> ArrayList<String>
 {
   let       candidates = ArrayList<String>{completion_allocator()};
   let const listing =
@@ -2600,13 +2602,14 @@ complete(StringView                   source_line,
   let const &whole_line               = preparation.whole_line;
   let const &should_match_whole_token = preparation.should_match_whole_token;
 
-  let  candidates    = ArrayList<String>{arena};
-  let  preview_paths = StringMap<Path>{arena};
+  let  candidates            = ArrayList<String>{arena};
+  let  preview_paths         = StringMap<Path>{arena};
   let  glob_row_is_directory = ArrayList<bool>{arena};
   let *paths = is_for_listing && is_interactive_menu ? &preview_paths : nullptr;
-  let const listing_filter = paths != nullptr && is_command && has_path_separator
-                                 ? filesystem_entry_filter::All
-                                 : filesystem_filter;
+  let const listing_filter =
+      paths != nullptr && is_command && has_path_separator
+          ? filesystem_entry_filter::All
+          : filesystem_filter;
   let   ghost_prefix                           = String{arena};
   usize ghost_candidate_count                  = 0;
   usize source_candidate_scan_count            = 0;

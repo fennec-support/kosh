@@ -122,7 +122,7 @@ complete(StringView                   line,
          bool            should_complete_external_arguments_in_posix = false,
          completion_mode mode = completion_mode::Ghost,
          const ArrayList<StringView> *extra_variable_names = nullptr,
-         bool                         is_interactive_menu = false,
+         bool                         is_interactive_menu  = false,
          completion_origin            origin = completion_origin::Other) throws
     -> completion_result;
 
@@ -167,29 +167,29 @@ struct editor_path_tier_index
 
 struct editor_path_search
 {
-  ArrayList<u32>                    directories{heap_allocator()};
-  ArrayList<editor_path_entry>      entries{heap_allocator()};
-  ArrayList<u32>                    matches{heap_allocator()};
+  ArrayList<u32>               directories{heap_allocator()};
+  ArrayList<editor_path_entry> entries{heap_allocator()};
+  ArrayList<u32>               matches{heap_allocator()};
   editor_path_tier_index tiers[static_cast<usize>(editor_path_tier::NoMatch)];
-  String                            basenames{heap_allocator()};
-  String                            root{heap_allocator()};
-  String                            directory{heap_allocator()};
-  String                            query{heap_allocator()};
-  String                            relative{heap_allocator()};
-  String                            candidate{heap_allocator()};
-  String                            comparison{heap_allocator()};
-  ArrayList<u32>                    ancestry{heap_allocator()};
-  os::DirectoryCursor               children;
-  usize                             raw_directory_length{0};
-  usize                             directory_length{0};
-  usize                             next_directory_index{0};
-  usize                             scanned_count{0};
-  usize                             heap_first{0};
-  usize                             heap_count{0};
-  u32                               directory_id{0};
-  editor_path_tier                  best_tier{editor_path_tier::Subsequence};
-  bool                              is_sorted{false};
-  bool                              is_raw{false};
+  String                 basenames{heap_allocator()};
+  String                 root{heap_allocator()};
+  String                 directory{heap_allocator()};
+  String                 query{heap_allocator()};
+  String                 relative{heap_allocator()};
+  String                 candidate{heap_allocator()};
+  String                 comparison{heap_allocator()};
+  ArrayList<u32>         ancestry{heap_allocator()};
+  os::DirectoryCursor    children;
+  usize                  raw_directory_length{0};
+  usize                  directory_length{0};
+  usize                  next_directory_index{0};
+  usize                  scanned_count{0};
+  usize                  heap_first{0};
+  usize                  heap_count{0};
+  u32                    directory_id{0};
+  editor_path_tier       best_tier{editor_path_tier::Subsequence};
+  bool                   is_sorted{false};
+  bool                   is_raw{false};
 };
 
 fn

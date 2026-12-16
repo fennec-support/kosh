@@ -889,8 +889,9 @@ glob_matches(StringView    glob,
 /* Raw picker queries have no shell quoting. A folded query contains no ASCII
    uppercase bytes. */
 fn
-raw_glob_matches(StringView glob, StringView str, bool is_case_sensitive)
-    throws -> bool;
+raw_glob_matches(StringView glob,
+                 StringView str,
+                 bool       is_case_sensitive) throws -> bool;
 
 fn
 lowercase_for_glob(StringView   text,

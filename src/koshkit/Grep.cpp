@@ -1055,9 +1055,9 @@ public:
     }
 
     if (m_options.should_match_word && !m_options.is_whole_line) {
-      let &selected = m_utf8_regex.has_value() ? *m_utf8_regex : *m_regex;
-      let const span = os::find_regex_span(*selected.get(), value, from,
-                                           maximum_end.value_or(value.length));
+      let      &selected = m_utf8_regex.has_value() ? *m_utf8_regex : *m_regex;
+      let const span     = os::find_regex_span(*selected.get(), value, from,
+                                               maximum_end.value_or(value.length));
       if (!span.has_value()) return false;
 
       out_start = static_cast<usize>(span->start);
@@ -1065,16 +1065,16 @@ public:
       return true;
     }
 
-    let &selected = m_utf8_regex.has_value() &&
+    let      &selected = m_utf8_regex.has_value() &&
                             (!m_is_ascii_pattern || !is_ascii_line(value))
-                        ? *m_utf8_regex
-                        : *m_regex;
-    let const report = os::execute_regex(
+                             ? *m_utf8_regex
+                             : *m_regex;
+    let const report   = os::execute_regex(
         *selected.get(),
         os::regex_execution_options{
             value.substring(from), heap_allocator(),
             from == 0 ? os::regex_start_position::Beginning
-                      : os::regex_start_position::NotBeginning});
+                        : os::regex_start_position::NotBeginning});
 
     if (report.result != os::regex_match_result::Matched) return false;
 
@@ -1091,9 +1091,11 @@ private:
   {
     let const pattern  = m_options.pattern;
     let const compiled = m_options.should_match_word && !m_options.is_whole_line
-        ? os::compile_word_regex(pattern, sensitivity, m_options.is_extended)
-        : m_options.is_extended ? os::compile_regex(pattern, sensitivity)
-                                : os::compile_basic_regex(pattern, sensitivity);
+                             ? os::compile_word_regex(pattern, sensitivity,
+                                                      m_options.is_extended)
+                         : m_options.is_extended
+                             ? os::compile_regex(pattern, sensitivity)
+                             : os::compile_basic_regex(pattern, sensitivity);
 
     if (!compiled.has_value()) return false;
 
@@ -1704,7 +1706,9 @@ public:
         m_ec,
         m_sources,
         m_allocator,
-        m_options.has_max_count && m_options.max_count == 0 ? 0 : GREP_READ_BYTE_COUNT,
+        m_options.has_max_count && m_options.max_count == 0
+            ? 0
+            : GREP_READ_BYTE_COUNT,
         SourceBatchReader::SourceDashMode::TreatAsStdin,
         is_recursive ? SourceBatchReader::SourceKindMode::KnownRegular
                      : SourceBatchReader::SourceKindMode::Probe,

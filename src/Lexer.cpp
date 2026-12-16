@@ -1640,29 +1640,29 @@ Lexer::lex_sentinel() throws -> Token *
 {
   ASSERT(has_character());
 
-  let const ch   = chop_character();
-  let const next = chop_character(1);
-  let       kind = Token::Kind::Newline;
+  let const ch         = chop_character();
+  let const next       = chop_character(1);
+  let       kind       = Token::Kind::Newline;
   usize     byte_count = 1;
 
   switch (ch) {
-  case ')': kind = Token::Kind::RightParen; break;
-  case '(': kind = Token::Kind::LeftParen; break;
+  case ')':  kind = Token::Kind::RightParen; break;
+  case '(':  kind = Token::Kind::LeftParen; break;
   case '\n': break;
   case ';':
     kind = Token::Kind::Semicolon;
     switch (next) {
     case ';':
       if (chop_character(2) == '&') {
-        kind = Token::Kind::DoubleSemicolonAmpersand;
+        kind       = Token::Kind::DoubleSemicolonAmpersand;
         byte_count = 3;
       } else {
-        kind = Token::Kind::DoubleSemicolon;
+        kind       = Token::Kind::DoubleSemicolon;
         byte_count = 2;
       }
       break;
     case '&':
-      kind = Token::Kind::SemicolonAmpersand;
+      kind       = Token::Kind::SemicolonAmpersand;
       byte_count = 2;
       break;
     }
@@ -1670,30 +1670,36 @@ Lexer::lex_sentinel() throws -> Token *
   case '&':
     kind = Token::Kind::Ampersand;
     if (next == '&') {
-      kind = Token::Kind::DoubleAmpersand;
+      kind       = Token::Kind::DoubleAmpersand;
       byte_count = 2;
     } else if (next == '>' && bash_additions_enabled()) {
       let const is_append = chop_character(2) == '>';
-      kind = is_append ? Token::Kind::AmpersandDoubleGreater
-                       : Token::Kind::AmpersandGreater;
-      byte_count = is_append ? 3 : 2;
+      kind                = is_append ? Token::Kind::AmpersandDoubleGreater
+                                      : Token::Kind::AmpersandGreater;
+      byte_count          = is_append ? 3 : 2;
     }
     break;
   case '|':
     kind = Token::Kind::Pipe;
     if (next == '|') {
-      kind = Token::Kind::DoublePipe;
+      kind       = Token::Kind::DoublePipe;
       byte_count = 2;
     } else if (next == '&' && bash_additions_enabled()) {
-      kind = Token::Kind::PipeAmpersand;
+      kind       = Token::Kind::PipeAmpersand;
       byte_count = 2;
     }
     break;
   case '>':
     kind = Token::Kind::Greater;
     switch (next) {
-    case '>': kind = Token::Kind::DoubleGreater; byte_count = 2; break;
-    case '=': kind = Token::Kind::GreaterEquals; byte_count = 2; break;
+    case '>':
+      kind       = Token::Kind::DoubleGreater;
+      byte_count = 2;
+      break;
+    case '=':
+      kind       = Token::Kind::GreaterEquals;
+      byte_count = 2;
+      break;
     }
     break;
   case '<':
@@ -1701,14 +1707,17 @@ Lexer::lex_sentinel() throws -> Token *
     switch (next) {
     case '<':
       if (chop_character(2) == '<' && bash_additions_enabled()) {
-        kind = Token::Kind::TripleLess;
+        kind       = Token::Kind::TripleLess;
         byte_count = 3;
       } else {
-        kind = Token::Kind::DoubleLess;
+        kind       = Token::Kind::DoubleLess;
         byte_count = 2;
       }
       break;
-    case '=': kind = Token::Kind::LessEquals; byte_count = 2; break;
+    case '=':
+      kind       = Token::Kind::LessEquals;
+      byte_count = 2;
+      break;
     }
     break;
   default: {
@@ -1865,10 +1874,9 @@ Lexer::validate_nested_expansions(
     bool  is_heredoc,
     bool  is_region_in_double_quotes) throws -> void
 {
-  let const found =
-      lexer::find_nested_substitutions(m_source, region_position, region_length,
-                                       is_heredoc, is_region_in_double_quotes,
-                                       get_quoting_rules());
+  let const found = lexer::find_nested_substitutions(
+      m_source, region_position, region_length, is_heredoc,
+      is_region_in_double_quotes, get_quoting_rules());
 
   for (let const &entry : found) {
     let const outer_location = here(entry.outer_position, entry.outer_length);
@@ -1922,8 +1930,8 @@ lexer::find_nested_substitutions(StringView          source,
 
       if (c == '\'' && !is_in_double_quotes) {
         is_in_single_quotes = true;
-        is_ansi_c_quote     = rules.has_bash_additions && offset > 0 &&
-                              region[offset - 1] == '$';
+        is_ansi_c_quote =
+            rules.has_bash_additions && offset > 0 && region[offset - 1] == '$';
         offset++;
         continue;
       }

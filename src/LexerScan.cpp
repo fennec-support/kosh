@@ -714,7 +714,7 @@ scan_balanced_shell_region(StringView          source,
       if (did_match_keyword) {
         switch (*keyword) {
         case balanced_scan_keyword::case_word:
-          did_match_keyword     = is_command_position;
+          did_match_keyword = is_command_position;
           if (did_match_keyword) has_seen_case_keyword = true;
           break;
 

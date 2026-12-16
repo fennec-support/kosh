@@ -2287,7 +2287,7 @@ format_bash_function_source(StringView source) throws -> String
   }
 
   let const pieces = scan_format_pieces(source_view);
-  let   formatted  = render_format_pieces(pieces, 0, 0, format_layout{4, true});
+  let formatted    = render_format_pieces(pieces, 0, 0, format_layout{4, true});
   if (!formatted.is_empty() && formatted.back() == '\n') {
     formatted.pop_back();
   }

@@ -1211,8 +1211,8 @@ compile_word_regex(StringView       pattern,
 {
 #if defined KOSH_SEPARATE_SPAN_REGEX
   if (is_regex_expansion_too_large(pattern, is_extended)) return None;
-  let const text = is_extended ? String{heap_allocator(), pattern}
-                               : without_repeated_basic_stars(pattern);
+  let const      text = is_extended ? String{heap_allocator(), pattern}
+                                    : without_repeated_basic_stars(pattern);
   compiled_regex compiled{};
   compiled.span_regex = kosh_compile_span_regex(
       text.c_str(), is_extended, sensitivity == case_sensitivity::Insensitive);
@@ -1237,7 +1237,7 @@ compile_word_regex(StringView       pattern,
     text += "\\(.\\)";
   }
   regex_t followed{};
-  int flags = is_extended ? REG_EXTENDED : 0;
+  int     flags = is_extended ? REG_EXTENDED : 0;
   if (sensitivity == case_sensitivity::Insensitive) flags |= REG_ICASE;
   if (regcomp(&followed, text.c_str(), flags) != 0) {
     free_regex(*compiled);
@@ -1274,7 +1274,7 @@ find_regex_span(compiled_regex &compiled,
      Start with the full data pointer so REG_NOTBOL retains the left context. */
   regmatch_t bounds{static_cast<regoff_t>(start),
                     static_cast<regoff_t>(maximum_end + is_retry)};
-  let const flags = REG_STARTEND | (start != 0 ? REG_NOTBOL : 0) |
+  let const  flags = REG_STARTEND | (start != 0 ? REG_NOTBOL : 0) |
                     (is_retry ? REG_NOTEOL : 0);
   if (!is_retry) {
     if (regexec(&compiled.re, data, 1, &bounds, flags) != 0) return None;
@@ -1282,7 +1282,7 @@ find_regex_span(compiled_regex &compiled,
   }
 
   let const &regex = *compiled.followed_by_character;
-  let const count  = regex.re_nsub + 1;
+  let const  count = regex.re_nsub + 1;
   regmatch_t local[3];
   let        extra   = ArrayList<regmatch_t>{heap_allocator()};
   let       *matches = local;
@@ -1300,22 +1300,21 @@ find_regex_span(compiled_regex &compiled,
   let const length = static_cast<regoff_t>(subject.length);
   let const from   = static_cast<regoff_t>(start);
   if (maximum_end == subject.length) {
-    regoff_t first = 0, last = 0;
+    regoff_t     first = 0, last = 0;
     re_registers registers{1, &first, &last};
     compiled.re.regs_allocated = REGS_FIXED;
-    if (re_search(&compiled.re, data, length, from, length - from,
-                  &registers) < 0)
+    if (re_search(&compiled.re, data, length, from, length - from, &registers) <
+        0)
       return None;
     return regex_span{first, last};
   }
 
   /* GNU regex can step past stop in a multibyte or backreference transition.
      Lower the stop until the longest match fits the requested byte range. */
-  for (regoff_t stop = static_cast<regoff_t>(maximum_end); stop >= from;
-       stop--)
+  for (regoff_t stop = static_cast<regoff_t>(maximum_end); stop >= from; stop--)
   {
-    let const count = re_match_2(&compiled.re, data, length, "", 0, from,
-                                 nullptr, stop);
+    let const count =
+        re_match_2(&compiled.re, data, length, "", 0, from, nullptr, stop);
     if (count < 0) return None;
     if (static_cast<usize>(count) <= maximum_end - start)
       return regex_span{from, static_cast<i64>(from) + count};

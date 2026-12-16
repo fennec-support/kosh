@@ -382,7 +382,8 @@ resolve_koshconf_target(const Path &path) throws -> Path
 }
 
 fn
-prepare_koshconf_target(const Path &path, bool is_template = false) throws -> Path
+prepare_koshconf_target(const Path &path,
+                        bool        is_template = false) throws -> Path
 {
   let       target    = resolve_koshconf_target(path);
   let const directory = target.parent_or_current();
@@ -393,8 +394,9 @@ prepare_koshconf_target(const Path &path, bool is_template = false) throws -> Pa
       let const system_dir = system->parent_or_current();
       let       script     = system_dir;
       script.append("rc.kosh");
-      let const is_template_name = utils::equals_ascii_ignoring_case(
-          target.filename(), system->filename()) ||
+      let const is_template_name =
+          utils::equals_ascii_ignoring_case(target.filename(),
+                                            system->filename()) ||
           utils::equals_ascii_ignoring_case(target.filename(), "rc.kosh");
       if (os::paths_are_same_file(target.view(), system->view()) ||
           os::paths_are_same_file(target.view(), script.view()) ||

@@ -1006,8 +1006,8 @@ basic_glob_matches(StringView    glob,
         {
           let const upper = do_get_element_at(range_dash + 1);
 
-          is_matched |= lower.value <= subject.value &&
-                        subject.value <= upper.value;
+          is_matched |=
+              lower.value <= subject.value && subject.value <= upper.value;
           if (should_fold_ascii && literal >= 'a' && literal <= 'z') {
             let const alternate = subject.value ^ 0x20u;
             is_matched |= lower.value <= alternate && alternate <= upper.value;
@@ -1084,8 +1084,9 @@ glob_matches(StringView    glob,
 }
 
 hot fn
-raw_glob_matches(StringView glob, StringView str, bool is_case_sensitive)
-    throws -> bool
+raw_glob_matches(StringView glob,
+                 StringView str,
+                 bool       is_case_sensitive) throws -> bool
 {
   return basic_glob_matches(glob, str, nullptr, 0, glob_charset::Utf8,
                             !is_case_sensitive);

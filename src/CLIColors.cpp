@@ -42,7 +42,8 @@ make_shell_highlight_theme() wontthrow -> highlight_theme
   theme.set_style(highlight_role::unknown_command,
                   color::RedCurlyYellowUnderline);
   theme.set_style(highlight_role::existing_path, color::BrightCyan);
-  theme.set_style(highlight_role::non_executable_path, color::RedCurlyUnderline);
+  theme.set_style(highlight_role::non_executable_path,
+                  color::RedCurlyUnderline);
   theme.set_style(highlight_role::partial_path, color::Cyan);
   theme.set_style(highlight_role::invalid_path, color::RedCurlyYellowUnderline);
   theme.set_style(highlight_role::url, color::BoldWhite);
@@ -193,29 +194,29 @@ color_to_sv(color value, color_variant variant) wontthrow -> StringView
   }
 
   switch (value) {
-  case color::None:                        return "";
-  case color::Reset:                       return "\x1b[0m";
-  case color::Bold:                        return "\x1b[1m";
-  case color::Dim:                         return "\x1b[2m";
-  case color::Italic:                      return "\x1b[3m";
-  case color::Inverse:                     return "\x1b[7m";
-  case color::InverseOff:                  return "\x1b[27m";
-  case color::Black:                       return "\x1b[30m";
-  case color::Red:                         return "\x1b[31m";
-  case color::Green:                       return "\x1b[32m";
-  case color::Yellow:                      return "\x1b[33m";
-  case color::Blue:                        return "\x1b[34m";
-  case color::Magenta:                     return "\x1b[35m";
-  case color::Cyan:                        return "\x1b[36m";
-  case color::White:                       return "\x1b[37m";
-  case color::BrightBlack:                 return "\x1b[90m";
-  case color::BrightRed:                   return "\x1b[91m";
-  case color::BrightGreen:                 return "\x1b[92m";
-  case color::BrightYellow:                return "\x1b[93m";
-  case color::BrightBlue:                  return "\x1b[94m";
-  case color::BrightMagenta:               return "\x1b[95m";
-  case color::BrightCyan:                  return "\x1b[96m";
-  case color::BrightWhite:                 return "\x1b[97m";
+  case color::None:          return "";
+  case color::Reset:         return "\x1b[0m";
+  case color::Bold:          return "\x1b[1m";
+  case color::Dim:           return "\x1b[2m";
+  case color::Italic:        return "\x1b[3m";
+  case color::Inverse:       return "\x1b[7m";
+  case color::InverseOff:    return "\x1b[27m";
+  case color::Black:         return "\x1b[30m";
+  case color::Red:           return "\x1b[31m";
+  case color::Green:         return "\x1b[32m";
+  case color::Yellow:        return "\x1b[33m";
+  case color::Blue:          return "\x1b[34m";
+  case color::Magenta:       return "\x1b[35m";
+  case color::Cyan:          return "\x1b[36m";
+  case color::White:         return "\x1b[37m";
+  case color::BrightBlack:   return "\x1b[90m";
+  case color::BrightRed:     return "\x1b[91m";
+  case color::BrightGreen:   return "\x1b[92m";
+  case color::BrightYellow:  return "\x1b[93m";
+  case color::BrightBlue:    return "\x1b[94m";
+  case color::BrightMagenta: return "\x1b[95m";
+  case color::BrightCyan:    return "\x1b[96m";
+  case color::BrightWhite:   return "\x1b[97m";
   /* Clear inherited bold: some terminals render bold black as bright black. */
   case color::BlackOnBrightBlack:          return "\x1b[22;30;100m";
   case color::BoldBlackOnGreen:            return "\x1b[1;30;42m";
@@ -436,29 +437,29 @@ pure fn
 highlight_role_name(highlight_role role) wontthrow -> StringView
 {
   switch (role) {
-  case highlight_role::comment:           return "comment";
-  case highlight_role::operator_:         return "operator";
-  case highlight_role::string:            return "string";
-  case highlight_role::heredoc:           return "heredoc";
-  case highlight_role::heredoc_delimiter: return "heredoc-delimiter";
-  case highlight_role::variable:          return "variable";
-  case highlight_role::assignment_name:   return "assignment-name";
-  case highlight_role::unset_variable:    return "unset-variable";
-  case highlight_role::flag:              return "flag";
-  case highlight_role::keyword:           return "keyword";
-  case highlight_role::invalid_syntax:    return "invalid-syntax";
-  case highlight_role::function_name:     return "function-name";
-  case highlight_role::resolved_command:  return "resolved-command";
-  case highlight_role::partial_command:   return "partial-command";
-  case highlight_role::unknown_command:   return "unknown-command";
-  case highlight_role::existing_path:     return "existing-path";
+  case highlight_role::comment:             return "comment";
+  case highlight_role::operator_:           return "operator";
+  case highlight_role::string:              return "string";
+  case highlight_role::heredoc:             return "heredoc";
+  case highlight_role::heredoc_delimiter:   return "heredoc-delimiter";
+  case highlight_role::variable:            return "variable";
+  case highlight_role::assignment_name:     return "assignment-name";
+  case highlight_role::unset_variable:      return "unset-variable";
+  case highlight_role::flag:                return "flag";
+  case highlight_role::keyword:             return "keyword";
+  case highlight_role::invalid_syntax:      return "invalid-syntax";
+  case highlight_role::function_name:       return "function-name";
+  case highlight_role::resolved_command:    return "resolved-command";
+  case highlight_role::partial_command:     return "partial-command";
+  case highlight_role::unknown_command:     return "unknown-command";
+  case highlight_role::existing_path:       return "existing-path";
   case highlight_role::non_executable_path: return "non-executable-path";
-  case highlight_role::partial_path:      return "partial-path";
-  case highlight_role::invalid_path:      return "invalid-path";
-  case highlight_role::url:               return "url";
-  case highlight_role::glob:              return "glob";
-  case highlight_role::matching_bracket:  return "matching-bracket";
-  case highlight_role::count:             break;
+  case highlight_role::partial_path:        return "partial-path";
+  case highlight_role::invalid_path:        return "invalid-path";
+  case highlight_role::url:                 return "url";
+  case highlight_role::glob:                return "glob";
+  case highlight_role::matching_bracket:    return "matching-bracket";
+  case highlight_role::count:               break;
   }
 
   return "unknown";

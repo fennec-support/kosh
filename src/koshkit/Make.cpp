@@ -3172,8 +3172,8 @@ parse_makefile_into(EvalContext                     &cxt,
             if (rule == nullptr) {
               MakeRule fresh{cxt.scratch_allocator()};
               fresh.has_rule_header = false;
-              fresh.target = target.clone();
-              rule         = &mk.rules[mk.add_rule(steal(fresh))];
+              fresh.target          = target.clone();
+              rule                  = &mk.rules[mk.add_rule(steal(fresh))];
             }
 
             rule->variable_assignments.push_managed(trim(after_colon));
@@ -3342,7 +3342,9 @@ parse_makefile_into(EvalContext                     &cxt,
             {
               let const has_rule_header = existing->has_rule_header;
 
-              if (has_rule_header && existing->is_double_colon != is_double_colon) {
+              if (has_rule_header &&
+                  existing->is_double_colon != is_double_colon)
+              {
                 throw ErrorWithLocation{
                     mk.active_source_span,
                     "The target '" + target +
@@ -4127,8 +4129,9 @@ build_target(const ExecContext        &ec,
   };
 
   if (explicit_rule_index.has_value()) {
-    let const &rule = double_colon_rule_index.has_value() ? *mk.find_rule(goal)
-                                                          : mk.rules[*explicit_rule_index];
+    let const &rule = double_colon_rule_index.has_value()
+                          ? *mk.find_rule(goal)
+                          : mk.rules[*explicit_rule_index];
     for (let const &assignment : rule.variable_assignments)
       target_assignments.push(assignment.clone());
   }

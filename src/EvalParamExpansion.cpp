@@ -1157,9 +1157,9 @@ EvalContext::ModifierWordExpander::expand_field_reference(
       (rest[0] == '-' || rest.starts_with(":-")))
   {
     let const elements = m_context.collect_array_elements(name);
-    let const is_unset = elements.is_empty() ||
-                         (rest[0] == ':' && elements.count() == 1 &&
-                          elements[0].is_empty());
+    let const is_unset =
+        elements.is_empty() ||
+        (rest[0] == ':' && elements.count() == 1 && elements[0].is_empty());
 
     if (!is_unset) {
       if (is_quoted())

@@ -3576,14 +3576,14 @@ analyze_substitution_body(AnalysisContext                  &actx,
 }
 
 fn
-internal::analyze_region_substitutions(AnalysisContext      &actx,
-                                       const SourceLocation &location,
-                                       usize                 region_position,
-                                       usize                 region_length,
-                                       bool                  is_heredoc,
-                                       bool                  is_unconditional,
-                                       bool is_region_in_double_quotes) throws
-    -> void
+internal::analyze_region_substitutions(
+    AnalysisContext      &actx,
+    const SourceLocation &location,
+    usize                 region_position,
+    usize                 region_length,
+    bool                  is_heredoc,
+    bool                  is_unconditional,
+    bool                  is_region_in_double_quotes) throws -> void
 {
   if (region_position > actx.source.length ||
       region_length > actx.source.length - region_position)

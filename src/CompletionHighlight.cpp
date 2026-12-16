@@ -1844,11 +1844,10 @@ internal::scan_highlight_range(
         let decoded_path_spans =
             ArrayList<highlight_span>{bump_allocator(HIGHLIGHT_ARENA)};
 
-        if (!color_path_argument(0, decoded.text.view(), is_word_terminated,
-                                 should_only_include_directories,
-                                 is_command_position,
-                                 decoded.leading.is_tilde_active,
-                                 decoded_path_spans))
+        if (!color_path_argument(
+                0, decoded.text.view(), is_word_terminated,
+                should_only_include_directories, is_command_position,
+                decoded.leading.is_tilde_active, decoded_path_spans))
           return false;
 
         if (decoded_path_spans.count() == 1 &&

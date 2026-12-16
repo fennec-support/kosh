@@ -283,10 +283,10 @@ open_template_component(HANDLE               parent,
   }();
   if (!nt_create_file) return ERROR_PROC_NOT_FOUND;
 
-  constexpr ULONG       CASE_INSENSITIVE = 0x40, DONT_REPARSE = 0x1000;
-  constexpr ULONG       OPEN_EXISTING_ONLY = 1, CREATE_NEW_ONLY = 2;
-  constexpr ULONG       DIRECTORY_ONLY = 1, SYNCHRONOUS_IO = 0x20,
-                        OPEN_REPARSE_POINT = 0x00200000;
+  constexpr ULONG CASE_INSENSITIVE = 0x40, DONT_REPARSE = 0x1000;
+  constexpr ULONG OPEN_EXISTING_ONLY = 1, CREATE_NEW_ONLY = 2;
+  constexpr ULONG DIRECTORY_ONLY = 1, SYNCHRONOUS_IO = 0x20,
+                  OPEN_REPARSE_POINT = 0x00200000;
   LSA_OBJECT_ATTRIBUTES attributes{};
   attributes.Length             = sizeof(attributes);
   attributes.RootDirectory      = parent;
@@ -414,12 +414,12 @@ create_system_template(const Path &path, StringView contents) throws
         let const count =
             swprintf(temporary, countof(temporary), L"%lckosh-template-%llx",
                      part[0] == L'.' ? L'_' : L'.',
-                     static_cast<unsigned long long>(nonce));
+                         static_cast<unsigned long long>(nonce));
         GUARANTEE(count > 0 && static_cast<usize>(count) < countof(temporary));
         let const          size = static_cast<USHORT>(count * sizeof(wchar_t));
         LSA_UNICODE_STRING staging_name{size, size, temporary};
         error = open_template_component(parent, staging_name, security, false,
-                                        handle);
+                                            handle);
         if (error != ERROR_FILE_EXISTS && error != ERROR_ALREADY_EXISTS) break;
       }
     }
@@ -455,7 +455,7 @@ create_system_template(const Path &path, StringView contents) throws
     rename_info->FileNameLength  = bytes;
     memcpy(rename_info->FileName, part, bytes);
     if (!SetFileInformationByHandle(handle, FileRenameInfo, rename_info,
-                                    static_cast<DWORD>(info_size)))
+                                        static_cast<DWORD>(info_size)))
     {
       let const reason = GetLastError();
       if (reason == ERROR_FILE_EXISTS || reason == ERROR_ALREADY_EXISTS)

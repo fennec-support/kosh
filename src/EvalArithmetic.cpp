@@ -2134,8 +2134,8 @@ public:
       let value = evaluate(argument.first);
 
       if (!m_is_skipping) {
-        arguments.push(CalculatorArgument{steal(value), argument.start,
-                                          argument.end});
+        arguments.push(
+            CalculatorArgument{steal(value), argument.start, argument.end});
       }
     }
 
@@ -3312,9 +3312,9 @@ lex_explicit_radix(StringView from) throws -> Maybe<explicit_radix>
     return None;
   }
 
-  let digits = from.substring_of_length(0, base_digit_count);
-  let const radix = arithmetic_internal::detect_radix_prefix(digits).radix;
-  digits = digits.substring_of_length(
+  let       digits = from.substring_of_length(0, base_digit_count);
+  let const radix  = arithmetic_internal::detect_radix_prefix(digits).radix;
+  digits           = digits.substring_of_length(
       0, arithmetic_internal::count_leading_digits(digits, radix));
 
   while (!digits.is_empty() && digits[0] == '0') {

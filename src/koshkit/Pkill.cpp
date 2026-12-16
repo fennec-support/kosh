@@ -78,11 +78,10 @@ Pkill::execute(const ExecContext               &ec,
     }
 
     is_option_value =
-        can_scan && (argument == "--session" || argument == "--signal" ||
-                     (argument.length > 1 && argument[0] == '-' &&
-                      argument[1] != '-' &&
-                      short_cluster_takes_next_word(FLAG_LIST,
-                                                    argument.substring(1))));
+        can_scan &&
+        (argument == "--session" || argument == "--signal" ||
+         (argument.length > 1 && argument[0] == '-' && argument[1] != '-' &&
+          short_cluster_takes_next_word(FLAG_LIST, argument.substring(1))));
     filtered_args.push(String{cxt.scratch_allocator(), argument});
     filtered_locations.push(arg_locations[index]);
   }
@@ -172,10 +171,10 @@ Pkill::execute(const ExecContext               &ec,
   let const signal_number =
       has_dash_signal
           ? resolve_koshkit_signal(dash_signal, dash_signal_location)
-          : resolve_koshkit_signal(
-                FLAG_PKILL_SIGNAL.is_set() ? FLAG_PKILL_SIGNAL.value()
-                                           : StringView{"TERM"},
-                FLAG_PKILL_SIGNAL.value_location());
+          : resolve_koshkit_signal(FLAG_PKILL_SIGNAL.is_set()
+                                       ? FLAG_PKILL_SIGNAL.value()
+                                       : StringView{"TERM"},
+                                   FLAG_PKILL_SIGNAL.value_location());
 
   let const should_invert  = FLAG_PKILL_INVERSE.is_enabled();
   let const self_pid       = os::get_shell_process_id();
