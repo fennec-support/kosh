@@ -132,8 +132,8 @@ fill_bulk_file_status(const attribute_set_t &returned,
         static_cast<u64>(directory_allocated_byte_count + 511) / 512;
   } else {
     constexpr attrgroup_t REQUIRED_FILE =
-        ATTR_FILE_LINKCOUNT | ATTR_FILE_TOTALSIZE | ATTR_FILE_ALLOCSIZE |
-        ATTR_FILE_DEVTYPE;
+        ATTR_FILE_LINKCOUNT | ATTR_FILE_ALLOCSIZE | ATTR_FILE_DEVTYPE |
+        ATTR_FILE_DATALENGTH;
 
     if ((returned.fileattr & REQUIRED_FILE) != REQUIRED_FILE) return false;
     status.link_count = file_link_count;
@@ -173,8 +173,8 @@ list_directory_status_bulk(StringView dir, Allocator allocator) throws
       ATTR_CMN_ACCESSMASK | ATTR_CMN_FLAGS | ATTR_CMN_FILEID | ATTR_CMN_ERROR;
   attributes.dirattr = ATTR_DIR_LINKCOUNT | ATTR_DIR_MOUNTSTATUS |
                        ATTR_DIR_ALLOCSIZE | ATTR_DIR_DATALENGTH;
-  attributes.fileattr = ATTR_FILE_LINKCOUNT | ATTR_FILE_TOTALSIZE |
-                        ATTR_FILE_ALLOCSIZE | ATTR_FILE_DEVTYPE;
+  attributes.fileattr = ATTR_FILE_LINKCOUNT | ATTR_FILE_ALLOCSIZE |
+                        ATTR_FILE_DEVTYPE | ATTR_FILE_DATALENGTH;
 
   constexpr usize BUFFER_BYTE_COUNT = 64 * 1024;
   alignas(8) char buffer[BUFFER_BYTE_COUNT];
@@ -269,13 +269,13 @@ list_directory_status_bulk(StringView dir, Allocator allocator) throws
                                                     field, end, directory_byte_count) ||
           !read_returned_bulk_attribute(returned.fileattr, ATTR_FILE_LINKCOUNT,
                                                     field, end, file_link_count) ||
-          !read_returned_bulk_attribute(returned.fileattr, ATTR_FILE_TOTALSIZE,
-                                                    field, end, file_byte_count) ||
           !read_returned_bulk_attribute(returned.fileattr, ATTR_FILE_ALLOCSIZE,
                                                     field, end,
                                                     file_allocated_byte_count) ||
           !read_returned_bulk_attribute(returned.fileattr, ATTR_FILE_DEVTYPE,
-                                                    field, end, special_device))
+                                                    field, end, special_device) ||
+          !read_returned_bulk_attribute(returned.fileattr, ATTR_FILE_DATALENGTH,
+                                                    field, end, file_byte_count))
       {
         return None;
       }
