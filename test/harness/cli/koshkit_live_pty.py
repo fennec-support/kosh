@@ -12,6 +12,7 @@ import sys
 import tempfile
 import termios
 import time
+import unicodedata
 
 
 FRAME_MARKER = b"  LIVE"
@@ -97,6 +98,11 @@ def run_pty(binary, command, keys=()):
     updates = bytes(output).replace(LINE_ERASE, b"").split(SYNC_START)[1:]
     frame_parts = [update.split(SYNC_END, 1)[0].split(FRAME_MARKER, 1)[1]
                    for update in updates if SYNC_END in update and FRAME_MARKER in update]
+    narrow_detailed_rows = [
+        row.decode("utf-8", errors="replace")
+        for part in frame_parts[1:]
+        for row in part.split(b"\r\n") if b"  PID " in row
+    ]
     blank_counts = [part.count(b"\r\n\r\n") for part in frame_parts]
     tree_frames = [tree_rows(part) for part in frame_parts if tree_rows(part)]
     small_frames = [rows for rows in tree_frames if len(rows) <= 10]
@@ -126,8 +132,13 @@ def run_pty(binary, command, keys=()):
         "sort_cycle": all(marker in output for marker in (
             b"SORT tree", b"SORT name", b"SORT pid", b"SORT cpu",
             b"SORT memory")),
-        "search_query": b"SEARCH /1" in output,
-        "search_cleared": bool(frame_parts) and b"SEARCH" not in frame_parts[-1],
+        "search_applied": b"SEARCH /999999999\r\n\x1b[J" in output,
+        "search_cleared": bool(frame_parts) and bool(tree_rows(frame_parts[-1])),
+        "detailed_rows_fit": bool(narrow_detailed_rows) and all(
+            sum(2 if unicodedata.east_asian_width(char) in "WF" else 1
+                for char in row if unicodedata.category(char) not in ("Mn", "Me", "Cf")) <= 45
+            for row in narrow_detailed_rows
+        ),
         "debug_trap": b"Encountered a debug trap" in output,
         "scroll_room": bool(tree_frames) and bool(small_frames)
         and len(tree_frames[0]) > len(small_frames[0])
@@ -258,11 +269,13 @@ def main():
         ("evilnet-pty", "koshkit --color never evilnet --traffic --live=0.05 "
          "--cumulative=0.1", ()),
         ("evilss-pty", "koshkit --color never evilss --live=0.05", ()),
-        ("evilps-pty", "koshkit --color never evilps --cpu --live=0.05 "
+        ("evilps-pty", "koshkit --color never evilps -a --live=0.05 "
          "--cumulative=0.1 -1",
          ((b"s", b"SORT name"), (b"s", b"SORT pid"), (b"s", b"SORT cpu"),
           (b"s", b"SORT memory"), (b"s", b"SORT tree\r\n"),
-          (b"/1", b"SEARCH /1"), (b"\r\x1b\x01", b"SORT tree\r\n"))),
+          (b"/999999999", b"SEARCH /999999999\r\n"),
+          (b"\r", b"SEARCH /999999999\r\n\x1b[J"),
+          (b"\x1b", b"SORT tree\r\n\x1b[K"))),
     ):
         result = run_pty(binary, command, keys)
         requirements = {"status": 130, "resized": True,
@@ -275,8 +288,9 @@ def main():
                         "blank_separator": True}
         if keys:
             requirements["sort_cycle"] = True
-            requirements["search_query"] = True
+            requirements["search_applied"] = True
             requirements["search_cleared"] = True
+            requirements["detailed_rows_fit"] = True
         ok &= check(name, result, requirements)
         if result["frames"] < 2:
             print("%s FAIL fewer than two live frames" % name)

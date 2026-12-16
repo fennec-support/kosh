@@ -227,6 +227,7 @@ struct evilps_render_options
   Maybe<evilps_sort_key>     sort_key{};
   report_sampling_mode       sampling{report_sampling_mode::Instant};
   usize                      line_width_limit{SIZE_MAX};
+  bool                       should_clip_rows{false};
   bool                       should_color{false};
   evilps_parent_display_mode parent_mode{
       evilps_parent_display_mode::HideAncestors};
@@ -491,6 +492,23 @@ append_label(String                      &output,
 
     append_bounded_command(output, node.command_line.view(), separator,
                            options.line_width_limit, should_color);
+  }
+
+  if (options.should_clip_rows) {
+    let const newline_position = output.find_last_character('\n');
+    let const row_position =
+        newline_position.has_value() ? *newline_position + 1 : 0;
+    let const row                 = output.view().substring(row_position);
+    let const column_count        = options.line_width_limit;
+    usize     actual_column_count = 0;
+    let const kept_byte_count =
+        toiletline::get_byte_offset_at_or_before_display_cell(
+            row, column_count, actual_column_count);
+
+    if (kept_byte_count < row.length) {
+      output.truncate(row_position + kept_byte_count);
+      if (should_color) output += colors::color_to_sv(colors::color::Reset);
+    }
   }
 
   output += "\n";
@@ -1058,9 +1076,10 @@ EvilPS::execute(const ExecContext               &ec,
       render_options.output_limit     = output_limit;
       render_options.search           = state.search.view();
       if (!FLAG_EVILPS_WIDE.is_enabled() && dimensions.is_terminal &&
-          dimensions.columns > 8)
+          dimensions.columns != 0)
       {
         render_options.line_width_limit = dimensions.columns;
+        render_options.should_clip_rows = true;
       }
 
       let const should_style = dimensions.is_terminal && should_color;
