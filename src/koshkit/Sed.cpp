@@ -466,30 +466,27 @@ parse_sed_script(StringView              script,
             "Write a delimiter and two translation strings after y"};
       let const delimiter = script[position++];
 
-      command.replacement =
+      let const source =
           parse_sed_delimited(script, position, delimiter, allocator);
-
       let const destination =
           parse_sed_delimited(script, position, delimiter, allocator);
 
-      if (command.replacement.length() != destination.length())
+      if (source.length() != destination.length()) {
         throw SedParseError{
             position, "Translation strings have different lengths",
             "Use translation strings with the same number of bytes"};
-      command.replacement += destination.view();
-
-      let const source_length = command.replacement.length() / 2;
+      }
 
       for (u16 byte = 0; byte < 256; byte++)
         command.translation[byte] = static_cast<char>(byte);
 
-      for (usize source_position = 0; source_position < source_length;
+      for (usize source_position = 0; source_position < source.length();
            source_position++)
       {
-        command.translation[static_cast<u8>(
-            command.replacement[source_position])] =
-            command.replacement[source_length + source_position];
+        command.translation[static_cast<u8>(source[source_position])] =
+            destination[source_position];
       }
+
       break;
     }
     case 's': {
@@ -748,17 +745,6 @@ append_sed_replacement(String                          &output,
   }
 }
 
-static fn
-append_sed_pattern_space(String    &output,
-                         StringView line,
-                         bool       has_terminating_newline) throws -> void
-{
-  output += line;
-  if (has_terminating_newline) {
-    output += FLAG_SED_NULL_DATA.is_enabled() ? '\0' : '\n';
-  }
-}
-
 /* memory: result is allocated from allocator and moved into line when a
            replacement is made.
    time:   at most line.length() + 1 iterations, since each one advances
@@ -968,7 +954,10 @@ Sed::execute(const ExecContext               &ec,
   let const do_print_pattern_space =
       [&](StringView text, bool has_terminating_newline) throws {
         do_close_output_line();
-        append_sed_pattern_space(output, text, has_terminating_newline);
+        output += text;
+
+        if (has_terminating_newline) output += line_delimiter;
+
         is_output_line_open = !has_terminating_newline;
       };
 
@@ -1139,9 +1128,8 @@ Sed::execute(const ExecContext               &ec,
         continue;
       }
 
-      let reader = utils::BufferedLineReader{
-          input->descriptor, heap_allocator(),
-          FLAG_SED_NULL_DATA.is_enabled() ? '\0' : '\n'};
+      let reader = utils::BufferedLineReader{input->descriptor,
+                                             heap_allocator(), line_delimiter};
 
       while (!should_quit) {
         let const result = reader.next();
