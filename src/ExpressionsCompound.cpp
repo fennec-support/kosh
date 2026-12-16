@@ -863,46 +863,54 @@ Pipeline::evaluate_with_compound_stages(EvalContext &cxt) const throws
       if (!is_first) stage_in = last_stdin;
 
       bool should_run_in_parent = false;
+      bool should_expand_final  = false;
 
       if (is_last && !is_async()) {
         if (is_monitored) {
           should_run_in_parent = !is_foreground_job;
-        } else if (cxt.runtime_state().is_bash_compatible() ||
-                   simple == nullptr)
-        {
-          should_run_in_parent = do_run_last_stage_in_parent(false);
         } else {
-          ASSERT(stage_in.has_value());
-          let const saved_stdin = os::save_and_replace_descriptor(0, *stage_in);
-          defer { os::restore_descriptor(saved_stdin); };
-
-          if (!saved_stdin.is_dup2_ok) {
-            throw ErrorWithLocation{stage->source_location(),
-                                    "Could not connect the pipeline input"};
-          }
-
-          should_run_in_parent = do_run_last_stage_in_parent(true);
+          should_expand_final =
+              !cxt.runtime_state().is_bash_compatible() && simple != nullptr;
+          if (!should_expand_final)
+            should_run_in_parent = do_run_last_stage_in_parent(false);
         }
       }
 
-      if (should_run_in_parent) {
-        let saved_stdin = os::saved_descriptor{};
+      let  saved_stdin        = Maybe<os::saved_descriptor>{};
+      bool should_close_stdin = false;
 
-        if (stage_in.has_value()) {
-          saved_stdin = os::save_and_replace_descriptor(0, *stage_in);
-          os::close_fd(*stage_in);
-          last_stdin = KOSH_INVALID_FD;
-          if (!saved_stdin.is_dup2_ok) {
-            os::restore_descriptor(saved_stdin);
+      defer {
+        if (saved_stdin.has_value()) os::restore_descriptor(*saved_stdin);
+        if (should_close_stdin) unused(os::close_shell_fd(0));
+      };
+
+      if ((should_expand_final || should_run_in_parent) && stage_in.has_value())
+      {
+        if (*stage_in == os::descriptor_from_fd_number(0)) {
+          if (!os::replace_descriptor(0, *stage_in)) {
             throw ErrorWithLocation{stage->source_location(),
                                     "Could not connect the pipeline input"};
           }
+
+          should_close_stdin = true;
+        } else {
+          saved_stdin = os::save_and_replace_descriptor(0, *stage_in);
+          if (!saved_stdin->is_dup2_ok) {
+            throw ErrorWithLocation{stage->source_location(),
+                                    "Could not connect the pipeline input"};
+          }
+
+          os::close_fd(*stage_in);
         }
 
-        defer {
-          if (stage_in.has_value()) os::restore_descriptor(saved_stdin);
-        };
+        stage_in   = None;
+        last_stdin = KOSH_INVALID_FD;
+      }
 
+      if (should_expand_final)
+        should_run_in_parent = do_run_last_stage_in_parent(true);
+
+      if (should_run_in_parent) {
         let const was_in_stage = cxt.job_table_store().is_in_pipeline_stage();
         cxt.job_table_store().set_in_pipeline_stage(true);
         defer {
