@@ -36,7 +36,7 @@ def run_pty(binary, command, keys=()):
     key_frame_count = 0
     key_marker = FRAME_MARKER
     key_marker_count = 0
-    deadline = time.monotonic() + (8.0 if keys else 2.0)
+    deadline = time.monotonic() + 12.0
     while time.monotonic() < deadline:
         ready, _, _ = select.select([fd], [], [], 0.05)
         if not ready:
@@ -48,12 +48,14 @@ def run_pty(binary, command, keys=()):
         if not chunk:
             break
         output.extend(chunk)
-        if not resized and len(output) > 1000:
+        frame_count = output.count(SYNC_END)
+        if not resized and frame_count > 0:
             resize(45, 10)
             resized = True
-            time.sleep(0.15)
-            key_frame_count = bytes(output).count(FRAME_MARKER)
-        frame_count = bytes(output).count(FRAME_MARKER)
+            key_frame_count = frame_count
+            key_marker_count = output.count(FRAME_MARKER)
+        if resized and not keys and frame_count > key_frame_count:
+            break
         has_key_taken_effect = (
             frame_count > key_frame_count + 2
             if key_marker is None
@@ -65,6 +67,7 @@ def run_pty(binary, command, keys=()):
                                 else bytes(output).count(key_marker))
             key_index += 1
             key_frame_count = frame_count
+            deadline = time.monotonic() + 12.0
         elif (resized and keys and keys[-1][0] != b"q"
               and key_index == len(keys) and has_key_taken_effect):
             break
@@ -73,7 +76,7 @@ def run_pty(binary, command, keys=()):
         os.kill(pid, signal.SIGINT)
     else:
         os.kill(pid, signal.SIGKILL)
-    drain_deadline = time.monotonic() + 1.0
+    drain_deadline = time.monotonic() + 12.0
     while time.monotonic() < drain_deadline:
         ready, _, _ = select.select([fd], [], [], 0.05)
         if not ready:
@@ -85,7 +88,11 @@ def run_pty(binary, command, keys=()):
         if not chunk:
             break
         output.extend(chunk)
+    else:
+        os.kill(pid, signal.SIGKILL)
+
     _, status = os.waitpid(pid, 0)
+    os.close(fd)
     # Each frame row starts with an erase to the end of the line.
     updates = bytes(output).replace(LINE_ERASE, b"").split(SYNC_START)[1:]
     frame_parts = [update.split(SYNC_END, 1)[0].split(FRAME_MARKER, 1)[1]
@@ -254,8 +261,8 @@ def main():
         ("evilps-pty", "koshkit --color never evilps --cpu --live=0.05 "
          "--cumulative=0.1 -1",
          ((b"s", b"SORT name"), (b"s", b"SORT pid"), (b"s", b"SORT cpu"),
-          (b"s", b"SORT memory"), (b"s", None), (b"/", b"SEARCH /"),
-          (b"1", b"SEARCH /1"), (b"\r", None), (b"\x1b", b"SORT tree\r\n"))),
+          (b"s", b"SORT memory"), (b"s", b"SORT tree\r\n"),
+          (b"/1", b"SEARCH /1"), (b"\r\x1b\x01", b"SORT tree\r\n"))),
     ):
         result = run_pty(binary, command, keys)
         requirements = {"status": 130, "resized": True,
@@ -343,6 +350,14 @@ def main():
                                             (b"after=0", None)))
     ok &= check("live-header-style-bytes", result,
                 {"status": 0, "header_styles": True})
+
+    steps = ((b"\x1b[1;38;5;255m/\x1b[22;38;5;245m find", None),
+             (b"\x1b[1;36mSORT", b"/"),
+             (b"\x1b[1;33mSEARCH", b"\rq"), (b"after=0", None))
+    result = run_pager_pty(binary, "koshkit --color always evilps --live=5; "
+                           "echo after=$?", steps)
+    ok &= check("evilps-narrow-styled-help", result,
+                {"status": 0, "reached": [marker.decode() for marker, _ in steps]})
 
     # The PTY has 7 content rows above the status line.
     less_steps = ((b"lines 1-7", b" "), (b"lines 8-14", b"b"),

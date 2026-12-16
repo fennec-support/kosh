@@ -4193,6 +4193,8 @@ enumerate_processes(process_detail detail) throws
     process.command_line = process.name.clone();
 
     if (detail == process_detail::ResourceStats) {
+      process.thread_count = static_cast<u32>(entry.cntThreads);
+
       let handle = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ,
                                FALSE, entry.th32ProcessID);
       let const has_address_space_access = handle != nullptr;
@@ -4216,7 +4218,8 @@ enumerate_processes(process_detail detail) throws
         PROCESS_MEMORY_COUNTERS memory{};
         memory.cb = sizeof(memory);
         if (GetProcessMemoryInfo(handle, &memory, sizeof(memory)) != 0) {
-          process.resident_kib = memory.WorkingSetSize / 1024;
+          process.resident_kib     = memory.WorkingSetSize / 1024;
+          process.page_fault_count = static_cast<u64>(memory.PageFaultCount);
         }
 
         uintptr_t                address = 0;

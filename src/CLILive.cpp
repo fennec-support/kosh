@@ -671,12 +671,14 @@ LiveView::append_frame_start(String                     &frame,
 
   let hints = String{allocator, "q quit"};
 
-  if (m_options.should_scroll) hints += "|j/k scroll";
-
   if (!m_options.extra_key_hints.is_empty()) {
     hints += '|';
     hints += m_options.extra_key_hints;
   }
+
+  let const required_hint_count = get_hint_entry_count(hints.view());
+
+  if (m_options.should_scroll) hints += "|j/k scroll";
 
   let const pieces =
       header_pieces{m_options.title, clock.view(), labels.view(), hints.view()};
@@ -687,12 +689,12 @@ LiveView::append_frame_start(String                     &frame,
   while (get_header_length(pieces, fit) > width) {
     if (fit.has_labels) {
       fit.has_labels = false;
-    } else if (fit.hint_entry_count > 1) {
+    } else if (fit.hint_entry_count > required_hint_count) {
       fit.hint_entry_count--;
     } else if (fit.has_clock) {
       fit.has_clock = false;
-    } else if (fit.hint_entry_count == 1) {
-      fit.hint_entry_count = 0;
+    } else if (fit.hint_entry_count != 0) {
+      fit.hint_entry_count--;
     } else {
       break;
     }

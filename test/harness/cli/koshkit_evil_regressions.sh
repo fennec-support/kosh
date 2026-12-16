@@ -19,10 +19,20 @@ printf 'evilps-pid-labels=%s\n' "$ps_pid_labels"
 
 ps_all=$($BIN -c 'koshkit --color never evilps -a -3')
 case $ps_all in
-  *'['*CPU*MEM*']'*) ps_all_format=matched ;;
+  *'  PID '*[0-9]'  USER '*'  CPU '*'  MEM '*) ps_all_format=matched ;;
   *) ps_all_format=wrong ;;
 esac
 printf 'evilps-all-format=%s\n' "$ps_all_format"
+
+ps_counters=matched
+if [ -r /proc/$$/stat ]; then
+  ps_counters=wrong
+  ps_self=$("$BIN" -c 'koshkit --color never evilps -a -1 "$1"' kosh "$$")
+  case $ps_self in
+    *'  THR 1  FAULTS '[0-9]*'  |  '*) ps_counters=matched ;;
+  esac
+fi
+printf 'evilps-process-counters=%s\n' "$ps_counters"
 
 # Both listings start at process 1, since the pid sort starts at the lowest
 # visible identifier and some systems show a process 0.

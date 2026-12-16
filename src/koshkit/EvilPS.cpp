@@ -38,8 +38,8 @@ FLAG(EVILPS_ALL,
      Bool,
      'a',
      "all",
-     "Show process identifiers, owners, processor time, memory, and command "
-     "lines.");
+     "Show process identifiers, owners, CPU, memory, thread and page fault "
+     "counts when available, and command lines.");
 FLAG(EVILPS_ARGUMENTS, Bool, 'A', "arguments", "Show the command line.");
 FLAG(EVILPS_OWNER, Bool, 'U', "show-owner", "Show the owner of each process.");
 FLAG(EVILPS_CPU,
@@ -128,18 +128,20 @@ resolve_sort_key(StringView value) throws -> Maybe<evilps_sort_key>
 
 struct tree_node
 {
-  i64    pid{0};
-  i64    parent_pid{0};
-  u64    cpu_milliseconds{0};
-  u64    cpu_percentage_hundredths{0};
-  u64    resident_kib{0};
-  u64    start_token{0};
-  u32    owner_id{0};
-  String name{heap_allocator()};
-  String command_line{heap_allocator()};
-  bool   has_cpu_percentage{false};
-  bool   was_rendered{false};
-  bool   is_search_visible{true};
+  i64        pid{0};
+  i64        parent_pid{0};
+  u64        cpu_milliseconds{0};
+  u64        cpu_percentage_hundredths{0};
+  u64        resident_kib{0};
+  u64        start_token{0};
+  u32        owner_id{0};
+  Maybe<u32> thread_count;
+  Maybe<u64> page_fault_count;
+  String     name{heap_allocator()};
+  String     command_line{heap_allocator()};
+  bool       has_cpu_percentage{false};
+  bool       was_rendered{false};
+  bool       is_search_visible{true};
 };
 
 struct LiveProcessCpuRow
@@ -333,12 +335,14 @@ append_cpu_value(String              &output,
 fn
 append_bounded_command(String    &output,
                        StringView command,
+                       StringView separator,
                        usize      line_width_limit,
                        bool       should_color) throws -> void
 {
   if (command.is_empty()) return;
+
   if (line_width_limit == 0 || line_width_limit == SIZE_MAX) {
-    output += " ";
+    output += separator;
     append_report_text(output, command, colors::color::Dim, should_color);
 
     return;
@@ -350,19 +354,16 @@ append_bounded_command(String    &output,
                                 : output.view();
   let const current_width = toiletline::get_display_width(current_line);
 
-  if (current_width >= line_width_limit) return;
+  if (current_width >= line_width_limit ||
+      separator.length >= line_width_limit - current_width)
+  {
+    return;
+  }
 
-  /* e.g. output ends with "abcd", line_width_limit is 20, and the command is
-     "/usr/bin/python3 script.py --flag" (33 cells). current_width is 4, and
-     available is 20 - 4 - 1 = 15 cells, after the space. the command is wider,
-     so 15 - 3 = 12 cells of it are kept before "...".
-     -> output is "abcd /usr/bin/pyt..." (20 cells) */
-  let const available = line_width_limit - current_width - 1;
+  let const available = line_width_limit - current_width - separator.length;
 
-  if (available == 0) return;
-  /* at this point: available is at least 1, and command is not empty. */
+  output += separator;
 
-  output += " ";
   if (toiletline::get_display_width(command) <= available) {
     append_report_text(output, command, colors::color::Dim, should_color);
 
@@ -399,25 +400,34 @@ append_label(String                      &output,
 {
   let const should_color = options.should_color;
   let const sort_key     = options.sort_key;
+  let const is_detailed  = FLAG_EVILPS_ALL.is_enabled();
 
   append_report_text(
       output, node.name.view(),
       colors::ColorStyle{colors::color::BoldGreen, colors::color_variant::Soft},
       should_color);
 
-  if (FLAG_EVILPS_ALL.is_enabled() || FLAG_EVILPS_PIDS.is_enabled()) {
-    output += "(";
+  if (is_detailed || FLAG_EVILPS_PIDS.is_enabled()) {
+    if (is_detailed)
+      output += "  PID ";
+    else
+      output += '(';
+
     append_report_text(
         output, String::from(static_cast<u64>(node.pid), allocator).view(),
         colors::ColorStyle{colors::color::Cyan, colors::color_variant::Soft},
         should_color);
-    output += ")";
+    if (!is_detailed) output += ')';
   }
 
-  if (FLAG_EVILPS_ALL.is_enabled() || FLAG_EVILPS_OWNER.is_enabled()) {
+  if (is_detailed || FLAG_EVILPS_OWNER.is_enabled()) {
     let const owner = utils::user_name_or_id(node.owner_id, allocator);
 
-    output += ",";
+    if (is_detailed)
+      output += "  USER ";
+    else
+      output += ',';
+
     append_report_text(
         output, owner.view(),
         colors::ColorStyle{colors::color::Yellow, colors::color_variant::Soft},
@@ -432,7 +442,11 @@ append_label(String                      &output,
       (sort_key.has_value() && *sort_key == evilps_sort_key::Memory);
 
   if (should_show_cpu || should_show_memory) {
-    output += " [";
+    if (is_detailed)
+      output += "  ";
+    else
+      output += " [";
+
     if (should_show_cpu) {
       append_report_text(output, "CPU",
                          colors::ColorStyle{colors::color::BoldCyan,
@@ -455,13 +469,27 @@ append_label(String                      &output,
       output += format_human_size(node.resident_kib * 1024, allocator).view();
     }
 
-    output += "]";
+    if (!is_detailed) output += ']';
   }
 
-  if ((FLAG_EVILPS_ALL.is_enabled() || FLAG_EVILPS_ARGUMENTS.is_enabled()) &&
+  if (is_detailed && node.thread_count.has_value()) {
+    output += "  THR ";
+    output += String::from(static_cast<u64>(*node.thread_count), allocator);
+  }
+
+  if (is_detailed && node.page_fault_count.has_value()) {
+    output += "  FAULTS ";
+    output += String::from(*node.page_fault_count, allocator);
+  }
+
+  if ((is_detailed || FLAG_EVILPS_ARGUMENTS.is_enabled()) &&
       !node.command_line.is_empty())
   {
-    append_bounded_command(output, node.command_line.view(),
+    let separator = StringView{" "};
+
+    if (is_detailed) separator = "  |  ";
+
+    append_bounded_command(output, node.command_line.view(), separator,
                            options.line_width_limit, should_color);
   }
 
@@ -584,6 +612,9 @@ read_process_nodes(Allocator            allocator,
     node.resident_kib     = process.resident_kib;
     node.start_token      = process.start_token;
     node.owner_id         = process.owner_id;
+    node.thread_count     = process.thread_count;
+    node.page_fault_count = process.page_fault_count;
+
     if (should_escape_text) {
       node.name = escape_terminal_text(allocator, process.name.view());
       node.command_line =
@@ -1032,17 +1063,31 @@ EvilPS::execute(const ExecContext               &ec,
         render_options.line_width_limit = dimensions.columns;
       }
 
-      frame += "SORT ";
-      frame += state.sort_key.has_value()
-                   ? SORT_NAMES[static_cast<usize>(*state.sort_key)]
-                   : StringView{"tree"};
+      let const should_style = dimensions.is_terminal && should_color;
+      let       sort_name    = StringView{"tree"};
+
+      if (state.sort_key.has_value()) {
+        sort_name = SORT_NAMES[static_cast<usize>(*state.sort_key)];
+      }
+
+      append_report_text(frame, "SORT", colors::color::BoldCyan, should_style);
+      frame += ' ';
+      append_report_text(frame, sort_name, colors::color::BoldWhite,
+                         should_style);
+
       if (!state.search.is_empty() || !state.input.is_empty()) {
-        frame += " | SEARCH ";
-        if (!state.input.is_empty())
-          frame += state.input.view();
-        else {
-          frame += "/";
-          frame += state.search.view();
+        frame += " | ";
+        append_report_text(frame, "SEARCH", colors::color::BoldYellow,
+                           should_style);
+        frame += ' ';
+
+        if (!state.input.is_empty()) {
+          append_report_text(frame, state.input.view(), colors::color::Yellow,
+                             should_style);
+        } else {
+          frame += '/';
+          append_report_text(frame, state.search.view(), colors::color::Yellow,
+                             should_style);
         }
       }
 
@@ -1060,7 +1105,7 @@ EvilPS::execute(const ExecContext               &ec,
     let options = report_options->make_view_options("evilps", should_color,
                                                     started_at_nanoseconds);
 
-    options.extra_key_hints                       = "s sort|/ search";
+    options.extra_key_hints                       = "s sort|/ find";
     options.pinned_row_count                      = 1;
     options.should_render_first_frame_immediately = true;
 

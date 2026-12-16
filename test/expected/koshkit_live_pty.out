@@ -16,6 +16,7 @@ evilnet-redirected PASS
 evilps-redirected PASS
 evilnet-forced-color-redirected PASS
 live-header-style-bytes PASS
+evilps-narrow-styled-help PASS
 less-keys PASS
 pager-inverse-off-bytes PASS
 more-keys PASS

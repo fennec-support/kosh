@@ -2547,15 +2547,20 @@ T}
 T{
 \f[CR]evilps\f[R]
 T}@T{
-Renders process hierarchy tree, limited to the PID operands when given
-(\f[CR]\-p\f[R] PID column, \f[CR]\-n\f[R] numeric sort, \f[CR]\-a\f[R]
-all fields, \f[CR]\-A\f[R] command lines, \f[CR]\-U\f[R] owners,
-\f[CR]\-c\f[R] CPU, \f[CR]\-M\f[R] memory,
-\f[CR]\-w\f[R]/\f[CR]\-\-wide\f[R] untruncated, \f[CR]\-NUMBER\f[R] row
-limit, \f[CR]\-l\f[R]/\f[CR]\-\-live[=N]\f[R] with \f[CR]s\f[R] sort
-cycle and \f[CR]/\f[R] search,
-\f[CR]\-C\f[R]/\f[CR]\-\-cumulative[=M]\f[R], and \f[CR]\-\-sort\f[R] by
-\f[CR]name\f[R], \f[CR]pid\f[R], \f[CR]cpu\f[R], \f[CR]memory\f[R]).
+Shows the process tree and accepts a PID to select its root.
+Use \f[CR]\-a\f[R] for all fields, including current thread counts and
+cumulative page faults when the OS provides them.
+Use \f[CR]\-p\f[R] for PIDs, \f[CR]\-n\f[R] for numeric sort,
+\f[CR]\-A\f[R] for command lines, \f[CR]\-U\f[R] for owners,
+\f[CR]\-c\f[R] for CPU, \f[CR]\-M\f[R] for memory,
+\f[CR]\-w\f[R]/\f[CR]\-\-wide\f[R] for full command lines, and
+\f[CR]\-NUMBER\f[R] to limit the number of processes.
+In \f[CR]\-l\f[R]/\f[CR]\-\-live[=N]\f[R], \f[CR]s\f[R] cycles the sort
+order, \f[CR]/\f[R] starts a search, Enter applies it, and Esc clears
+it.
+The utility also accepts \f[CR]\-C\f[R]/\f[CR]\-\-cumulative[=M]\f[R]
+and \f[CR]\-\-sort\f[R] by \f[CR]name\f[R], \f[CR]pid\f[R],
+\f[CR]cpu\f[R], or \f[CR]memory\f[R].
 T}
 T{
 \f[CR]evilss\f[R]

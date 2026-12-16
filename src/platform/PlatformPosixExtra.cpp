@@ -1486,6 +1486,10 @@ enumerate_processes(process_detail detail) throws
             static_cast<u64>(task_info.pti_total_user +
                              task_info.pti_total_system) /
             1000000;
+        if (task_info.pti_threadnum >= 0)
+          process.thread_count = static_cast<u32>(task_info.pti_threadnum);
+        if (task_info.pti_faults >= 0)
+          process.page_fault_count = static_cast<u64>(task_info.pti_faults);
       }
     }
 
@@ -1713,6 +1717,17 @@ enumerate_processes(process_detail detail) throws
         }
 
         if (should_include_resource_stats) {
+          let const thread_count      = nth_space_field(fields, 17).to<u32>();
+          let const minor_fault_count = nth_space_field(fields, 7).to<u64>();
+          let const major_fault_count = nth_space_field(fields, 9).to<u64>();
+
+          if (!thread_count.is_error())
+            process.thread_count = thread_count.value();
+          if (!minor_fault_count.is_error() && !major_fault_count.is_error()) {
+            process.page_fault_count =
+                minor_fault_count.value() + major_fault_count.value();
+          }
+
           u64 cpu_tick_count = 0;
 
           if (let const user_ticks = nth_space_field(fields, 11).to<i64>();

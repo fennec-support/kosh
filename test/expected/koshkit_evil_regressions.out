@@ -2,6 +2,7 @@ evilps-tree=matched
 evilps-limit=matched
 evilps-pid-labels=matched
 evilps-all-format=matched
+evilps-process-counters=matched
 evilps-sorted-roots=matched
 evilps-sort-prefixes=matched
 evilio-process-sort-keys=matched

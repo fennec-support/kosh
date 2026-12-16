@@ -796,20 +796,22 @@ process_from_pid(i64 pid) wontthrow -> process;
 
 struct process_entry
 {
-  i64    pid{0};
-  i64    parent_pid{0};
-  String name{heap_allocator()};
-  String command_line{heap_allocator()};
-  u64    virtual_kib{0};
-  u64    resident_kib{0};
-  u64    cpu_milliseconds{0};
-  u64    start_token{0};
-  i64    session_id{-1};
-  u32    owner_id{0};
-  char   state{'?'};
+  i64        pid{0};
+  i64        parent_pid{0};
+  String     name{heap_allocator()};
+  String     command_line{heap_allocator()};
+  u64        virtual_kib{0};
+  u64        resident_kib{0};
+  u64        cpu_milliseconds{0};
+  u64        start_token{0};
+  i64        session_id{-1};
+  u32        owner_id{0};
+  char       state{'?'};
+  Maybe<u32> thread_count;
+  Maybe<u64> page_fault_count;
 };
 
-static_assert(sizeof(usize) != 8 || sizeof(process_entry) == 176);
+static_assert(sizeof(usize) != 8 || sizeof(process_entry) == 200);
 
 fn
 enumerate_processes(process_detail detail = process_detail::Basic)
