@@ -1510,16 +1510,12 @@ EvalContext::run_captured_substitution(const Expression     *ast,
     return do_evaluate_in_process();
   } catch (...) {
     if (!did_begin_restoration) {
-      let const error = std::current_exception();
-
       try {
         restore_state(steal(snapshot));
         note_subshell_child_exit();
       } catch (...) {
         LOG(Debug, "restoring an interrupted command substitution failed");
       }
-
-      std::rethrow_exception(error);
     }
 
     throw;
