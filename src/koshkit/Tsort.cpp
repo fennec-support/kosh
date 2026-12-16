@@ -23,7 +23,6 @@ struct tsort_vertex
   StringView       name;
   ArrayList<usize> outgoing;
   usize            incoming_count{0};
-  bool             is_emitted{false};
 };
 
 /* memory: tokens, vertex_indices, vertices with one outgoing list each,
@@ -73,8 +72,8 @@ Tsort::execute(const ExecContext               &ec,
 
     let const index = vertices.count();
 
-    vertices.push(tsort_vertex{name, ArrayList<usize>{cxt.scratch_allocator()},
-                               0, false});
+    vertices.push(
+        tsort_vertex{name, ArrayList<usize>{cxt.scratch_allocator()}});
     vertex_indices.set(name, index);
 
     return index;
@@ -125,14 +124,11 @@ Tsort::execute(const ExecContext               &ec,
 
   let   output         = String{cxt.scratch_allocator()};
   usize ready_position = 0;
-  usize emitted_count  = 0;
 
   while (ready_position < ready.count()) {
     let const index  = ready[ready_position++];
     let      &vertex = vertices[index];
 
-    vertex.is_emitted = true;
-    emitted_count++;
     output += vertex.name;
     output += '\n';
 
@@ -145,15 +141,16 @@ Tsort::execute(const ExecContext               &ec,
 
   i32 status = 0;
 
-  if (emitted_count != vertices.count()) {
+  if (ready_position != vertices.count()) {
     report_soft_koshkit_error(ec, cxt, "Input contains a cycle");
     status = 1;
 
-    for (let const &vertex : vertices)
-      if (!vertex.is_emitted) {
-        output += vertex.name;
-        output += '\n';
-      }
+    for (let const &vertex : vertices) {
+      if (vertex.incoming_count == 0) continue;
+
+      output += vertex.name;
+      output += '\n';
+    }
   }
 
   ec.print_to_stdout(output);
