@@ -58,5 +58,23 @@ chmod 755 "$upstream" "$upstream/git"
 (cd "$upstream" &&
     PATH=":/nonexistent" "$BIN" -c 'echo "ahead=[${KOSH_GIT_AHEAD-}]"')
 if [ -f "$upstream/planted-ran" ]; then echo "planted-git=ran"; else echo "planted-git=not-run"; fi
+if command -v git >/dev/null 2>&1; then
+    history=$root/history
+    git init -q -b main "$history" || exit 1
+    for commit in first second third; do
+        git -C "$history" -c user.name=Test -c user.email=test@example.invalid \
+            -c commit.gpgsign=false commit -q --allow-empty -m "$commit" || exit 1
+    done
+    git -C "$history" branch upstream HEAD~2 || exit 1
+    git -C "$history" branch --set-upstream-to=upstream >/dev/null || exit 1
+    tip=$(git -C "$history" rev-parse HEAD) || exit 1
+    counts=$(cd "$history" && "$BIN" -c '
+        echo "full=$KOSH_GIT_AHEAD/${KOSH_GIT_BEHIND:-0}"
+        printf "%s\n" "$1" > .git/shallow || exit
+        echo "shallow=$KOSH_GIT_AHEAD/$KOSH_GIT_BEHIND"
+    ' kosh "$tip") || exit 1
+    test "$counts" = 'full=2/0
+shallow=1/1' || { printf '%s\n' "$counts"; exit 1; }
+fi
 rm -rf "$root"
 echo "rc=$?"
