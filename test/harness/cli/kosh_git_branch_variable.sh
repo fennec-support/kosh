@@ -61,7 +61,8 @@ if [ -f "$upstream/planted-ran" ]; then echo "planted-git=ran"; else echo "plant
 if command -v git >/dev/null 2>&1; then
     history=$root/history
     GIT_DEFAULT_REF_FORMAT=files git -c init.defaultRefFormat=files \
-        init -q -b main "$history" || exit 1
+        -c init.defaultBranch=main init -q "$history" || exit 1
+    git -C "$history" symbolic-ref HEAD refs/heads/main || exit 1
     for commit in first second third; do
         git -C "$history" -c user.name=Test -c user.email=test@example.invalid \
             -c commit.gpgsign=false commit -q --allow-empty -m "$commit" || exit 1
